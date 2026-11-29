@@ -19,6 +19,9 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
   of each row, so with enough tags to scroll, the ✕ beside one couldn't be clicked. Scroll bars
   now take a lane of their own.
 
+- **A materials list you can find things in** - past half a dozen materials the panel sorts them
+  under headings by type and gives you a box to filter by name.
+
 ## 0.1.92
 
 - **A graphics crash moves the next start onto another backend** - a problem the card reports as

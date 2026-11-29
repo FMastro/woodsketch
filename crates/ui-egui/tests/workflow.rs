@@ -3718,3 +3718,62 @@ fn the_trays_scroll_bar_doesnt_cover_the_buttons_on_a_row() {
 fn rightmost_trash(harness: &Harness<'static, WoodSketchApp>) -> f32 {
     harness.query_all_by_label(egui_phosphor::regular::TRASH).map(|node| node.rect().max.x).fold(f32::NEG_INFINITY, f32::max)
 }
+
+/// A long materials list gets headings and a box to narrow it; a short one is left alone.
+///
+/// Asked for after a deck drawing turned up with more materials than anyone could read through
+/// -- the same complaint tags had before they got folders. This is the half that needs nothing
+/// saved in the file: the headings are the types the cut list already sorts by, so they are
+/// right on a drawing made before any of this existed.
+#[test]
+fn a_long_materials_list_is_grouped_and_can_be_filtered() {
+    use woodsketch_doc::library::LIBRARY;
+
+    let mut harness = app();
+    // Three materials: no headings, no filter box. A heading over two rows says nothing.
+    for preset in LIBRARY.iter().take(3) {
+        harness.state_mut().document_mut().add_preset(preset);
+    }
+    harness.run();
+    assert!(harness.query_by_label("Solid wood").is_none(), "three materials shouldn't be sorted into groups");
+    assert!(text_fields(&harness) == 0, "three materials shouldn't bring a filter box");
+
+    // Enough of them, spanning types, and the panel sorts itself out.
+    let presets: Vec<_> = LIBRARY.iter().take(12).collect();
+    for preset in presets.iter().skip(3) {
+        harness.state_mut().document_mut().add_preset(preset);
+    }
+    harness.run();
+    let heading = harness.query_by_label_contains("Solid wood");
+    assert!(heading.is_some(), "a dozen materials should be sorted under headings");
+    assert_eq!(text_fields(&harness), 1, "and should bring one box to narrow them with");
+
+    // Every one of them is on screen before anything is typed.
+    for preset in &presets {
+        assert!(harness.query_by_label(preset.name).is_some(), "{} should be listed", preset.name);
+    }
+
+    // Type part of a name: that one stays, the rest go.
+    let wanted = presets.iter().find(|p| p.name.contains("Oak")).expect("the library has an oak");
+    let other = presets.iter().find(|p| !p.name.contains("Oak")).expect("and something that isn't one");
+    // Focus first: kittest's type_text only queues the text, and an unfocused letter is a tool
+    // shortcut here, not a search.
+    filter_box(&harness).focus();
+    harness.run();
+    filter_box(&harness).type_text("oak");
+    harness.run();
+    assert!(harness.query_by_label(wanted.name).is_some(), "{} matches 'oak' and should still be listed", wanted.name);
+    assert!(harness.query_by_label(other.name).is_none(), "{} doesn't match 'oak' and should be hidden", other.name);
+}
+
+/// How many text fields are on screen. The filter box is the only one in the tray with nothing
+/// selected and no material being renamed, so this says whether it is there.
+fn text_fields(harness: &Harness<'static, WoodSketchApp>) -> usize {
+    // By role rather than by label: the box has a hint rather than a name, and naming
+    // `accesskit::Role` here would mean depending on it just to spell one word.
+    harness.query_all_by(|node: &egui_kittest::kittest::AccessKitNode<'_>| format!("{:?}", node.role()) == "TextInput").count()
+}
+
+fn filter_box<'t>(harness: &'t Harness<'static, WoodSketchApp>) -> egui_kittest::Node<'t> {
+    harness.get_by(|node: &egui_kittest::kittest::AccessKitNode<'_>| format!("{:?}", node.role()) == "TextInput")
+}

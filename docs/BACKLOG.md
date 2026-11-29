@@ -19,7 +19,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 6 | Release polish | 33 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 10 | What someone sees in the first minute |
 | 8 | Importing | 225 | Gets people's existing models in |
-| 9 | Cut list and materials | 171 | Better buying and cutting |
+| 9 | Cut list and materials | 179 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
 | 12 | Parts and boards | 11 | Small drawing conveniences |
@@ -29,7 +29,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 66 | Only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1345** | |
+| | **All** | **1353** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -307,14 +307,24 @@ sizes); checked against 34 real files.
 9. [8] Face-glued thick parts (a laminated leg); edge-glued panels only now.
 10. [3] Paint Bucket: Shift replaces a material everywhere.
 11. [8] Front and back faces painted separately (paint shows on both sides now).
-12. [13] Random-width hardwood (one board width per material is assumed now).
-13. [13] Offcuts inventory.
-14. [13] Edge banding and veneer (material types and in the cut list).
-15. [13] Material collections like SketchUp's: save materials into named collections, browse them
+12. [8] Folders in the Materials panel, made by hand. Grouping by type and a box to filter with
+    went in first (0.1.93), and may be enough on its own: the types are the ones the cut list
+    already sorts by, so they need no keeping up and they are right on drawings that already
+    exist. What folders would add is groups of somebody's own naming -- "Deck boards",
+    "Framing" -- which tags have and materials don't. The cost is that a folder cannot be a
+    `Material` the way a folder is a `Tag`: a material goes into cut lists, build sheets,
+    recipes, the file and name matching, so this needs its own list on the `Scene`, a `folder`
+    on `Material`, an upgrade for older drawings, and recipe and MCP support so an agent-built
+    drawing keeps them. Asked for when a deck drawing's list got long; see whether the grouping
+    settled it before paying for the file format.
+13. [13] Random-width hardwood (one board width per material is assumed now).
+14. [13] Offcuts inventory.
+15. [13] Edge banding and veneer (material types and in the cut list).
+16. [13] Material collections like SketchUp's: save materials into named collections, browse them
     across drawings, import and export them (the library is built in and fixed now).
-16. [13] A PDF written directly (the cut sheet is a web page printed from the browser now).
-17. [21] Textures: wood grain shown in the wood (color only now; grain shows as an arrow).
-18. [21] Packing that's closer to optimal (heuristic now: several orders and rules, best kept).
+17. [13] A PDF written directly (the cut sheet is a web page printed from the browser now).
+18. [21] Textures: wood grain shown in the wood (color only now; grain shows as an arrow).
+19. [21] Packing that's closer to optimal (heuristic now: several orders and rules, best kept).
 
 ## 10. Wood movement
 Done: Wood Handbook coefficients per species and cut, a moisture swing setting, movement per part,

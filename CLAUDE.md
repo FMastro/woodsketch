@@ -430,7 +430,14 @@ add it there; when you finish an item, remove it.
 9. Materials (done): `Material` (name, color, kind, grained, thickness) on instances and faces;
    faces show their own paint, else the nearest painted group's (`View::face_material`). Paint
    Bucket (B, Alt samples), Materials panel (clicking one activates the Paint Bucket), Entity
-   Info material picker. Material edits merge into one undo step (`edit_scene_merging`).
+   Info material picker. Material edits merge into one undo step (`edit_scene_merging`). Past
+   `materials::FEW` of them the panel sorts itself into headings by `MaterialKind` -- the types
+   the cut list already groups by, so nothing is kept up by hand and a drawing made before any
+   of this groups correctly -- with a count per heading and a box to filter by name. Filtering
+   unfolds every group, since a folded one would hide a match. Folders of somebody's own naming
+   are `docs/BACKLOG.md` 9.12, deliberately not built until the grouping has been lived with:
+   a folder cannot be a `Material` the way a folder is a `Tag`, because a material goes into
+   cut lists, recipes, the file and name matching.
 10. Save/open (done): `.woodsketch` JSON (`.scraft` before the rename, still opened) (`doc::file`, versioned header, serde derives on the scene),
    File menu + Ctrl+N/O/S/Shift+S, native dialogs (`rfd`), title shows `*` when unsaved,
    "Save changes?" before New/Open/Close, `woodsketch drawing.woodsketch` opens a file. File > Open Recent

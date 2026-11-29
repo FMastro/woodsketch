@@ -351,6 +351,16 @@ materials-none-hint = The plain default look. Painting with it removes paint. It
 # $kind is the sort of material (Solid wood, Sheet good); $pencil is the pencil icon.
 materials-paint-hint = { $kind }. Click to paint with it; { $pencil } to edit it.
 materials-edit-hint = Edit this material
+materials-filter-hint = Filter
+materials-filter-clear = Clear the filter
+materials-filter-nothing = Nothing matches "{ $text }"
+materials-group-fold = Fold this group
+materials-group-unfold = Unfold this group
+materials-group-solid-wood = Solid wood
+materials-group-sheet-goods = Sheet goods
+materials-group-lumber = Lumber
+materials-group-hardware = Hardware
+materials-group-other = Other
 materials-empty = No materials yet. Click { $plus } to add one, like Red Oak or Plywood.
 materials-none-selected = No material is selected: painting removes paint. Pick a material above to paint with.
 materials-editing = Editing { $name }

@@ -8,14 +8,22 @@ use woodsketch_doc::cutplan::Standard;
 use woodsketch_doc::cutplan::lumber_sizes;
 use woodsketch_doc::library::LIBRARY;
 use woodsketch_doc::units::{format_length, parse_length, parse_lengths};
-use woodsketch_doc::{Document, Entity, MaterialId, MaterialKind};
+use woodsketch_doc::{Document, Entity, Material, MaterialId, MaterialKind};
 use woodsketch_i18n::t;
 use woodsketch_tools::{ToolId, Tools};
+
+/// How many materials before the list is worth filtering and folding. Under this, a box to type
+/// in and a heading per type would be furniture over a handful of rows.
+const FEW: usize = 6;
 
 #[derive(Default)]
 pub struct MaterialsPanel {
     /// The material open in the editor (shown without having to paint with it).
     pub editing: Option<MaterialId>,
+    /// What is typed in the filter box, while there is one.
+    filter: String,
+    /// Types folded shut. A `Vec` rather than a set: there are five of them.
+    closed: Vec<MaterialKind>,
 }
 
 impl MaterialsPanel {
@@ -41,29 +49,62 @@ impl MaterialsPanel {
             }
         });
 
-        let materials: Vec<_> = doc.scene().materials().map(|(id, m)| (id, m.clone())).collect();
-        for (id, material) in &materials {
+        let materials: Vec<(MaterialId, Material)> = doc.scene().materials().map(|(id, m)| (id, m.clone())).collect();
+
+        // Past a handful, the list is worth narrowing and folding. A drawing of a deck came in
+        // with so many materials that finding one was work, which is the same complaint tags had
+        // before they got folders -- and this is the half of it that needs nothing saved in the
+        // file, so it works on the drawings people already have.
+        let plenty = materials.len() > FEW;
+        if plenty {
             ui.horizontal(|ui| {
-                swatch(ui, material.color);
-                let active = tools.active_material == Some(*id);
-                let response = ui
-                    .selectable_label(active, &material.name)
-                    .on_hover_text(t!("materials-paint-hint", "kind" => material.kind.name(), "pencil" => ph::PENCIL_SIMPLE));
-                if response.clicked() {
-                    activate(tools, Some(*id));
-                    self.editing = Some(*id);
-                }
-                let editing = self.editing == Some(*id);
-                let edit = ui.selectable_label(editing, ph::PENCIL_SIMPLE).on_hover_text(t!("materials-edit-hint"));
-                if edit.clicked() {
-                    self.editing = if editing { None } else { Some(*id) };
+                ui.add(egui::TextEdit::singleline(&mut self.filter).desired_width(130.0).hint_text(t!("materials-filter-hint")));
+                if !self.filter.is_empty() && ui.small_button(ph::X).on_hover_text(t!("materials-filter-clear")).clicked() {
+                    self.filter.clear();
                 }
             });
+        }
+        let wanted = if plenty { self.filter.trim().to_lowercase() } else { String::new() };
+        let showing: Vec<&(MaterialId, Material)> = materials.iter().filter(|(_, m)| wanted.is_empty() || m.name.to_lowercase().contains(&wanted)).collect();
+
+        // Grouped the way the cut list already thinks of them, so the grouping needs no keeping
+        // up. One heading over the whole list says nothing, so they appear only where there is
+        // more than one type to tell apart.
+        let kinds: Vec<MaterialKind> = MaterialKind::ALL.into_iter().filter(|kind| showing.iter().any(|(_, m)| m.kind == *kind)).collect();
+        let headings = plenty && kinds.len() > 1;
+        for kind in kinds {
+            let mine: Vec<&(MaterialId, Material)> = showing.iter().copied().filter(|(_, m)| m.kind == kind).collect();
+            if headings {
+                // A folded group would hide a match, so filtering opens every one of them.
+                let open = !self.closed.contains(&kind) || !wanted.is_empty();
+                ui.horizontal(|ui| {
+                    let caret = if open { ph::CARET_DOWN } else { ph::CARET_RIGHT };
+                    let fold = ui.add(egui::Button::new(format!("{caret} {}", group_name(kind))).frame(false));
+                    if fold.on_hover_text(if open { t!("materials-group-fold") } else { t!("materials-group-unfold") }).clicked() {
+                        if self.closed.contains(&kind) {
+                            self.closed.retain(|folded| *folded != kind);
+                        } else {
+                            self.closed.push(kind);
+                        }
+                    }
+                    ui.weak(mine.len().to_string());
+                });
+                if !open {
+                    continue;
+                }
+            }
+            for (id, material) in mine {
+                // Indented under the heading, so the group reads as one thing.
+                self.row(ui, tools, *id, material, if headings { 12.0 } else { 0.0 });
+            }
         }
 
         if materials.is_empty() {
             ui.add_space(2.0);
             ui.weak(t!("materials-empty", "plus" => ph::PLUS));
+        } else if showing.is_empty() {
+            ui.add_space(2.0);
+            ui.weak(t!("materials-filter-nothing", "text" => self.filter.trim().to_owned()));
         } else if tools.active_material.is_none() && tools.active() == ToolId::PaintBucket {
             ui.add_space(2.0);
             ui.colored_label(ui.visuals().warn_fg_color, t!("materials-none-selected"));
@@ -87,6 +128,40 @@ impl MaterialsPanel {
                 editor(ui, doc, tools, id);
             }
         }
+    }
+
+    /// One material: its colour, its name to paint with, and the pencil that opens the editor.
+    fn row(&mut self, ui: &mut egui::Ui, tools: &mut Tools, id: MaterialId, material: &Material, indent: f32) {
+        ui.horizontal(|ui| {
+            ui.add_space(indent);
+            swatch(ui, material.color);
+            let active = tools.active_material == Some(id);
+            let response = ui
+                .selectable_label(active, &material.name)
+                .on_hover_text(t!("materials-paint-hint", "kind" => material.kind.name(), "pencil" => ph::PENCIL_SIMPLE));
+            if response.clicked() {
+                activate(tools, Some(id));
+                self.editing = Some(id);
+            }
+            let editing = self.editing == Some(id);
+            let edit = ui.selectable_label(editing, ph::PENCIL_SIMPLE).on_hover_text(t!("materials-edit-hint"));
+            if edit.clicked() {
+                self.editing = if editing { None } else { Some(id) };
+            }
+        });
+    }
+}
+
+/// A type's heading. The kind's own `name()` is data -- it goes into reports and into the paint
+/// hint in English, like every material name -- while this is screen furniture, so it belongs to
+/// the catalog. A `match`, not a key built from the variant, so the i18n guard can see it.
+fn group_name(kind: MaterialKind) -> String {
+    match kind {
+        MaterialKind::SolidWood => t!("materials-group-solid-wood"),
+        MaterialKind::SheetGood => t!("materials-group-sheet-goods"),
+        MaterialKind::DimensionalLumber => t!("materials-group-lumber"),
+        MaterialKind::Hardware => t!("materials-group-hardware"),
+        MaterialKind::Other => t!("materials-group-other"),
     }
 }
 
