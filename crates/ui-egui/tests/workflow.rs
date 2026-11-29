@@ -3679,3 +3679,42 @@ fn help_has_a_way_into_the_user_guide() {
     harness.step();
     assert_eq!(opened_urls(&mut harness), vec![woodsketch_ui_egui::help::BASE.to_owned()]);
 }
+
+/// The scroll bar never covers the buttons on a tray row.
+///
+/// egui's own scroll bar floats over the content at the right edge, and the right edge is where
+/// every tray row keeps its buttons. So a drawing with enough tags to make the tray scroll was a
+/// drawing whose tags could not be deleted: the bar sat on the ✕ and took the click. Reported
+/// from the app, with a screenshot of a deck whose tag folders wouldn't go.
+///
+/// Measured rather than eyeballed: the same button is found with the tray scrolling and without,
+/// and it has to move left when the bar appears. A floating bar leaves it exactly where it was,
+/// which is the whole fault.
+#[test]
+fn the_trays_scroll_bar_doesnt_cover_the_buttons_on_a_row() {
+    let mut harness = app();
+    for _ in 0..2 {
+        harness.state_mut().document_mut().add_tag();
+    }
+    harness.run();
+    let roomy = rightmost_trash(&harness);
+    assert!(roomy.is_finite(), "no tag rows on screen to measure");
+
+    // Enough tags that the tray has to scroll.
+    for _ in 0..40 {
+        harness.state_mut().document_mut().add_tag();
+    }
+    harness.run();
+    let scrolling = rightmost_trash(&harness);
+    assert!(scrolling.is_finite(), "no tag rows on screen once it scrolls");
+
+    assert!(
+        scrolling < roomy - 2.0,
+        "the rows didn't move aside for the scroll bar: a tag's ✕ reaches {scrolling} with the tray scrolling and {roomy} without, so the bar is sitting on top of it"
+    );
+}
+
+/// How far right the furthest tag ✕ reaches.
+fn rightmost_trash(harness: &Harness<'static, WoodSketchApp>) -> f32 {
+    harness.query_all_by_label(egui_phosphor::regular::TRASH).map(|node| node.rect().max.x).fold(f32::NEG_INFINITY, f32::max)
+}

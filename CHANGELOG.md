@@ -13,6 +13,12 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.1.93
+
+- **Tags you can actually delete** - the tray's scroll bar was drawn over the buttons at the end
+  of each row, so with enough tags to scroll, the ✕ beside one couldn't be clicked. Scroll bars
+  now take a lane of their own.
+
 ## 0.1.92
 
 - **A graphics crash moves the next start onto another backend** - a problem the card reports as

@@ -39,6 +39,12 @@ reading (`doc::skp`) was worked out from `.skp` files only, without the SDK; kee
   appear when they have something to work on (`chrome::panel_applies`), and Window > Default
   Tray sets `Always` or `Never` when someone means it. A panel asked for with nothing to work on
   says what to select (`Panel::needs`) rather than standing empty.
+  **Scroll bars are solid, not egui's floating ones** (`ScrollStyle::solid`, set on every style
+  in `WoodSketchApp::new`). A floating bar is drawn *over* the content at the right edge, and
+  the right edge is where every tray row keeps its buttons: with enough tags to make the tray
+  scroll, the bar sat on the ✕ and the tag could not be deleted at all. A solid bar takes its
+  own lane and the rows shorten. `workflow::the_trays_scroll_bar_doesnt_cover_the_buttons_on_a_row`
+  measures it -- the same button, with the tray scrolling and without, has to move left.
 - `apps/woodsketch`: the binary.
 - `apps/woodsketch-cli`: the command line and MCP server for agents (`woodsketch-cli help`):
   builds recipes (`doc::recipe`), writes the shop sheets, renders PNGs headless

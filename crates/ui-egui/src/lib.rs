@@ -134,6 +134,13 @@ impl WoodSketchApp {
         // Light and dark looks, and the one last chosen (View > Theme; light at first).
         cc.egui_ctx.set_visuals_of(egui::Theme::Light, chrome::visuals(false));
         cc.egui_ctx.set_visuals_of(egui::Theme::Dark, chrome::visuals(true));
+        // Scroll bars that take their own width, not egui's floating ones, which are drawn
+        // *over* the content at the right edge -- exactly where a tray row keeps its buttons.
+        // The bar sat on top of the ✕ that deletes a tag, so a drawing with enough tags to
+        // scroll was a drawing whose tags couldn't be deleted (reported from the app). A solid
+        // bar shortens the rows instead of covering them, and it is what a desktop app looks
+        // like anyway.
+        cc.egui_ctx.all_styles_mut(|style| style.spacing.scroll = egui::style::ScrollStyle::solid());
         let theme = cc.storage.and_then(|s| eframe::get_value::<String>(s, THEME_KEY));
         let theme = chrome::THEMES.iter().find(|(_, key)| Some(*key) == theme.as_deref()).map_or(egui::ThemePreference::Light, |(t, _)| *t);
         cc.egui_ctx.set_theme(theme);
