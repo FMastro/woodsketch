@@ -45,10 +45,17 @@ jobs:
       # it is repeated here because this is the job that puts them in front of people.
       - name: The reference pages still say what the app does
         run: cargo test --locked -p woodsketch-ui-egui --test guide
+      # Downloaded to a file and then unpacked, rather than piped. `--fail` makes an HTTP error
+      # an error: without it curl hands the error page to tar, which says "gzip: stdin: not in
+      # gzip format" and sends whoever reads the log looking at the archive instead of at the
+      # download. And in a pipeline under `bash -e` it is tar's exit status that counts, not
+      # curl's, so the pipe hid it twice over. `--retry` because this came back as something
+      # other than a gzip once and a re-run fixed it with nothing changed.
       - name: Install mdBook
         run: |
           mkdir -p ~/.local/bin
-          curl -sSL https://github.com/rust-lang/mdBook/releases/download/v0.4.52/mdbook-v0.4.52-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C ~/.local/bin
+          curl -sSL --fail --retry 3 --retry-all-errors --retry-delay 2             -o /tmp/mdbook.tar.gz             https://github.com/rust-lang/mdBook/releases/download/v0.4.52/mdbook-v0.4.52-x86_64-unknown-linux-gnu.tar.gz
+          tar -xzf /tmp/mdbook.tar.gz -C ~/.local/bin
       - name: Build it
         run: ~/.local/bin/mdbook build docs/guide
       - name: Every drawing actually drew
