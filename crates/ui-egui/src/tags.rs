@@ -6,6 +6,10 @@ use woodsketch_doc::{Document, TagId};
 use woodsketch_i18n::t;
 use woodsketch_tools::Tools;
 
+/// How many tags before the list is worth a box to narrow it. Under this it would be furniture
+/// over a handful of rows. The same number the Materials panel uses.
+const FEW: usize = 6;
+
 #[derive(Default)]
 pub struct TagsPanel {
     /// The tag being renamed, and the text typed so far.
@@ -14,6 +18,16 @@ pub struct TagsPanel {
     focused: bool,
     /// Folders folded shut.
     closed: std::collections::HashSet<TagId>,
+    /// What is typed in the filter box, while there is one.
+    filter: String,
+}
+
+/// What every row of the tree is drawn against, passed down the recursion as one thing.
+struct Tree<'a> {
+    doc: &'a Document,
+    /// What the filter leaves standing: the matches and the folders above them. `None` when
+    /// nothing is typed, which is not the same as an empty set (that is "nothing matched").
+    keep: Option<&'a std::collections::HashSet<TagId>>,
 }
 
 /// What a row asked for, done after drawing the tree.
@@ -56,6 +70,33 @@ impl TagsPanel {
             });
         });
 
+        let tags = doc.scene().tags().count();
+        if tags > FEW {
+            crate::chrome::filter_bar(ui, &mut self.filter, &t!("tags-filter-hint"));
+        }
+        // What the filter leaves standing: every tag whose name matches, and the folders above
+        // them, so a match is shown where it actually lives rather than ripped out of its tree.
+        let wanted = self.filter.trim().to_lowercase();
+        let keep = (tags > FEW && !wanted.is_empty()).then(|| {
+            let scene = doc.scene();
+            let mut keep: std::collections::HashSet<TagId> = std::collections::HashSet::new();
+            for (id, tag) in scene.tags() {
+                if !tag.name.to_lowercase().contains(&wanted) {
+                    continue;
+                }
+                keep.insert(id);
+                // Its folders, as far up as they go.
+                let mut parent = tag.parent;
+                while let Some(folder) = parent {
+                    if !keep.insert(folder) {
+                        break;
+                    }
+                    parent = scene.tag(folder).and_then(|t| t.parent);
+                }
+            }
+            keep
+        });
+
         // Untagged is always there and always visible, as in SketchUp. A tag dropped on it goes to
         // the top level.
         let mut changes = Vec::new();
@@ -65,7 +106,11 @@ impl TagsPanel {
         });
         drop_target(ui, &untagged.response, None, &mut changes);
 
-        self.rows(ui, doc, None, 0, true, &mut changes);
+        self.rows(ui, &Tree { doc, keep: keep.as_ref() }, None, 0, true, &mut changes);
+        if keep.as_ref().is_some_and(std::collections::HashSet::is_empty) {
+            ui.add_space(2.0);
+            ui.weak(t!("tags-filter-nothing", "text" => self.filter.trim().to_owned()));
+        }
         for change in changes {
             match change {
                 Change::Visible(tag, visible) => doc.set_tag_visible(tag, visible),
@@ -83,10 +128,14 @@ impl TagsPanel {
 
     /// The tags and folders in `folder`: folders first, then tags, each by name. `shown` is
     /// whether the folders around them are visible (hidden ones dim what's inside).
-    fn rows(&mut self, ui: &mut egui::Ui, doc: &Document, folder: Option<TagId>, depth: usize, shown: bool, changes: &mut Vec<Change>) {
-        let scene = doc.scene();
+    fn rows(&mut self, ui: &mut egui::Ui, tree: &Tree<'_>, folder: Option<TagId>, depth: usize, shown: bool, changes: &mut Vec<Change>) {
+        let scene = tree.doc.scene();
+        let keep = tree.keep;
         let mut here: Vec<(TagId, String, bool, bool)> =
             scene.tags().filter(|(_, t)| t.parent == folder).map(|(id, t)| (id, t.name.clone(), t.visible, t.folder)).collect();
+        if let Some(keep) = keep {
+            here.retain(|(id, ..)| keep.contains(id));
+        }
         here.sort_by_key(|(_, name, _, is_folder)| (!is_folder, name.to_lowercase()));
         for (id, name, visible, is_folder) in here {
             // The whole row drags onto a folder to move it there: sensed under the row's buttons and
@@ -109,7 +158,8 @@ impl TagsPanel {
             let row = ui.horizontal(|ui| {
                 ui.add_space(16.0 * depth as f32);
                 if is_folder {
-                    let open = !self.closed.contains(&id);
+                    // A folded folder would hide a match, so filtering opens every one of them.
+                    let open = !self.closed.contains(&id) || keep.is_some();
                     let caret = if open { ph::CARET_DOWN } else { ph::CARET_RIGHT };
                     let fold = ui.add(egui::Button::new(caret).frame(false));
                     on_button |= fold.hovered();
@@ -186,8 +236,8 @@ impl TagsPanel {
             }
             // Dropped on a folder: into it. On a tag: beside it, in its folder.
             drop_target(ui, &row.response, if is_folder { Some(id) } else { folder }, changes);
-            if is_folder && !self.closed.contains(&id) {
-                self.rows(ui, doc, Some(id), depth + 1, shown && visible, changes);
+            if is_folder && (!self.closed.contains(&id) || keep.is_some()) {
+                self.rows(ui, tree, Some(id), depth + 1, shown && visible, changes);
             }
         }
     }

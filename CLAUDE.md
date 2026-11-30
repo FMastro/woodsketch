@@ -46,6 +46,11 @@ reading (`doc::skp`) was worked out from `.skp` files only, without the SDK; kee
   Windows, having no open-hand cursor, draws `Grab` as the four-way move arrows, which made a
   list of buttons read as a drag surface. The hint is set on the name alone; the whole row still
   drags. Two buttons in its header fold or open every folder at once.
+  Both the Tags and Materials panels narrow a long list with `chrome::filter_bar`, one widget so
+  the two can't drift apart: a magnifier, the text and a ✕ inside a framed field on the input
+  colour, because a bare `TextEdit` above a list reads as the first row of it. Tags filters a
+  **tree**, so a match keeps the folders above it (they would otherwise be shown out of the
+  place they live in) and every folder opens while anything is typed.
   **Scroll bars are solid, not egui's floating ones** (`ScrollStyle::solid`, set on every style
   in `WoodSketchApp::new`). A floating bar is drawn *over* the content at the right edge, and
   the right edge is where every tray row keeps its buttons: with enough tags to make the tray

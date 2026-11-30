@@ -22,6 +22,12 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
   over the panel, which on Windows looks like the four-way move cursor. It says so over a row's
   name now, where picking it up is what you'd mean.
 
+- **A box to find a tag in** - the Tags panel gets the same filter the materials have, past half
+  a dozen tags. A match keeps the folders it sits in, and they open while you type.
+
+- **The filter looks like a search box** - a field of its own with a magnifier and a ✕ to clear
+  it, rather than a bare line that read as the first row of the list.
+
 ## 0.1.93
 
 - **Tags you can actually delete** - the tray's scroll bar was drawn over the buttons at the end

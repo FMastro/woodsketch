@@ -4,6 +4,7 @@
 //! Measurements box at the bottom right.
 
 use eframe::egui;
+use egui_phosphor::regular as ph;
 use woodsketch_doc::DefinitionKind;
 use woodsketch_doc::export::ExportUnits;
 use woodsketch_tools::{ToolId, Tools};
@@ -89,6 +90,43 @@ pub fn visuals(dark: bool) -> egui::Visuals {
 /// and both themes have to answer for it.
 pub fn panel_header_fill(visuals: &egui::Visuals) -> egui::Color32 {
     if visuals.dark_mode { egui::Color32::from_gray(58) } else { egui::Color32::from_gray(221) }
+}
+
+/// A box to narrow a long list with: a magnifier, the text, and a ✕ to clear it, inside a field
+/// of its own on the input colour.
+///
+/// Drawn as chrome rather than as content on purpose. A bare `TextEdit` sitting above a list
+/// reads as the first row of it, which is what the Materials panel looked like when it got one
+/// (reported from the app). The frame, the magnifier and the background are what say "this is
+/// the thing that filters what's below", the way SketchUp's browsers put their search in a strip
+/// of their own.
+///
+/// Shared by the Tags and Materials panels so the two can't drift apart.
+pub fn filter_bar(ui: &mut egui::Ui, text: &mut String, hint: &str) {
+    let visuals = ui.visuals();
+    egui::Frame::new()
+        .fill(visuals.extreme_bg_color)
+        .stroke(visuals.widgets.noninteractive.bg_stroke)
+        .corner_radius(egui::CornerRadius::same(4))
+        .inner_margin(egui::Margin::symmetric(5, 2))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.add(egui::Label::new(egui::RichText::new(ph::MAGNIFYING_GLASS).weak()).selectable(false));
+                // The ✕ keeps its room whether or not it is there, so the field doesn't resize
+                // under the cursor as the first letter is typed.
+                let room = (ui.available_width() - 20.0).max(40.0);
+                ui.add(egui::TextEdit::singleline(text).hint_text(hint).desired_width(room).frame(egui::Frame::NONE));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if text.is_empty() {
+                        ui.add_space(14.0);
+                    } else if ui.add(egui::Button::new(ph::X).frame(false)).on_hover_text(t!("filter-clear")).clicked() {
+                        text.clear();
+                    }
+                });
+            });
+        });
+    ui.add_space(2.0);
 }
 
 /// View > Theme's choices: the preference, its name, and how it's saved.

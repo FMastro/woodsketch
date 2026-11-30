@@ -1792,11 +1792,16 @@ fn unsaved_work_reaches_the_disk_soon_after_the_editing_stops() {
 
     // Generous: the point is that it happens on its own and soon, not that it happens at five
     // seconds exactly. A machine under load mustn't fail this.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    //
+    // Fixed steps rather than `run()`, as the drag helper above does: `run()` keeps stepping
+    // until the app stops asking for an immediate repaint and panics if it never does, and over
+    // several seconds of real time something in a live app always does. This loop only needs
+    // frames to go by so the autosave gets a chance to look at the clock.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while copies() == 0 {
-        assert!(std::time::Instant::now() < deadline, "20 seconds after an edit, nothing had been autosaved");
+        assert!(std::time::Instant::now() < deadline, "30 seconds after an edit, nothing had been autosaved");
         std::thread::sleep(std::time::Duration::from_millis(100));
-        harness.run();
+        harness.run_steps(2);
     }
 
     let file = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "woodsketch")).expect("the copy");
@@ -3837,4 +3842,63 @@ fn collapse_and_open_appear_only_when_there_are_folders() {
     harness.state_mut().document_mut().edit_scene(|scene, _| scene.add_tag_folder("Beams", None));
     harness.run();
     assert!(harness.query_by_label(egui_phosphor::regular::CARET_DOUBLE_UP).is_some(), "a folder brings the buttons");
+}
+
+/// Filtering the tags keeps a match where it lives, inside its folder.
+///
+/// A list that is long enough to need a filter is long enough that a match torn out of its tree
+/// would leave you wondering which folder it came from, so the folders above a match are kept
+/// and opened.
+#[test]
+fn the_tags_filter_keeps_a_match_inside_its_folder() {
+    use egui_kittest::kittest::Queryable;
+    let mut harness = app();
+    {
+        let doc = harness.state_mut().document_mut();
+        let beams = doc.edit_scene(|scene, _| scene.add_tag_folder("Beams", None));
+        let decking = doc.edit_scene(|scene, _| scene.add_tag_folder("Decking", None));
+        for (name, folder) in [("Joist", beams), ("Blocking", beams), ("Long Board", decking), ("Short Board", decking)] {
+            let tag = doc.edit_scene(|scene, _| scene.add_tag(name));
+            doc.move_tag(tag, Some(folder));
+        }
+        doc.edit_scene(|scene, _| scene.add_tag("Railing"));
+    }
+    harness.run();
+    assert!(harness.query_by_label("Joist").is_some(), "everything shows before anything is typed");
+    assert!(harness.query_by_label("Railing").is_some());
+
+    filter_box(&harness).focus();
+    harness.run();
+    filter_box(&harness).type_text("joist");
+    harness.run();
+    assert!(harness.query_by_label("Joist").is_some(), "the match stays");
+    assert!(harness.query_by_label_contains("Beams").is_some(), "and the folder it is in, so you can see where it lives");
+    assert!(harness.query_by_label("Blocking").is_none(), "its neighbour in that folder goes");
+    assert!(harness.query_by_label_contains("Decking").is_none(), "and so does a folder with nothing matching in it");
+    assert!(harness.query_by_label("Railing").is_none());
+    assert!(harness.query_by_label("Untagged").is_some(), "Untagged stays: it is where you drop a tag to take it out of a folder");
+
+    // Nothing matching says so, rather than leaving an empty panel that looks broken.
+    filter_box(&harness).type_text("zzz");
+    harness.run();
+    assert!(harness.query_by_label_contains("No tag matches").is_some(), "an empty result should say why it is empty");
+}
+
+/// A handful of tags needs no box to search them.
+#[test]
+fn the_tags_filter_appears_only_once_there_are_enough_tags() {
+    use egui_kittest::kittest::Queryable;
+    let mut harness = app();
+    for name in ["Joist", "Blocking", "Railing"] {
+        harness.state_mut().document_mut().edit_scene(|scene, _| scene.add_tag(name));
+    }
+    harness.run();
+    assert!(harness.query_by_label("Joist").is_some(), "the tags are listed");
+    assert_eq!(text_fields(&harness), 0, "three tags shouldn't bring a filter box");
+
+    for name in ["Posts", "Pickets", "Stringer", "Tread"] {
+        harness.state_mut().document_mut().edit_scene(|scene, _| scene.add_tag(name));
+    }
+    harness.run();
+    assert_eq!(text_fields(&harness), 1, "seven should");
 }

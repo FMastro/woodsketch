@@ -57,12 +57,7 @@ impl MaterialsPanel {
         // file, so it works on the drawings people already have.
         let plenty = materials.len() > FEW;
         if plenty {
-            ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.filter).desired_width(130.0).hint_text(t!("materials-filter-hint")));
-                if !self.filter.is_empty() && ui.small_button(ph::X).on_hover_text(t!("materials-filter-clear")).clicked() {
-                    self.filter.clear();
-                }
-            });
+            crate::chrome::filter_bar(ui, &mut self.filter, &t!("materials-filter-hint"));
         }
         let wanted = if plenty { self.filter.trim().to_lowercase() } else { String::new() };
         let showing: Vec<&(MaterialId, Material)> = materials.iter().filter(|(_, m)| wanted.is_empty() || m.name.to_lowercase().contains(&wanted)).collect();
