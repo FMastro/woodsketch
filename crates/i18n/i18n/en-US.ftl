@@ -31,6 +31,8 @@ file-save = Save
 file-save-as = Save As...
 file-import-skp = Import SketchUp Model...
 file-import-skp-hint = Adds a .skp (SketchUp 2021 or later) to this drawing
+file-import-obj = Import OBJ Model...
+file-import-obj-hint = Adds an .obj, with the colors from its .mtl, to this drawing; its numbers are read in the drawing's units
 file-print-build-sheets = Print Build Sheets...
 file-print-build-sheets-hint = A page per part with its steps, then how it all goes together, with exploded drawings; opens in your browser to print
 file-export = Export
@@ -802,6 +804,7 @@ files-cancel = Cancel
 files-filter-drawing = WoodSketch drawing
 files-filter-drawings-and-skp = Drawings and SketchUp models
 files-filter-sketchup = SketchUp model (2021 and later)
+files-filter-obj = OBJ model
 files-filter-web-page = Web page
 
 ## Report a Problem and Send Feedback
@@ -853,6 +856,7 @@ building-note = It's built from a recipe each time, by the joinery the app has n
 app-opened-skipped = Opened, but { $count } faces couldn't be read and were left out.
 app-imported-skipped = Imported, but { $count } faces couldn't be read and were left out.
 app-skp-empty = That SketchUp model is empty.
+app-obj-empty = That OBJ model has no faces to import.
 app-crash-title = WoodSketch ran into a problem
 app-crash-note = It closed unexpectedly last time ({ $version }). A report helps get it fixed: it says what went wrong and where in WoodSketch's code, and you'll see all of it before it's sent.
 # When the last run stopped leaving nothing behind at all, so there is no fault to name and

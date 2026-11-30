@@ -1017,6 +1017,38 @@ $INSUNITS
 }
 
 #[test]
+fn import_an_obj_beside_the_drawing_in_one_undo_step() {
+    use egui_kittest::kittest::Queryable;
+    use woodsketch_ui_egui::files::ExportFormat;
+    let dir = std::env::temp_dir().join(format!("woodsketch-import-obj-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut harness = app();
+    board(&mut harness);
+    harness.get_by_label("File").click();
+    harness.run();
+    harness.get_by_label("Import OBJ Model...");
+    harness.key_press(Key::Escape);
+    harness.run();
+    harness.state().export_to(&dir.join("board.obj"), ExportFormat::Obj).unwrap();
+    let bounds = harness.state().document().bounds().unwrap();
+
+    harness.state_mut().import_obj(&dir.join("board.obj")).unwrap();
+    harness.run();
+    let doc = harness.state().document();
+    assert_eq!(doc.container().instances().count(), 2, "the board, and the board read back");
+    let imported = doc.container().instances().last().unwrap().1;
+    let model = &doc.scene().definition(imported.definition).unwrap().container.model;
+    assert_eq!(model.faces().count(), 12, "a board exported as 12 triangles");
+    assert_eq!(model.edges().filter(|(_, e)| !e.hidden).count(), 12, "its 12 edges drawn, the diagonals not");
+    let (lo, hi) = doc.bounds().unwrap();
+    assert!(lo.abs_diff_eq(bounds.0, 1e-9) && hi.abs_diff_eq(bounds.1, 1e-9), "read back where it was");
+
+    harness.state_mut().document_mut().undo();
+    assert_eq!(harness.state().document().container().instances().count(), 1, "one undo takes it out");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn rename_a_board_in_entity_info_for_the_cut_list() {
     use egui_kittest::kittest::Queryable;
     let mut harness = app();
