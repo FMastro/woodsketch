@@ -26,6 +26,8 @@ enum Change {
 
 impl TagsPanel {
     pub fn show(&mut self, ui: &mut egui::Ui, doc: &mut Document) {
+        // Gathered before the buttons, which take `doc` mutably.
+        let folders: Vec<TagId> = doc.scene().tags().filter(|(_, tag)| tag.folder).map(|(id, _)| id).collect();
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let start_renaming = |this: &mut Self, doc: &Document, tag: TagId| {
@@ -40,6 +42,16 @@ impl TagsPanel {
                 if ui.button(ph::FOLDER_PLUS).on_hover_text(t!("tags-add-folder-hint")).clicked() {
                     let folder = doc.add_tag_folder();
                     start_renaming(self, doc, folder);
+                }
+                // Only where there is something to fold. Added after the two above, so in this
+                // right-to-left row they sit to their left, reading as collapse then expand.
+                if !folders.is_empty() {
+                    if ui.button(ph::CARET_DOUBLE_DOWN).on_hover_text(t!("tags-expand-all")).clicked() {
+                        self.closed.clear();
+                    }
+                    if ui.button(ph::CARET_DOUBLE_UP).on_hover_text(t!("tags-collapse-all")).clicked() {
+                        self.closed = folders.iter().copied().collect();
+                    }
                 }
             });
         });
@@ -81,12 +93,19 @@ impl TagsPanel {
             // name, so they still click.
             let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
             let handle = ui.interact(egui::Rect::from_min_size(ui.cursor().min, size), egui::Id::new(("tag_row_drag", id)), egui::Sense::drag());
-            handle.dnd_set_drag_payload(Dragged(id));
+            // The payload set by hand, not with `dnd_set_drag_payload`: that helper also paints
+            // the Grab cursor over everything its response covers, and this response is the full
+            // width of the panel. The hint belongs on the name, below.
+            if handle.drag_started() {
+                egui::DragAndDrop::set_payload(ui.ctx(), Dragged(id));
+            }
             if handle.dragged() {
                 dragging_label(ui, &name);
             }
             // Whether the pointer is on one of the row's buttons (they click; the rest of the row drags).
             let mut on_button = false;
+            // Where the name is, which is the only part that says "pick me up".
+            let mut name_rect = None;
             let row = ui.horizontal(|ui| {
                 ui.add_space(16.0 * depth as f32);
                 if is_folder {
@@ -136,6 +155,7 @@ impl TagsPanel {
                         let text = if is_folder { format!("{} {name}", ph::FOLDER) } else { name.clone() };
                         let label = if visible && shown { egui::RichText::new(text) } else { egui::RichText::new(text).weak() };
                         let response = ui.add(egui::Label::new(label).selectable(false).sense(egui::Sense::click()));
+                        name_rect = Some(response.rect);
                         let response = response.on_hover_text(t!("tags-rename-hint"));
                         if response.double_clicked() {
                             self.renaming = Some((id, name.clone()));
@@ -154,8 +174,14 @@ impl TagsPanel {
                     }
                 });
             });
-            // An open hand over the row (not its buttons): it can be picked up.
-            if ui.rect_contains_pointer(handle.rect) && !handle.dragged() && !on_button && self.renaming.is_none() && ui.ctx().dragged_id().is_none() {
+            // An open hand over the name: that is what says the row can be picked up. Over its
+            // name only, though the whole row still drags -- a row is wall-to-wall in the panel,
+            // so hinting across all of it meant the pointer never showed anything else while it
+            // was over the list. Windows has no open-hand cursor and draws `Grab` as the
+            // four-way move arrows, which made a list of buttons read as a drag surface and made
+            // reaching for the eye or the ✕ feel wrong (reported from the app).
+            let over_name = name_rect.is_some_and(|rect| ui.rect_contains_pointer(rect));
+            if over_name && !handle.dragged() && !on_button && self.renaming.is_none() && ui.ctx().dragged_id().is_none() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
             }
             // Dropped on a folder: into it. On a tag: beside it, in its folder.

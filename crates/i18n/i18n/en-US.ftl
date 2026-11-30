@@ -310,6 +310,8 @@ board-custom-note = It's added to the material's sizes, so the cut list knows it
 
 tags-add-hint = Add a tag
 tags-add-folder-hint = Add a folder (right-click a tag to move it into one)
+tags-collapse-all = Collapse every folder
+tags-expand-all = Open every folder
 tags-untagged = Untagged
 tags-fold = Fold
 tags-unfold = Unfold

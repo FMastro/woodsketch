@@ -13,6 +13,15 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.1.94
+
+- **Every tag folder folds at once** - two buttons at the top of the Tags panel collapse or open
+  all of them, for a drawing with more folders than fit on screen.
+
+- **The Tags panel reads as a list again** - the pointer offered to pick a row up wherever it was
+  over the panel, which on Windows looks like the four-way move cursor. It says so over a row's
+  name now, where picking it up is what you'd mean.
+
 ## 0.1.93
 
 - **Tags you can actually delete** - the tray's scroll bar was drawn over the buttons at the end

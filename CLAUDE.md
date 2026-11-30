@@ -39,6 +39,13 @@ reading (`doc::skp`) was worked out from `.skp` files only, without the SDK; kee
   appear when they have something to work on (`chrome::panel_applies`), and Window > Default
   Tray sets `Always` or `Never` when someone means it. A panel asked for with nothing to work on
   says what to select (`Panel::needs`) rather than standing empty.
+  In the Tags panel a row drags onto a folder, and the drag payload is set **by hand** rather
+  than with `Response::dnd_set_drag_payload`: that helper paints `CursorIcon::Grab` over
+  everything its response covers, and a row's response is the full width of the panel, so the
+  pointer offered to pick something up the whole time it was anywhere over the list -- and
+  Windows, having no open-hand cursor, draws `Grab` as the four-way move arrows, which made a
+  list of buttons read as a drag surface. The hint is set on the name alone; the whole row still
+  drags. Two buttons in its header fold or open every folder at once.
   **Scroll bars are solid, not egui's floating ones** (`ScrollStyle::solid`, set on every style
   in `WoodSketchApp::new`). A floating bar is drawn *over* the content at the right edge, and
   the right edge is where every tray row keeps its buttons: with enough tags to make the tray

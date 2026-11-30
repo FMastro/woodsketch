@@ -2727,11 +2727,24 @@ fn drag_a_tag_into_a_folder_and_back_out() {
     let to = harness.get_by_label_contains("Framing").rect().center();
     drag(&mut harness, from, to);
     assert_eq!(harness.state().document().scene().tag(joist).unwrap().parent, Some(framing), "dropped on the folder");
-    // Over a row, the pointer is an open hand: the whole row can be picked up.
-    let beside = harness.get_by_label("Joist").rect().right_center() + egui::vec2(30.0, 0.0);
+    // The open hand is over the name, and only there. The whole row still drags -- the second
+    // drag below starts beside the name -- but a row is wall-to-wall in the panel, so hinting
+    // across all of it meant the pointer showed nothing else the whole time it was over the
+    // list. Windows has no open-hand cursor and draws `Grab` as the four-way move arrows, which
+    // made a list of buttons read as a drag surface and reaching for the eye or the ✕ feel
+    // wrong (reported from the app).
+    let name = harness.get_by_label("Joist").rect();
+    harness.hover_at(name.center());
+    harness.run_steps(2);
+    assert_eq!(harness.output().platform_output.cursor_icon, egui::CursorIcon::Grab, "over the name");
+    let beside = name.right_center() + egui::vec2(30.0, 0.0);
     harness.hover_at(beside);
     harness.run_steps(2);
-    assert_eq!(harness.output().platform_output.cursor_icon, egui::CursorIcon::Grab);
+    assert_ne!(
+        harness.output().platform_output.cursor_icon,
+        egui::CursorIcon::Grab,
+        "beside the name the row still drags, but nothing should be hinted: that is the whole width of the panel"
+    );
     // Now inside the folder; dropped on Untagged, it goes back to the top. Picked up beside its
     // name this time.
     let from = harness.get_by_label("Joist").rect().right_center() + egui::vec2(30.0, 0.0);
@@ -3776,4 +3789,52 @@ fn text_fields(harness: &Harness<'static, WoodSketchApp>) -> usize {
 
 fn filter_box<'t>(harness: &'t Harness<'static, WoodSketchApp>) -> egui_kittest::Node<'t> {
     harness.get_by(|node: &egui_kittest::kittest::AccessKitNode<'_>| format!("{:?}", node.role()) == "TextInput")
+}
+
+/// Every folder shuts and opens at once.
+///
+/// Asked for after a deck drawing arrived with more tag folders than fitted on screen: folding
+/// them one at a time to find anything is the thing the folders were supposed to save you.
+#[test]
+fn every_tag_folder_collapses_and_opens_together() {
+    use egui_kittest::kittest::Queryable;
+    let mut harness = app();
+    {
+        let doc = harness.state_mut().document_mut();
+        let beams = doc.edit_scene(|scene, _| scene.add_tag_folder("Beams", None));
+        let decking = doc.edit_scene(|scene, _| scene.add_tag_folder("Decking", None));
+        let joist = doc.edit_scene(|scene, _| scene.add_tag("Joist"));
+        let board = doc.edit_scene(|scene, _| scene.add_tag("Deck Board"));
+        doc.move_tag(joist, Some(beams));
+        doc.move_tag(board, Some(decking));
+    }
+    harness.run();
+    assert!(harness.query_by_label("Joist").is_some(), "the folders open, so what is in them shows");
+    assert!(harness.query_by_label("Deck Board").is_some());
+
+    harness.get_by_label(egui_phosphor::regular::CARET_DOUBLE_UP).click();
+    harness.run();
+    assert!(harness.query_by_label("Joist").is_none(), "collapse all should shut every folder, not just one");
+    assert!(harness.query_by_label("Deck Board").is_none());
+    assert!(harness.query_by_label_contains("Beams").is_some(), "the folders themselves stay, of course");
+
+    harness.get_by_label(egui_phosphor::regular::CARET_DOUBLE_DOWN).click();
+    harness.run();
+    assert!(harness.query_by_label("Joist").is_some(), "and open every one again");
+    assert!(harness.query_by_label("Deck Board").is_some());
+}
+
+/// With no folders there is nothing to fold, so the two buttons stay out of the way.
+#[test]
+fn collapse_and_open_appear_only_when_there_are_folders() {
+    use egui_kittest::kittest::Queryable;
+    let mut harness = app();
+    harness.state_mut().document_mut().edit_scene(|scene, _| scene.add_tag("Joist"));
+    harness.run();
+    assert!(harness.query_by_label("Joist").is_some(), "the tag is listed");
+    assert!(harness.query_by_label(egui_phosphor::regular::CARET_DOUBLE_UP).is_none(), "nothing to collapse");
+
+    harness.state_mut().document_mut().edit_scene(|scene, _| scene.add_tag_folder("Beams", None));
+    harness.run();
+    assert!(harness.query_by_label(egui_phosphor::regular::CARET_DOUBLE_UP).is_some(), "a folder brings the buttons");
 }
