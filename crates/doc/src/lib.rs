@@ -24,6 +24,7 @@ pub mod library;
 mod lines;
 mod model;
 pub mod movement;
+pub mod obj;
 mod offset;
 pub mod parametric;
 pub mod part;

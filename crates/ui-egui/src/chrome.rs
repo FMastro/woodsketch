@@ -251,6 +251,14 @@ impl WoodSketchApp {
                     self.files.show_error(e);
                 }
             }
+            if ui.button(t!("file-import-obj")).on_hover_text(t!("file-import-obj-hint")).clicked() {
+                ui.close();
+                if let Some(path) = files::obj_dialog(&ui.ctx().clone(), self.files.path.as_deref())
+                    && let Err(e) = self.import_obj(&path)
+                {
+                    self.files.show_error(e);
+                }
+            }
             if ui.button(t!("file-print-build-sheets")).on_hover_text(t!("file-print-build-sheets-hint")).clicked() {
                 ui.close();
                 self.cut_list.export_build_sheets(&ui.ctx().clone(), &self.doc);

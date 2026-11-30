@@ -15,6 +15,9 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.1.94
 
+- **Import OBJ models** - File > Import OBJ Model adds an .obj to your drawing, a group per object,
+  with the colors from its .mtl (#25).
+
 - **Every tag folder folds at once** - two buttons at the top of the Tags panel collapse or open
   all of them, for a drawing with more folders than fit on screen.
 

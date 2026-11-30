@@ -18,7 +18,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 5 | Agent-ready | 0 | Nothing outstanding; the live link was dropped |
 | 6 | Release polish | 33 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 10 | What someone sees in the first minute |
-| 8 | Importing | 225 | OBJ import is next (#26 is open); then the rest |
+| 8 | Importing | 224 | Gets people's existing models in |
 | 9 | Cut list and materials | 179 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
@@ -29,7 +29,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 66 | Only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1353** | |
+| | **All** | **1369** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -263,39 +263,42 @@ The specialization in Direction stands: nothing in the app was bent to suit a bu
 Done: SketchUp 2021+ `.skp` (geometry, components, groups, materials, tags and tag folders, hidden
 tags, hidden objects on a "Hidden in SketchUp" tag, guide lines and construction lines, hidden and
 softened edges, dimensions and text attached to geometry, lumber told from boards by the parts'
-sizes); checked against 34 real files.
-1. [8] **Next up.** OBJ import (named groups, an MTL of colors). Asked for in #25, and @hanming5 opened #26
-   for it the same day. What a review has to look at, since an OBJ is a bag of triangles with no
-   units, no thickness and no notion of a part: whether coplanar triangles are welded back into
-   faces, what scale is assumed (an OBJ says nothing about units), and whether the dialog says
-   that what arrives is geometry until somebody tells it what the parts are.
-2. [2] Lumber told by size only moves parts painted as a whole; a part painted face by face stays
+sizes); checked against 34 real files. OBJ with its MTL colors (#25): a group per object, materials
+matched to the library by name, coplanar triangles' seams hidden, read in the drawing's units unless
+WoodSketch wrote the file.
+1. [2] Lumber told by size only moves parts painted as a whole; a part painted face by face stays
    with the boards (and 1x lumber, 3/4" thick, always reads as boards).
-3. [3] Painted wood parts (a material named like `[Color_009]`) come in as Other; materials are
+2. [3] Painted wood parts (a material named like `[Color_009]`) come in as Other; materials are
    sorted into wood, sheet goods and Other by name only, and their stock may need setting.
-4. [3] A sample saved by SketchUp 2021 or 2022 (only 2023-2026 files tested so far).
-5. [3] SketchUp smooth edges shade smooth (soft and hidden edges aren't drawn now; faces are shaded
+3. [3] A sample saved by SketchUp 2021 or 2022 (only 2023-2026 files tested so far).
+4. [3] SketchUp smooth edges shade smooth (soft and hidden edges aren't drawn now; faces are shaded
    flat).
-6. [5] SketchUp back-face materials and transparency.
-7. [2] SketchUp guide points (not found in the sample files yet).
-8. [21] COLLADA (.dae) import: groups, components, names and materials. Most 3D programs and
+5. [5] SketchUp back-face materials and transparency.
+6. [2] SketchUp guide points (not found in the sample files yet).
+7. [21] COLLADA (.dae) import: groups, components, names and materials. Most 3D programs and
    SketchUp (including the free SketchUp Make 2017) export it, so it's also a way in for
    SketchUp 2020 and older.
-9. [8] SketchUp scenes and cameras.
-10. [3] SketchUp dimension and text details: custom dimension text, screen text (pinned to the view),
+8. [8] SketchUp scenes and cameras.
+9. [3] SketchUp dimension and text details: custom dimension text, screen text (pinned to the view),
    angular and radial dimensions, and attachment types other than a vertex (2) or a point (12) are
    taken from their stored point.
-11. [8] SketchUp images (`1390` > `1f40`).
-12. [13] SketchUp textures (needs textured materials).
-13. [40] SketchUp 2020 and older (a different format; refused with a message now: open and save
+10. [8] SketchUp images (`1390` > `1f40`).
+11. [13] SketchUp textures (needs textured materials).
+12. [40] SketchUp 2020 and older (a different format; refused with a message now: open and save
     them in SketchUp 2021+ first, or use DAE).
-14. [100] Saving back to `.skp`.
-15. [2] A hidden SketchUp object loses its own tag: it goes on "Hidden in SketchUp" instead (no
+13. [100] Saving back to `.skp`.
+14. [2] A hidden SketchUp object loses its own tag: it goes on "Hidden in SketchUp" instead (no
     per-object hiding here).
-16. [1] A hidden (softened) edge split by a new line comes back as two drawn edges.
-17. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
+15. [1] A hidden (softened) edge split by a new line comes back as two drawn edges.
+16. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
    back as a recipe part plus a group around it and its contents, so the cut list measures its
    faces alone instead of the whole group; recipe parts that hold other parts would keep it.
+17. [2] OBJ files are read with Z up, as WoodSketch writes them; Blender and SketchUp write Y up by
+   default, so their models come in lying on their side until rotated.
+18. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
+   come in as one level of groups, not nested ones.
+19. [2] The Start page's Import offers SketchUp models only; OBJ is File > Import OBJ Model.
+
 ## 9. Cut list and materials
 1. [2] Warn when a part is thinner than the thinnest stock (it comes from it, silently, now).
 2. [3] Drawings saved before 5/4 and 6x lumber sizes keep their old size lists (add the sizes in

@@ -643,7 +643,7 @@ const WOOD_WORDS: [&str; 14] = ["ash", "oak", "fir", "pine", "teak", "alder", "a
 /// A drawing material for a SketchUp one: the library's when the name names a wood or sheet in it
 /// (`Walnut`, `[Wood_Cherry]`, `Plywood 3/4`), else a sheet good or solid wood when the name says so,
 /// else not wood at all (metal, glass, grass, paint colors: never cut from stock).
-fn material_for(name: &str, color: [u8; 3]) -> Material {
+pub(crate) fn material_for(name: &str, color: [u8; 3]) -> Material {
     let plain = name.replace(['_', '[', ']'], " ").to_lowercase();
     let preset = crate::library::LIBRARY.iter().filter(|p| plain.contains(&p.name.to_lowercase())).max_by_key(|p| p.name.len());
     if let Some(preset) = preset {

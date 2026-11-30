@@ -302,13 +302,26 @@ impl WoodSketchApp {
     pub fn import_sketchup(&mut self, path: &Path) -> Result<(), String> {
         let (imported, skipped) = files::Files::read_sketchup(path)?;
         let clip = woodsketch_doc::clipboard::Clip::from_scene(imported.scene().clone()).ok_or_else(|| t!("app-skp-empty"))?;
+        self.paste_imported(&clip, skipped);
+        Ok(())
+    }
+
+    /// Add an OBJ model to the drawing, where it was in its own file, selected; one undo step.
+    pub fn import_obj(&mut self, path: &Path) -> Result<(), String> {
+        let (scene, skipped) = files::Files::read_obj(path)?;
+        let clip = woodsketch_doc::clipboard::Clip::from_scene(scene).ok_or_else(|| t!("app-obj-empty"))?;
+        self.paste_imported(&clip, skipped);
+        Ok(())
+    }
+
+    /// Paste a model read from another program's file where it was, saying if faces were left out.
+    fn paste_imported(&mut self, clip: &woodsketch_doc::clipboard::Clip, skipped: usize) {
         self.tools.cancel();
-        self.doc.paste(&clip, glam::DVec3::ZERO);
+        self.doc.paste(clip, glam::DVec3::ZERO);
         self.viewport.request_zoom_extents();
         if skipped > 0 {
             self.files.show_error(t!("app-imported-skipped", "count" => skipped));
         }
-        Ok(())
     }
 
     /// Export the drawing to `path` in the File > Export units.

@@ -3,10 +3,12 @@
 use std::path::{Path, PathBuf};
 
 use eframe::egui;
-use woodsketch_doc::Document;
 use woodsketch_doc::export::{self, ExportUnits};
 use woodsketch_doc::file::{self, EXTENSION, OLD_EXTENSION};
 use woodsketch_doc::flat;
+use woodsketch_doc::obj;
+use woodsketch_doc::units::Units;
+use woodsketch_doc::{Document, Scene};
 use woodsketch_i18n::t;
 
 /// Something that would discard the drawing, waiting on the "save changes?" answer.
@@ -81,6 +83,22 @@ impl Files {
         let bytes = std::fs::read(path).map_err(|e| t!("files-open-failed", "path" => path.display().to_string(), "error" => e.to_string()))?;
         let imported = woodsketch_doc::skp::read(&bytes).map_err(|e| e.to_string())?;
         Ok((Document::from_scene(imported.scene), imported.skipped_faces))
+    }
+
+    /// Read an OBJ model, with the colors from the MTL file it names if that is beside it; also
+    /// says how many faces were left out. Its numbers are read in the units the app is showing,
+    /// unless WoodSketch wrote it and said which.
+    pub fn read_obj(path: &Path) -> Result<(Scene, usize), String> {
+        let read = |path: &Path| std::fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+        let text = read(path).map_err(|e| t!("files-open-failed", "path" => path.display().to_string(), "error" => e.to_string()))?;
+        let mtl = obj::material_library(&text).and_then(|name| read(&path.with_file_name(name)).ok());
+        let units = match woodsketch_doc::units::units() {
+            Units::Inches => ExportUnits::Inches,
+            Units::Millimeters => ExportUnits::Millimeters,
+        };
+        let name = path.file_stem().map_or_else(|| t!("files-untitled"), |s| s.to_string_lossy().into_owned());
+        let imported = obj::read(&text, mtl.as_deref(), &name, units);
+        Ok((imported.scene, imported.skipped_faces))
     }
 
     /// Read a drawing from `path`.
@@ -302,6 +320,18 @@ pub fn is_sketchup(path: &Path) -> bool {
 /// The native dialog for choosing a SketchUp model to import.
 pub fn import_dialog(ctx: &egui::Context, current: Option<&Path>) -> Option<PathBuf> {
     let mut dialog = rfd::FileDialog::new().add_filter(t!("files-filter-sketchup"), &[SKETCHUP]);
+    if let Some(dir) = current.and_then(Path::parent) {
+        dialog = dialog.set_directory(dir);
+    }
+    asking(ctx, || dialog.pick_file())
+}
+
+/// OBJ's file extension.
+pub const OBJ: &str = "obj";
+
+/// The native dialog for choosing an OBJ model to import.
+pub fn obj_dialog(ctx: &egui::Context, current: Option<&Path>) -> Option<PathBuf> {
+    let mut dialog = rfd::FileDialog::new().add_filter(t!("files-filter-obj"), &[OBJ]);
     if let Some(dir) = current.and_then(Path::parent) {
         dialog = dialog.set_directory(dir);
     }
