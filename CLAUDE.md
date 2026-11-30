@@ -783,6 +783,16 @@ points); keep general modeling working alongside it.
    paste_in_place / duplicate`; Paste is carried by Move (`MoveTool::carry`) until a click, joined
    into one undo step, Esc takes it out. Ctrl+C/X/V arrive as egui `Copy`/`Cut`/`Paste` events (a
    note goes on the system clipboard so Ctrl+V is reported); Ctrl+D duplicates.
+OBJ (`doc::obj`, contributed in #26): File > Import OBJ Model reads one in beside the
+   drawing, a group per `o`/`g`, `usemtl` colours from the `.mtl` matched to the library by name,
+   n-gons triangulated keeping their winding, corners at one place welded, and the seam between
+   coplanar faces of one material hidden so a quad exported as two triangles has no diagonal
+   through it. **OBJ says nothing about units or which way is up**, so both are read where the
+   file says and assumed where it doesn't: our own export names its units in the first line and
+   is Z up, and everything else is read in the drawing's units and turned a quarter about X from
+   Y up, which is what Blender and SketchUp write. That turn keeps the handedness, so no face
+   comes in inside out. Without it a cabinet from either program arrived lying on its back with
+   nothing on screen saying so.
 30. SketchUp files: `doc::skp::read` opens `.skp` from SketchUp 2021+ (a UTF-16 header, then a ZIP:
    `model.dat` is nested records, 2-byte tag + 4-byte length; materials' colors in
    `materials/*/material.xml`). Reads component definitions, top-level geometry, vertices, edges,

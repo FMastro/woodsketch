@@ -5,10 +5,12 @@
 //! with their diffuse color (`Kd`) from the MTL file, matched to the library by name. Not read:
 //! texture coordinates, normals, smoothing groups, lines, points and curves.
 //!
-//! OBJ has no units: a file WoodSketch exported names the ones it used in its first line, and
-//! anything else is read in the units asked for. Z is up, as WoodSketch writes it. Corners at the
-//! same place are one vertex, and the edge between two faces on one plane with the same material
-//! (a rectangle exported as two triangles) is hidden.
+//! OBJ says nothing about units or about which way is up, so both are read from the file where
+//! it says and guessed by convention where it doesn't. A file WoodSketch exported names its units
+//! in the first line and is written Z up; anything else is read in the units asked for and turned
+//! from Y up, which is what Blender and SketchUp write and what a model found on the internet
+//! almost always is. Corners at the same place are one vertex, and the edge between two faces on
+//! one plane with the same material (a rectangle exported as two triangles) is hidden.
 
 use std::collections::HashMap;
 
@@ -35,7 +37,10 @@ pub fn material_library(obj: &str) -> Option<&str> {
 /// group holding faces that come before any `o` or `g`; `units` are what its numbers are in,
 /// unless the file says (WoodSketch's own export does).
 pub fn read(obj: &str, mtl: Option<&str>, name: &str, units: ExportUnits) -> Imported {
-    let scale = said_units(obj).unwrap_or(units).scale();
+    // Our own export says what it wrote in the first line, which answers both questions: those
+    // units, and Z up. A file from anywhere else is turned (see [`standing`]).
+    let ours = said_units(obj);
+    let scale = ours.unwrap_or(units).scale();
     let colors = mtl.map(colors).unwrap_or_default();
     let mut scene = Scene::default();
     let mut materials: HashMap<&str, MaterialId> = HashMap::new();
@@ -48,7 +53,7 @@ pub fn read(obj: &str, mtl: Option<&str>, name: &str, units: ExportUnits) -> Imp
         if let Some(xyz) = statement(line, "v") {
             let xyz: Vec<f64> = xyz.split_whitespace().take(3).map_while(|w| w.parse().ok()).collect();
             // Kept even when unreadable, so the vertices after it keep their numbers.
-            points.push((xyz.len() == 3).then(|| DVec3::new(xyz[0], xyz[1], xyz[2]) / scale));
+            points.push((xyz.len() == 3).then(|| standing(DVec3::new(xyz[0], xyz[1], xyz[2]), ours.is_some()) / scale));
         } else if let Some(group) = statement(line, "o").or_else(|| statement(line, "g")) {
             let group = if group.is_empty() { name } else { group };
             current = Some(groups.iter().position(|g| g.name == group).unwrap_or_else(|| {
@@ -97,6 +102,17 @@ pub fn read(obj: &str, mtl: Option<&str>, name: &str, units: ExportUnits) -> Imp
 fn statement<'a>(line: &'a str, keyword: &str) -> Option<&'a str> {
     let rest = line.trim_start().strip_prefix(keyword)?;
     (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| rest.trim())
+}
+
+/// A corner the way WoodSketch holds one, with Z up.
+///
+/// OBJ itself has no opinion about which way is up, and the programs that write it put Y there:
+/// Blender and SketchUp both export that way, so a cabinet from either arrived lying on its back
+/// until somebody stood it up by hand. WoodSketch writes Z up and says so in the first line, which
+/// is what `ours` has already found; everything else is turned a quarter turn about X. That turn
+/// keeps the handedness, so every face keeps the way it was wound and nothing ends up inside out.
+fn standing(p: DVec3, ours: bool) -> DVec3 {
+    if ours { p } else { DVec3::new(p.x, -p.z, p.y) }
 }
 
 /// The units named by WoodSketch's export in its first line.
@@ -290,14 +306,35 @@ f 1 2 9
         // Faces before any `o` take the file's name; the bent quad is two triangles, its
         // diagonal not hidden, since they aren't on one plane.
         assert_eq!(counts(scene), [("Shelf".to_owned(), 3, 0, 1), ("parts".to_owned(), 7, 0, 3)]);
-        // Both halves of the quad still face down, the way its corners wind.
+        // Both halves of the quad still face the same way, which is what its corners wind: the
+        // file is from elsewhere, so it is turned from Y up, and what faced -Z in it faces +Y
+        // here. The point is that the two halves agree, not which way they point.
         let parts = scene.definitions().find(|(_, d)| d.name == "parts").unwrap().1;
-        let halves: Vec<f64> = parts.container.model.faces().map(|(_, f)| f.normal.z).filter(|z| z.abs() > 0.5).collect();
-        assert!(halves.len() == 2 && halves.iter().all(|&z| z < 0.0), "{halves:?}");
+        let halves: Vec<f64> = parts.container.model.faces().map(|(_, f)| f.normal.y).filter(|y| y.abs() > 0.5).collect();
+        assert!(halves.len() == 2 && halves.iter().all(|&y| y > 0.0), "{halves:?}");
+        // Turned, so what was 254mm up the file's Y is 10 inches up Z here.
         let (lo, hi) = scene.bounds().unwrap();
-        assert!(lo.abs_diff_eq(DVec3::ZERO, 1e-9) && hi.abs_diff_eq(DVec3::new(10.0, 10.0, 2.0), 1e-9), "{lo} {hi}");
+        assert!(lo.abs_diff_eq(DVec3::new(0.0, -2.0, 0.0), 1e-9) && hi.abs_diff_eq(DVec3::new(10.0, 0.0, 10.0), 1e-9), "{lo} {hi}");
         let (_, walnut) = scene.materials().next().unwrap();
         assert_eq!((walnut.name.as_str(), walnut.color, walnut.kind), ("Walnut_Stain", [102, 51, 26], MaterialKind::SolidWood));
+    }
+
+    /// A model from another program stands up, and ours is left exactly as it was written.
+    ///
+    /// A panel 1 wide and 2 tall, written Y up the way Blender and SketchUp export, used to come
+    /// in 2 deep and nothing tall: flat on the floor, with nothing on screen to say so.
+    #[test]
+    fn a_model_from_another_program_comes_in_standing_up() {
+        let panel = "o Panel\nv 0 0 0\nv 1 0 0\nv 1 2 0\nv 0 2 0\nf 1 2 3 4\n";
+        let (lo, hi) = read(panel, None, "panel", ExportUnits::Inches).scene.bounds().unwrap();
+        assert_eq!((hi.x - lo.x, hi.z - lo.z), (1.0, 2.0), "1 wide and 2 tall, as the file draws it");
+        assert_eq!(hi.y - lo.y, 0.0, "and no depth: it is a panel, not a floor");
+
+        // Ours says which way it was written, so it is read as it stands.
+        let ours = format!("# Exported from WoodSketch; units: {}\n{panel}", ExportUnits::Inches.name());
+        let (lo, hi) = read(&ours, None, "panel", ExportUnits::Inches).scene.bounds().unwrap();
+        assert_eq!((hi.x - lo.x, hi.y - lo.y), (1.0, 2.0), "our own file is not turned");
+        assert_eq!(hi.z - lo.z, 0.0);
     }
 
     #[test]

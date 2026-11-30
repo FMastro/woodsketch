@@ -18,7 +18,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 5 | Agent-ready | 0 | Nothing outstanding; the live link was dropped |
 | 6 | Release polish | 33 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 10 | What someone sees in the first minute |
-| 8 | Importing | 224 | Gets people's existing models in |
+| 8 | Importing | 222 | Gets people's existing models in |
 | 9 | Cut list and materials | 179 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
@@ -29,7 +29,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 66 | Only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1369** | |
+| | **All** | **1367** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -293,11 +293,9 @@ WoodSketch wrote the file.
 16. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
    back as a recipe part plus a group around it and its contents, so the cut list measures its
    faces alone instead of the whole group; recipe parts that hold other parts would keep it.
-17. [2] OBJ files are read with Z up, as WoodSketch writes them; Blender and SketchUp write Y up by
-   default, so their models come in lying on their side until rotated.
-18. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
+17. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
    come in as one level of groups, not nested ones.
-19. [2] The Start page's Import offers SketchUp models only; OBJ is File > Import OBJ Model.
+18. [2] The Start page's Import offers SketchUp models only; OBJ is File > Import OBJ Model.
 
 ## 9. Cut list and materials
 1. [2] Warn when a part is thinner than the thinnest stock (it comes from it, silently, now).

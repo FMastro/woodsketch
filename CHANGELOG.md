@@ -13,10 +13,13 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
-## 0.1.94
+## 0.1.95
 
-- **Import OBJ models** - File > Import OBJ Model adds an .obj to your drawing, a group per object,
-  with the colors from its .mtl (#25).
+- **Import OBJ models** - File > Import OBJ Model adds an .obj to your drawing, a group per
+  object, with the colors from its .mtl, standing up the way it was drawn (#25, contributed by
+  @hanming5).
+
+## 0.1.94
 
 - **Every tag folder folds at once** - two buttons at the top of the Tags panel collapse or open
   all of them, for a drawing with more folders than fit on screen.
