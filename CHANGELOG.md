@@ -28,6 +28,9 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 - **The filter looks like a search box** - a field of its own with a magnifier and a ✕ to clear
   it, rather than a bare line that read as the first row of the list.
 
+- **Quitting on a Mac is no longer reported as a crash** - Cmd+Q ends the app somewhere the old
+  goodbye never ran, so the next start offered to report a crash that hadn't happened.
+
 ## 0.1.93
 
 - **Tags you can actually delete** - the tray's scroll bar was drawn over the buttons at the end

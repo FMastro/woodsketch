@@ -168,7 +168,12 @@ needs no handler is noticing afterwards: `crash::running` writes a note at the s
 `crash::ended` takes it away when the window has closed (and before an update restarts the app, or
 the update would be reported as a crash), and a note still there at the next start becomes a
 `Crash` saying only that it stopped without saying why (`crash::stopped`, offered under
-`app-crash-note-quiet` rather than the note that promises a place in the code). It is a guess by
+`app-crash-note-quiet` rather than the note that promises a place in the code).
+**`ended` is called from `App::on_exit` as well as from `main`**, because `main` is not reached on
+macOS: Cmd+Q and the Quit menu go through `applicationWillTerminate`, where AppKit ends the
+process and `run_native` never returns. Every normal quit on a Mac therefore left the note behind
+and the next start offered a crash that hadn't happened (#21, #27). `on_exit` is the one place
+both ways out pass through. It is a guess by
 nature -- a machine switched off at the wall looks the same -- so it says no more than it knows,
 and the report's graphics line usually carries the answer. `feedback::os_name` (the `os_info` crate) names the OS, and `feedback::graphics_line` writes the
 card, backend, kind and driver -- saying "driver not reported" where a Vulkan driver too old for

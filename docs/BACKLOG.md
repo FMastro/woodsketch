@@ -18,7 +18,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 5 | Agent-ready | 0 | Nothing outstanding; the live link was dropped |
 | 6 | Release polish | 33 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 10 | What someone sees in the first minute |
-| 8 | Importing | 225 | Gets people's existing models in |
+| 8 | Importing | 238 | Gets people's existing models in |
 | 9 | Cut list and materials | 179 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
@@ -29,7 +29,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 66 | Only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1353** | |
+| | **All** | **1366** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -292,6 +292,15 @@ sizes); checked against 34 real files.
 17. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
    back as a recipe part plus a group around it and its contents, so the cut list measures its
    faces alone instead of the whole group; recipe parts that hold other parts would keep it.
+18. [13] Read `.obj` (#25). Parsing one is a morning: vertices, faces, groups, and an `.mtl`
+    beside it for colours. Making it worth having is the rest -- an OBJ is a bag of triangles
+    with no units, no thickness and no idea what a part is, so it arrives as geometry rather
+    than as boards: triangles welded back into flat faces where they are coplanar, a scale
+    asked for or guessed (an OBJ says nothing about units), `o`/`g` groups kept as groups, and
+    materials matched to the library by name the way the SketchUp reader does. Worth saying
+    plainly in the dialog that an imported model is geometry until somebody tells it what the
+    parts are. The asker is on Windows on Arm running OpenGL, which is also the first report we
+    have that the Gl fall-back works on real hardware.
 
 ## 9. Cut list and materials
 1. [2] Warn when a part is thinner than the thinnest stock (it comes from it, silently, now).

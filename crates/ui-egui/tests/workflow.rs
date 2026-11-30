@@ -3902,3 +3902,41 @@ fn the_tags_filter_appears_only_once_there_are_enough_tags() {
     harness.run();
     assert_eq!(text_fields(&harness), 1, "seven should");
 }
+
+/// Quitting is not crashing, and the proof has to live where every way out passes.
+///
+/// The note that says "a run is under way" was taken away in `main`, after `run_native` returns
+/// -- which on macOS it never does: Cmd+Q and Quit go through `applicationWillTerminate`, AppKit
+/// ends the process there, and the code after the event loop is never reached. So every normal
+/// quit on a Mac left the note behind and the next start offered a crash that hadn't happened
+/// (#21, #27, both "stopped without saying why" from Macs).
+#[test]
+fn quitting_properly_leaves_nothing_for_the_next_start_to_report() {
+    use woodsketch_ui_egui::crash;
+    let dir = std::env::temp_dir().join(format!("woodsketch-goodbye-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    // A run starts, the window opens, and the app is quit the way the window manager quits it.
+    crash::running(&dir);
+    let mut harness = app();
+    harness.state_mut().use_crash_folder(dir.clone());
+    harness.run();
+    eframe::App::on_exit(harness.state_mut());
+
+    // The next start: nothing to offer.
+    crash::running(&dir);
+    assert!(crash::stopped(&dir).is_none(), "a normal quit was reported as a crash");
+
+    // And the other way round, so this is testing the goodbye and not the folder: a run that
+    // never says it ended is still noticed.
+    let gone = std::env::temp_dir().join(format!("woodsketch-no-goodbye-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&gone);
+    std::fs::create_dir_all(&gone).unwrap();
+    crash::running(&gone);
+    crash::running(&gone);
+    assert!(crash::stopped(&gone).is_some(), "a run that stopped without a goodbye should still be offered");
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&gone);
+}

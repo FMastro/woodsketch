@@ -803,6 +803,15 @@ impl eframe::App for WoodSketchApp {
     fn on_exit(&mut self) {
         // Closed properly (saved, or the changes declined): nothing to recover.
         self.autosave.clear();
+        // And this run said goodbye, so it isn't a stop for the next start to report. Here as
+        // well as in `main`, because on macOS `main` never gets to: Cmd+Q and Quit go through
+        // `applicationWillTerminate`, where AppKit ends the process, and `run_native` never
+        // returns. Every normal quit on a Mac therefore left the note behind and the next start
+        // offered a crash that hadn't happened (#21, #27). This is the one place both ways out
+        // reach, and taking the note away twice costs nothing.
+        if let Some(dir) = &self.crash_dir {
+            crash::ended(dir);
+        }
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
