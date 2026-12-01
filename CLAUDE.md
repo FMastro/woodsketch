@@ -176,8 +176,19 @@ macOS: Cmd+Q and the Quit menu go through `applicationWillTerminate`, where AppK
 process and `run_native` never returns. Every normal quit on a Mac therefore left the note behind
 and the next start offered a crash that hadn't happened (#21, #27). `on_exit` is the one place
 both ways out pass through. It is a guess by
-nature -- a machine switched off at the wall looks the same -- so it says no more than it knows,
-and the report's graphics line usually carries the answer. `feedback::os_name` (the `os_info` crate) names the OS, and `feedback::graphics_line` writes the
+nature -- a machine switched off at the wall looks the same -- so it says no more than it knows.
+**What it does know is what the dead run was doing**: `crash::stopped` reads the note that run
+left (`graphics::before`) and the report says which backend it was drawing with, whether it ever
+drew a frame, and anything the card had said. That matters because the report's own graphics line
+describes the run *making* the report, not the one that died, so three quiet stops from Intel
+integrated graphics (#23, #24, #28) all read as the same nothing. Two pieces of plumbing make it
+work: `graphics::plan` copies the previous note aside before `trying` overwrites it (it is the one
+moment it is still there, and `trying` runs more than once in a run as backends are tried), and
+`Tried::drew` writes the count down at log-scale milestones (`SAVE_AT`) instead of only at frame
+two, so a run that lasted an hour no longer leaves the same note as one that died starting up. The
+count is a floor, and the report says "at least" for that reason. A note from another version is
+ignored, since an update between the crash and the next start would otherwise describe the wrong
+run. `feedback::os_name` (the `os_info` crate) names the OS, and `feedback::graphics_line` writes the
 card, backend, kind and driver -- saying "driver not reported" where a Vulkan driver too old for
 `VK_KHR_driver_properties` answers `?`, which a report of a graphics crash arrived reading as
 `(Vulkan, ? ?)` and so said nothing (#13).

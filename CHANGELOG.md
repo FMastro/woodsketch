@@ -13,6 +13,12 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.1.97
+
+- **A crash with nothing to say now says more** - when WoodSketch stops without a word, the
+  report carries what it was drawing with and how far it had got, which is what tells a graphics
+  driver going down at startup from one that went an hour in.
+
 ## 0.1.96
 
 - **Each drawing is looked at from where you left it** - the camera is saved with the drawing, so

@@ -91,14 +91,50 @@ pub fn stopped(dir: &Path) -> Option<Crash> {
     if dir.join(FILE).exists() {
         return None;
     }
-    // No message to scrub, no location, no calls: that there are none is the whole report, and
-    // what makes the window say so rather than promise a place in the code.
+    // No location and no calls: that there are none is the whole report, and what makes the
+    // window say so rather than promise a place in the code.
+    //
+    // The message does carry what the run that died was doing, where it left a note
+    // (`graphics::before`): the backend it was drawing with, how many frames it got through, and
+    // anything the card had said. Without it, "it stopped" reads the same whether it fell over
+    // during startup or ran for an hour first, which are different bugs -- and where the backend
+    // fall-back didn't fire, the report said nothing about the graphics at all. It goes on its
+    // own line, because `Crash::title` names the issue from the first one and these reports
+    // should still gather under the one title.
     Some(Crash {
-        message: "WoodSketch stopped without saying why.".to_owned(),
+        message: once(&version, crate::graphics::before(dir).as_ref()),
         location: String::new(),
         frames: Vec::new(),
         version: version.trim().to_owned(),
     })
+}
+
+/// What a quiet stop can be said to say. `version` is the run that died, which the report's own
+/// version line already carries, so it is only used to tell that run's note from an older one
+/// left by a version that has since been updated.
+fn once(version: &str, before: Option<&woodsketch_doc::graphics::Tried>) -> String {
+    let quiet = "WoodSketch stopped without saying why.";
+    let Some(tried) = before.filter(|t| t.version.trim() == version.trim()) else { return quiet.to_owned() };
+    let drawing = crate::graphics::said(&tried.backend);
+    // The count is a floor rather than a total: it is written down at milestones (`SAVE_AT`), so
+    // that keeping it doesn't cost a file write every frame. Saying "at least" is the difference
+    // between a report that is useful and one that is wrong.
+    let how_far = match tried.frames {
+        0 => "never drew a frame, so it went while the graphics were starting up".to_owned(),
+        frames => format!("had drawn at least {frames} frame{}", if frames == 1 { "" } else { "s" }),
+    };
+    let mut said = format!(
+        "{quiet}
+It was drawing with {drawing} and {how_far}."
+    );
+    if let Some(trouble) = &tried.trouble {
+        said.push_str(
+            "
+The card had said: ",
+        );
+        said.push_str(trouble.trim());
+    }
+    said
 }
 
 /// The home folder and the user's name, to take out of anything reported.
@@ -157,6 +193,73 @@ mod tests {
         // The next run.
         running(&at.0);
         assert_eq!(stopped(&at.0), None, "nothing to report: it closed the way it should");
+    }
+
+    /// What the run that died was doing, where it left a note. Three reports of a quiet stop
+    /// arrived from Windows machines on Intel integrated graphics (#23, #24, #28), and all three
+    /// said the same nothing: whether the app fell over while starting up or ran for an hour
+    /// first is the difference between two unrelated bugs, and the report couldn't tell them
+    /// apart. The graphics line in a report describes the run *making* it, not the one that died.
+    #[test]
+    fn a_quiet_stop_says_what_the_run_was_drawing_with_and_how_far_it_got() {
+        use woodsketch_doc::graphics::Tried;
+        let version = crate::updates::VERSION;
+
+        // Nothing kept aside: the plain report, as before. A run with no note left is the one
+        // case this can't improve, and it mustn't invent anything.
+        assert_eq!(once(version, None), "WoodSketch stopped without saying why.");
+
+        // It never drew: it went while the graphics were starting up. This is the case the
+        // backend fall-back acts on, and the one the reports from Intel integrated graphics look
+        // like.
+        let never = Tried::starting(woodsketch_doc::graphics::VULKAN, version);
+        let said = once(version, Some(&never));
+        assert_eq!(
+            said.lines().next().unwrap(),
+            "WoodSketch stopped without saying why.",
+            "the first line is the title, so it stays the same for every one of these"
+        );
+        assert!(said.contains("drawing with Vulkan"), "{said}");
+        assert!(said.contains("never drew a frame"), "{said}");
+
+        // Two frames: it got going and then went almost at once.
+        let early = Tried { frames: 2, ..Tried::starting(woodsketch_doc::graphics::VULKAN, version) };
+        assert!(once(version, Some(&early)).contains("at least 2 frames"), "{}", once(version, Some(&early)));
+
+        // A long run, with the card having complained on the way: a different bug entirely. The
+        // count is a floor, so it is said as one.
+        let late = Tried { frames: 60_000, trouble: Some("Validation Error".to_owned()), ..Tried::starting(woodsketch_doc::graphics::DX12, version) };
+        let said = once(version, Some(&late));
+        assert!(said.contains("drawing with DirectX 12") && said.contains("at least 60000 frames"), "{said}");
+        assert!(said.contains("The card had said: Validation Error"), "{said}");
+
+        // A note from some other version isn't this run's: an update between the crash and the
+        // next start would otherwise have the report describe a run that isn't the one that died.
+        let older = Tried { frames: 40, ..Tried::starting(woodsketch_doc::graphics::VULKAN, "0.1.1") };
+        assert_eq!(once(version, Some(&older)), "WoodSketch stopped without saying why.");
+    }
+
+    /// End to end over a scratch folder: the note the dying run left is the one the report reads,
+    /// through `graphics::plan` having put it aside before this run overwrote it.
+    #[test]
+    fn the_report_reads_the_note_the_dead_run_left_behind() {
+        let at = Folder::new("stopped-graphics");
+        // The run that dies: it says it is trying Vulkan, then draws a few frames.
+        crate::graphics::trying(Some(&at.0), Some(woodsketch_doc::graphics::VULKAN));
+        let mut record = crate::graphics::Record::new(Some(&at.0), wgpu::Backend::Vulkan);
+        for _ in 0..3 {
+            record.drew();
+        }
+        running(&at.0);
+        // It goes away without a word. The next run works out what to draw with, which is where
+        // the note is put aside, and then overwrites it with its own.
+        let _ = crate::graphics::plan(Some(&at.0));
+        crate::graphics::trying(Some(&at.0), Some(woodsketch_doc::graphics::DX12));
+        running(&at.0);
+
+        let crash = stopped(&at.0).expect("a stop to report");
+        assert!(crash.message.contains("drawing with Vulkan"), "the dead run's backend, not this run's: {}", crash.message);
+        assert!(crash.message.contains("at least 2 frames"), "{}", crash.message);
     }
 
     #[test]

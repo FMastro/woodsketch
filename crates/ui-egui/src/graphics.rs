@@ -12,6 +12,17 @@ use woodsketch_doc::graphics::{self as rule, Tried};
 
 /// Beside the crash report and the autosaves.
 const FILE: &str = "graphics.txt";
+/// The note the run *before* this one left, kept aside for a crash report to read.
+///
+/// A run that stops without a panic leaves only `crash::running`'s note, which says nothing about
+/// what it was doing -- and the report's own graphics line describes the run making the report,
+/// not the one that died. What the dead run was doing is in [`FILE`]: its backend and how many
+/// frames it got through. But [`trying`] overwrites that before the window opens, and may do it
+/// more than once in a run as backends are tried in turn, so by the time a report is made it is
+/// gone. [`plan`] is the one place and the one moment it is still there, so that is where this is
+/// written. Copied rather than renamed: if the process dies between the two, `FILE` has to still
+/// be there or the next run loses the fall-back that this whole arrangement exists for.
+const BEFORE: &str = "graphics-before.txt";
 
 /// The backends worth trying here, best first.
 ///
@@ -47,6 +58,9 @@ pub fn plan(dir: Option<&Path>) -> Plan {
         return Plan { attempts: vec![None], after: None };
     }
     let last = dir.and_then(left);
+    if let Some(dir) = dir {
+        keep(dir, last.as_ref());
+    }
     let start = rule::start(order(), last.as_ref(), crate::updates::VERSION);
     if let Some(failed) = &start.after {
         log::warn!("{} went wrong last time; drawing with {} instead", rule::said(failed), rule::said(start.order[0]));
@@ -76,6 +90,27 @@ fn backends(backend: &str) -> Option<wgpu::Backends> {
 /// The note the last run left in `dir`.
 fn left(dir: &Path) -> Option<Tried> {
     Tried::from_text(&std::fs::read_to_string(dir.join(FILE)).ok()?)
+}
+
+/// Put the last run's note aside under [`BEFORE`], before this run overwrites it. Where there
+/// was none (a first run, or a settings folder just cleared), any note still lying there is taken
+/// away rather than left to be read as the last run's.
+fn keep(dir: &Path, last: Option<&Tried>) {
+    match last {
+        Some(tried) => {
+            let _ = std::fs::create_dir_all(dir);
+            let _ = std::fs::write(dir.join(BEFORE), tried.to_text());
+        }
+        None => {
+            let _ = std::fs::remove_file(dir.join(BEFORE));
+        }
+    }
+}
+
+/// What the run before this one was drawing with, and how far it got. For a crash report about a
+/// run that stopped without saying why: see [`BEFORE`].
+pub fn before(dir: &Path) -> Option<Tried> {
+    Tried::from_text(&std::fs::read_to_string(dir.join(BEFORE)).ok()?)
 }
 
 /// What `WGPU_BACKEND` says, if it says anything.

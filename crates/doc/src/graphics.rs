@@ -28,6 +28,18 @@ pub const GL: &str = "gl";
 /// and still take the driver down with it, so the proof of life is the frame after it starting.
 const DREW_AFTER: u32 = 2;
 
+/// The frame counts that get written down. The note lives in a file so that a run which dies
+/// leaves it behind, which means keeping the count costs a write: [`DREW_AFTER`] is the moment a
+/// run counts as working, and after that it is kept at milestones on a log scale rather than
+/// every frame -- six writes in a three-hour session, against one a frame.
+///
+/// Before this the count stopped at two, so a run that went while the graphics were starting up
+/// and one that had been drawing for an hour left the same note, and a report of a stop without a
+/// panic (`ui-egui::crash::stopped`) could not tell them apart -- which is what three of those
+/// reports from Intel integrated graphics needed it to do (#23, #24, #28). The count read off one
+/// of these is a floor, not a total, and a report says "at least" for that reason.
+const SAVE_AT: [u32; 6] = [DREW_AFTER, 60, 600, 6_000, 60_000, 600_000];
+
 /// What a run of the app left behind about the graphics it drew with. Saved in the settings
 /// folder beside the crash report (`ui-egui::graphics`), read by the next start.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -66,11 +78,12 @@ impl Tried {
         Some(Self { backend, version, frames, trouble: (!trouble.is_empty()).then_some(trouble) })
     }
 
-    /// A frame went by. True at the one moment the run has drawn enough to count as working,
-    /// which is the moment worth writing down.
+    /// A frame went by. True where the count is worth writing down: the moment the run has drawn
+    /// enough to count as working, and then the milestones in [`SAVE_AT`], so how long a run
+    /// lasted can be told afterwards without writing a file every frame.
     pub fn drew(&mut self) -> bool {
         self.frames = self.frames.saturating_add(1);
-        self.frames == DREW_AFTER
+        SAVE_AT.contains(&self.frames)
     }
 
     /// Whether the run went wrong in the graphics: it never drew, or the card complained.
@@ -161,7 +174,14 @@ mod tests {
         assert!(!counting.drew() && counting.failed(), "one frame proves nothing");
         assert!(counting.drew(), "the frame after it is the moment it counts as working");
         assert!(!counting.failed());
-        assert!(!counting.drew(), "and it is written down once, not every frame after");
+        assert!(!counting.drew(), "and not every frame after it");
+        // Then at milestones, so a long run's note says roughly how long it ran.
+        let mut long = Tried { frames: 59, ..Tried::starting(VULKAN, "0.1.75") };
+        assert!(long.drew(), "60 frames is a milestone");
+        assert!(!long.drew() && !long.drew(), "and the frames after it are not");
+        let mut hours = Tried { frames: 599_999, ..Tried::starting(VULKAN, "0.1.75") };
+        assert!(hours.drew(), "600,000 frames is the last milestone");
+        assert_eq!(SAVE_AT.iter().filter(|n| **n > DREW_AFTER).count(), 5, "five writes after the proof of life, whatever the run does");
     }
 
     /// Nothing works: round the list rather than stuck on the last of it.
