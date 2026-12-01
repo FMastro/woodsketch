@@ -13,6 +13,12 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.1.96
+
+- **Each drawing is looked at from where you left it** - the camera is saved with the drawing, so
+  opening one puts the view back where it was, and moving around in one drawing no longer moves
+  the view in another.
+
 ## 0.1.95
 
 - **Import OBJ models** - File > Import OBJ Model adds an .obj to your drawing, a group per

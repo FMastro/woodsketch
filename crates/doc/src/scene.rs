@@ -277,6 +277,16 @@ pub struct Scene {
     /// somewhere with no unit of its own, such as a SketchUp model.
     #[serde(skip)]
     pub units: Option<crate::units::Units>,
+    /// Where the camera stood when the drawing was last saved, so opening it puts the view back
+    /// where it was left rather than framing the drawing afresh. Saved in the file's header
+    /// beside `units` (`file::File::camera`), for the same reason: it is how the drawing is
+    /// *looked at*, not part of what it is made of. `None` in a drawing saved before this, or
+    /// built from a recipe, which is then framed by Zoom Extents as before.
+    ///
+    /// Setting it is not an edit (`Document::set_camera`): it starts no undo step and leaves the
+    /// unsaved-changes mark alone, so moving the camera never makes a drawing need saving.
+    #[serde(skip)]
+    pub camera: Option<woodsketch_view::OrbitCamera>,
     /// Counters for default names, like SketchUp's "Group#1", "Component#1".
     next_group: u32,
     next_component: u32,

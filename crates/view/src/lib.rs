@@ -6,6 +6,7 @@
 
 use glam::camera::rh::{proj::directx, view::look_at_mat4};
 use glam::{Mat4, Vec2, Vec3};
+use serde::{Deserialize, Serialize};
 
 const MIN_PITCH: f32 = -89.9_f32.to_radians();
 const MAX_PITCH: f32 = 89.9_f32.to_radians();
@@ -18,7 +19,13 @@ const LOOK_RADIANS_PER_POINT: f32 = 0.004;
 const ZOOM_FACTOR_PER_STEP: f32 = 0.85;
 
 /// A perspective camera orbiting a target point.
-#[derive(Clone, Debug, PartialEq)]
+///
+/// This is what a drawing saves as the view it was left at (`doc::Scene::camera`, written into
+/// the file's header), so it is serialized as itself rather than copied into a parallel record
+/// that could drift from it. `#[serde(default)]` is what lets a field added here still read a
+/// drawing saved before it existed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct OrbitCamera {
     pub target: Vec3,
     pub distance: f32,
@@ -49,6 +56,20 @@ pub enum StandardView {
 }
 
 impl OrbitCamera {
+    /// Whether this camera would show anything at all. A drawing's saved view comes out of a
+    /// file, which anyone can edit by hand (the format is JSON precisely so they can), and a
+    /// `distance` of zero or a NaN anywhere leaves the app looking at nothing with no way back
+    /// but Zoom Extents. One asked about rather than trusted is one that can be ignored.
+    pub fn is_usable(&self) -> bool {
+        self.target.is_finite()
+            && (MIN_DISTANCE..=MAX_DISTANCE).contains(&self.distance)
+            && self.yaw.is_finite()
+            && (MIN_PITCH..=MAX_PITCH).contains(&self.pitch)
+            && self.fov_y.is_finite()
+            && self.fov_y > 0.0
+            && self.fov_y < std::f32::consts::PI
+    }
+
     /// Eye position in world space.
     pub fn eye(&self) -> Vec3 {
         self.target + self.offset_dir() * self.distance

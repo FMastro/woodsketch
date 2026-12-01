@@ -331,6 +331,7 @@ impl WoodSketchApp {
 
     /// Save the drawing to `path`, which becomes its file.
     pub fn save_to(&mut self, path: &Path) -> Result<(), String> {
+        self.remember_camera();
         self.files.save_to(&self.doc, path)?;
         self.autosave.clear();
         files::remember(&mut self.recent, path);
@@ -492,8 +493,16 @@ impl WoodSketchApp {
         }
     }
 
+    /// Put where the camera stands into the drawing, so a save writes the view with it. Called
+    /// just before each write rather than as the camera moves: the drawing is then never a frame
+    /// behind the screen, and nothing has to watch for a camera that moved.
+    fn remember_camera(&mut self) {
+        self.doc.set_camera(self.viewport.camera.clone());
+    }
+
     /// Write unsaved changes now and then, and offer back drawings a crash left behind.
     fn autosave_and_recover(&mut self, ctx: &egui::Context) {
+        self.remember_camera();
         let dirty = self.is_dirty();
         match self.autosave.tick(&self.doc, self.files.path.as_deref(), dirty, std::time::Instant::now()) {
             Ok(Some(wait)) => ctx.request_repaint_after(wait),

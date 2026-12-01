@@ -10,7 +10,9 @@ reading (`doc::skp`) was worked out from `.skp` files only, without the SDK; kee
 (published notes from others who worked from files are fine for ideas, never their code).
 
 ## Layout
-- `crates/view`: camera/view math. Pure `glam`, no GPU/UI deps, unit-tested.
+- `crates/view`: camera/view math. `glam` and `serde`, no GPU/UI deps, unit-tested.
+  `OrbitCamera` is serializable because it is what a drawing saves as the view it was left
+  at, written as itself rather than copied into a parallel record that could drift from it.
 - `crates/doc`: `Model` (vertices/edges/faces with holes, f64 inches), `Scene` (groups and
   components: definitions + instances), `View` (whole drawing flattened for picking/drawing),
   `Document` (scene + editing path, selection, snapshot undo/redo, version counters), `units` (Measurements-box parsing and
@@ -465,6 +467,21 @@ add it there; when you finish an item, remove it.
    two-minute clock: a quiet stop (a driver taking the process down, the power going) runs no
    panic hook and leaves nothing to save from, so how recent that copy is **is** the protection.
    Writing the biggest drawing here takes 8 ms, which is what makes the frequency affordable.
+   **Each drawing is looked at from where it was left.** `Scene::camera` holds an
+   `OrbitCamera`, written into the file's header beside `units` (`file::File::camera`) because it
+   is how the drawing is *looked at*, not part of what it is made of; `Document::set_camera` is
+   deliberately not an edit, so orbiting starts no undo step and never puts a `*` in the title.
+   The window writes it in just before each save and autosave (`App::remember_camera`), so what
+   lands in the file is where the view actually is. `Viewport::document_replaced` puts it back,
+   and where there is none (an older drawing, a SketchUp or OBJ import, a sample built from a
+   recipe) resets to the standard view **and then** frames the drawing -- the reset is the fix for
+   what was reported: Zoom Extents sets only the target and the distance, so the angle you were
+   last at belonged to the app rather than to any drawing and followed you from one into the next.
+   A hand-edited view that would show nothing is dropped rather than obeyed
+   (`OrbitCamera::is_usable`). An MCP edit rebuilds the drawing from its recipe, which says
+   nothing about cameras, so `mcp::call` carries the view across the rebuild: without that every
+   assistant edit would write the person's own view out of their file, and because a reload keeps
+   the camera on screen nobody would see it go until the next time they opened it.
 11. Cut list (done): `doc::cutlist` (parts = visible groups/components with faces, grouped by
    material + size, labeled A, B...; CSV) and `doc::cutplan` (sheet goods + solid wood: 2D
    guillotine packing, grain-aware; lumber: smallest standard section, 1D packing over each

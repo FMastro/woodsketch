@@ -286,8 +286,16 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
                 return Err(theirs);
             }
             let said = change(&mut recipe)?;
-            let doc = recipe::build_reporting(&recipe, &mut *progress)
+            let mut doc = recipe::build_reporting(&recipe, &mut *progress)
                 .map_err(|errors| format!("That doesn't build, so nothing changed:\n- {}", errors.join("\n- ")))?;
+            // The view the drawing is looked at from is not in the recipe -- it is where somebody
+            // has their window pointed, not part of the design -- so a rebuild starts without one
+            // and the save below would write it away. Nobody would see it go: the app keeps the
+            // camera it has through a reload, so the loss only shows the next time the drawing is
+            // opened. Carry it across instead.
+            if let Some(camera) = session.drawing.as_ref().and_then(Document::camera).cloned() {
+                doc.set_camera(camera);
+            }
             let summary = recipe::summary(&doc);
             (session.drawing, session.recipe) = (Some(doc), Some(recipe));
             // Write it back to its file, so the app beside you shows the change. Nothing to
@@ -711,6 +719,38 @@ mod tests {
         assert!(said(&rebuilt).contains("`save`"), "and says what to do: {rebuilt}");
         assert_eq!(call_tool(&mut session, 4, "add_part", json!({ "part": { "name": "C", "size": [5, 5, 1] } }))["isError"], false);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), first, "the first project's file is untouched");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_edit_leaves_the_view_the_drawing_is_looked_at_from_alone() {
+        // A drawing remembers where its camera stood (`doc::file`), and an edit here rebuilds it
+        // from the recipe, which says nothing about cameras. Without carrying it over, every
+        // assistant edit would quietly write the person's view out of their own file -- and
+        // because the app keeps its camera through a reload, they would only find out the next
+        // time they opened the drawing.
+        let dir = std::env::temp_dir().join(format!("woodsketch-mcp-view-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("bench.woodsketch");
+
+        // Saved by the app, looked at from somewhere particular.
+        let camera = woodsketch_view::OrbitCamera { target: glam::Vec3::new(4.0, -9.0, 2.0), distance: 52.0, yaw: 1.7, pitch: 0.6, fov_y: 0.6 };
+        let mut doc = woodsketch_doc::Document::default();
+        doc.edit(|m| m.add_rectangle(glam::DVec3::ZERO, glam::DVec3::X * 30.0, glam::DVec3::Y * 12.0, glam::DVec3::Z));
+        doc.set_camera(camera.clone());
+        woodsketch_doc::file::save(doc.scene(), &path).unwrap();
+
+        let view_in = |p: &std::path::Path| woodsketch_doc::file::from_str(&std::fs::read_to_string(p).unwrap()).unwrap().camera;
+        assert_eq!(view_in(&path), Some(camera.clone()), "the drawing starts with a view");
+
+        let mut session = Session::default();
+        let opened = call_tool(&mut session, 1, "open", json!({ "path": path.to_string_lossy() }));
+        assert_eq!(opened["isError"], false, "{opened}");
+        let added = call_tool(&mut session, 2, "add_part", json!({ "part": { "name": "Leg", "size": [30, 3, 3], "length": "z" } }));
+        assert_eq!(added["isError"], false, "{added}");
+
+        assert_eq!(view_in(&path), Some(camera), "the edit wrote the drawing's view away");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

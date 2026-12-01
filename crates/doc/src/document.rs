@@ -121,6 +121,21 @@ impl Document {
         &self.state.scene
     }
 
+    /// Where the camera stands, to be written with the drawing (`Scene::camera`).
+    pub fn camera(&self) -> Option<&woodsketch_view::OrbitCamera> {
+        self.state.scene.camera.as_ref()
+    }
+
+    /// Remember where the camera stands, for the next save. **Not an edit:** it changes nothing
+    /// about the drawing, so it starts no undo step and doesn't bump `model_version`, which is
+    /// what the title bar's `*` and "Save changes?" are decided by -- looking at a drawing from
+    /// somewhere else is not a change to it, and being asked to save because you orbited would
+    /// be a lie. The window writes it in just before saving, so what lands in the file is where
+    /// the view actually is rather than wherever it was when something last called this.
+    pub fn set_camera(&mut self, camera: woodsketch_view::OrbitCamera) {
+        self.state.scene.camera = Some(camera);
+    }
+
     /// The groups being edited, outermost first; empty at the top level.
     pub fn path(&self) -> &[InstanceId] {
         &self.state.path

@@ -788,11 +788,21 @@ impl Viewport {
         self.scene_version = None;
         self.movement = None;
         self.last_hover = None;
-        if doc.bounds().is_some() {
-            self.zoom_extents_pending = true;
-        } else {
-            self.camera = OrbitCamera::default();
+        // The view the drawing was saved at, if it has one: a drawing opens looking at it from
+        // where it was left. Nothing else here moves the camera then -- a Zoom Extents would
+        // throw the saved view away, which is the whole of what was asked for.
+        if let Some(saved) = doc.camera() {
+            self.camera = saved.clone();
+            self.zoom_extents_pending = false;
+            return;
         }
+        // No saved view (a drawing from before they were kept, a SketchUp or OBJ model, a
+        // sample built from a recipe): back to the standard view first, *then* frame the
+        // drawing. Without that reset the camera kept the angle it was left at in the drawing
+        // before -- Zoom Extents only sets the target and the distance -- so one drawing's view
+        // followed you into the next one, which is how this was noticed.
+        self.camera = OrbitCamera::default();
+        self.zoom_extents_pending = doc.bounds().is_some();
     }
 }
 

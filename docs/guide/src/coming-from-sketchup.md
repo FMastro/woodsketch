@@ -66,7 +66,9 @@ Some of this will come; some of it is out of scope for a woodworking tool. Eithe
 looking:
 
 - **Follow Me**, **Solid Tools**, **Sandbox** and terrain.
-- **Styles**, **Scenes** and animation, **section planes**.
+- **Styles**, **Scenes** and animation, **section planes**. A drawing does keep the view you
+  left it at, so opening one looks from where you were, but there are no named views to flip
+  between.
 - **LayOut**. Build sheets and the cut sheet are the shop-drawing answer here, and they are
   generated rather than drawn.
 - **Extensions / the Ruby API.** There is instead a command line and an

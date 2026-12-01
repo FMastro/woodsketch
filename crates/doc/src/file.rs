@@ -5,6 +5,12 @@
 //! { "format": "woodsketch", "version": 1, "units": "inches", "scene": { ... } }
 //! ```
 //!
+//! `camera` is where the view was left when the drawing was saved, so opening it looks at it
+//! from where you were rather than from the front. It sits in the header rather than in the
+//! scene for the same reason `units` does: it is how the drawing is looked at, not part of what
+//! it is made of. A drawing saved before this, or built from a recipe, has none and is framed by
+//! Zoom Extents as before.
+//!
 //! `units` is how the drawing shows and reads lengths (View > Units), not how it stores them:
 //! geometry is always inches. The field has been there since the first version, written as
 //! "inches" before the unit was the drawing's own to choose, which is what those drawings were
@@ -36,6 +42,10 @@ struct File {
     /// elsewhere (a SketchUp model saved straight out), which then follows the app.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     units: Option<crate::units::Units>,
+    /// Where the camera stood; see the module docs. Unknown to a drawing saved before this one
+    /// was kept, and to one built from a recipe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    camera: Option<woodsketch_view::OrbitCamera>,
     scene: Scene,
 }
 
@@ -79,7 +89,7 @@ pub fn save(scene: &Scene, path: &std::path::Path) -> Result<(), String> {
 }
 
 pub fn to_string(scene: &Scene) -> String {
-    let file = File { format: FORMAT.into(), version: VERSION, units: scene.units, scene: scene.clone() };
+    let file = File { format: FORMAT.into(), version: VERSION, units: scene.units, camera: scene.camera.clone(), scene: scene.clone() };
     serde_json::to_string_pretty(&file).expect("scenes always serialize")
 }
 
@@ -100,6 +110,8 @@ pub fn from_str(text: &str) -> Result<Scene, FileError> {
     let mut file: File = serde_json::from_str(text).map_err(|e| FileError::Corrupt(e.to_string()))?;
     file.scene.upgrade_materials();
     file.scene.units = file.units;
+    // A view out of a file is only taken if it would show something: see `OrbitCamera::is_usable`.
+    file.scene.camera = file.camera.filter(woodsketch_view::OrbitCamera::is_usable);
     Ok(file.scene)
 }
 
@@ -191,6 +203,42 @@ mod tests {
         let mut model = scene.root.model.clone();
         assert!(model.delete_guides());
         assert_eq!(model.guides().count(), 2, "Delete Guides takes the guide point, not the dimension or the note");
+    }
+
+    #[test]
+    fn the_view_a_drawing_was_saved_at_comes_back_with_it() {
+        let mut doc = workshop();
+        let camera =
+            woodsketch_view::OrbitCamera { target: glam::Vec3::new(3.0, -12.5, 1.5), distance: 48.25, yaw: 1.2, pitch: 0.4, fov_y: 35_f32.to_radians() };
+        doc.set_camera(camera.clone());
+        let text = to_string(doc.scene());
+        assert!(
+            text.contains("\"camera\""),
+            "the view is written in the header:
+{}",
+            &text[..200.min(text.len())]
+        );
+        let loaded = from_str(&text).unwrap();
+        assert_eq!(loaded.camera, Some(camera), "and read back as it was");
+        assert_eq!(to_string(&loaded), text, "saving it again writes the same file");
+    }
+
+    #[test]
+    fn a_drawing_nobody_said_where_to_look_at_has_no_view_and_a_senseless_one_is_ignored() {
+        // Nothing has told this drawing where the camera stands (built from a recipe, imported,
+        // or saved by a WoodSketch from before views were kept): no view in the file, and
+        // opening it frames the drawing as it always did.
+        let text = to_string(workshop().scene());
+        assert!(!text.contains("\"camera\""));
+        assert_eq!(from_str(&text).unwrap().camera, None);
+
+        // The format is JSON so it can be read and mended by hand, which means it can also hold
+        // nonsense. A camera standing on its own target shows nothing at all, and there would be
+        // no way out of it but Zoom Extents, so it is dropped rather than obeyed.
+        let nonsense = text
+            .replace("\"scene\":", "\"camera\": { \"target\": [0.0, 0.0, 0.0], \"distance\": 0.0, \"yaw\": 0.0, \"pitch\": 0.0, \"fov_y\": 0.6 }, \"scene\":");
+        assert_ne!(nonsense, text, "the test rewrote the file it meant to");
+        assert_eq!(from_str(&nonsense).unwrap().camera, None, "a camera on its target is no view");
     }
 
     #[test]

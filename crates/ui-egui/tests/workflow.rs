@@ -7,6 +7,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use woodsketch_tools::ToolId;
 use woodsketch_ui_egui::WoodSketchApp;
+use woodsketch_view::OrbitCamera;
 
 /// Tests take turns on the GPU. Two full-suite runs died without an assertion failure, which
 /// looked like a driver crash while several tests created wgpu devices at once.
@@ -523,6 +524,82 @@ fn save_new_and_reopen_a_drawing() {
     let error = harness.state_mut().open_path(&junk).unwrap_err();
     assert!(error.contains("isn't a WoodSketch drawing"), "{error}");
     assert_eq!(harness.state().file_path(), Some(path.as_path()));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A drawing is looked at from where it was left, and each drawing keeps its own view.
+///
+/// Reported from use: moving the camera, saving, opening something else and coming back put the
+/// view roughly where it was -- but closing the app lost it, and worse, orbiting in the second
+/// drawing moved the view in the first one. Nothing was ever saved: Zoom Extents sets only the
+/// target and the distance, so the angle you were last at was the app's, not the drawing's, and
+/// it followed you from one drawing into the next.
+#[test]
+fn a_drawing_opens_looking_at_it_from_where_it_was_left() {
+    let dir = std::env::temp_dir().join(format!("woodsketch-view-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("bench.woodsketch");
+
+    let mut harness = app();
+    board(&mut harness);
+    // Stand somewhere nobody would land on by chance, so a default can't pass for a restore.
+    {
+        let camera = harness.state_mut().camera_mut();
+        camera.target = glam::Vec3::new(2.0, -3.0, 1.0);
+        camera.distance = 37.5;
+        camera.yaw = 2.1;
+        camera.pitch = 0.9;
+    }
+    harness.run();
+    let saved_from = harness.state().camera().clone();
+    harness.state_mut().save_to(&path).unwrap();
+    harness.run();
+    assert!(!harness.state().is_dirty());
+
+    // Moving the camera after saving is not a change to the drawing: no `*` in the title, no
+    // "Save changes?" on the way out. What it does mean is that this view isn't the saved one.
+    harness.state_mut().camera_mut().yaw = -0.7;
+    harness.run();
+    assert!(!harness.state().is_dirty(), "orbiting is not an unsaved change");
+
+    harness.state_mut().new_document();
+    harness.run();
+    assert_eq!(harness.state().camera().yaw, OrbitCamera::default().yaw, "a new drawing starts at the standard view");
+
+    harness.state_mut().open_path(&path).unwrap();
+    harness.run();
+    assert_eq!(harness.state().camera(), &saved_from, "the view the drawing was saved at, not the one on screen when it opened");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The other half of the same report: one drawing's view must not follow you into the next.
+/// Neither of these files holds a view -- they are what an older WoodSketch wrote -- so both
+/// open at the standard view framed on the drawing, however the camera was left before.
+#[test]
+fn one_drawings_view_doesnt_follow_you_into_the_next() {
+    let dir = std::env::temp_dir().join(format!("woodsketch-view-two-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (first, second) = (dir.join("one.woodsketch"), dir.join("two.woodsketch"));
+    written(&first, 1);
+    written(&second, 3);
+
+    let mut harness = app();
+    harness.state_mut().open_path(&first).unwrap();
+    harness.run();
+    harness.state_mut().camera_mut().yaw = 2.5;
+    harness.state_mut().camera_mut().pitch = 1.1;
+    harness.run();
+
+    harness.state_mut().open_path(&second).unwrap();
+    harness.run();
+    let camera = harness.state().camera();
+    assert_eq!(camera.yaw, OrbitCamera::default().yaw, "the angle came with us from the drawing before");
+    assert_eq!(camera.pitch, OrbitCamera::default().pitch);
+    let (min, max) = harness.state().document().bounds().unwrap();
+    let middle = ((min + max) * 0.5).as_vec3();
+    assert!(camera.target.abs_diff_eq(middle, 1e-3), "and it is framed on this drawing: {:?} vs {middle:?}", camera.target);
     std::fs::remove_dir_all(&dir).ok();
 }
 
