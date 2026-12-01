@@ -50,6 +50,22 @@ commands once Rust is installed.
 
 ![A part showing its grain direction](https://woodsketch.net/images/part-grain-direction.webp)
 
+## What's planned
+
+**[woodsketch.net/roadmap](https://woodsketch.net/roadmap)** is every open item, in the order
+it's meant to happen, with an effort against each one. It's generated from
+[`docs/BACKLOG.md`](docs/BACKLOG.md) in this repository, so it's never a stale copy of the plan,
+and items drop off it as they ship.
+
+The numbers say *size*, not dates: a 1 is a quick tweak, an 8 a feature the size of a new joint,
+a 100 a project of its own. Nothing there is promised for a particular release, and what somebody
+asks for moves the order — [an issue](https://github.com/FMastro/woodsketch/issues/new/choose) or
+a word in [Discussions](https://github.com/FMastro/woodsketch/discussions) is what moves it.
+
+**Looking for something to build?** Sort that page by fewest points first: the small items are
+the ones to pick up. Say so on an issue before you start, so the same thing doesn't get written
+twice.
+
 ## Build it yourself
 
 You don't have to download an installer. WoodSketch is written in Rust (egui and wgpu), and
@@ -106,13 +122,15 @@ Windows). They're self-contained, so you can copy them wherever you like.
   a self-built one and the other way round.
 - Check your build with `cargo test --workspace` (the UI tests want a working GPU) and
   `cargo clippy --workspace --all-targets`.
-- `CLAUDE.md` describes how the code is laid out, and `docs/BACKLOG.md` lists what's planned.
+- `CLAUDE.md` describes how the code is laid out, and `docs/BACKLOG.md` is the plan, published
+  as [woodsketch.net/roadmap](https://woodsketch.net/roadmap).
 
 ## Feedback
 
 WoodSketch is new, and what gets built next depends on what people tell me they need. If a joint
 you use isn't there, if the cut list doesn't match how your shop works, or if something simply
-broke, I'd like to hear it.
+broke, I'd like to hear it. [The roadmap](https://woodsketch.net/roadmap) says what's already on
+the list, including the things that deliberately aren't.
 
 - **In the app:** *Help > Report a Problem* and *Help > Send Feedback*. These need no GitHub
   account, and you can leave an email if you'd like a reply.
