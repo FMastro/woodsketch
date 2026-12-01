@@ -4,6 +4,10 @@ Things we deliberately skipped or know are incomplete, to come back to. Grouped 
 categories in the recommended order, and the items in each in the order to do them. Remove items
 when they're done (mention them in the commit); add what a feature leaves out.
 
+**This file is published.** `scripts/make-roadmap.py` renders it as woodsketch.net/roadmap on
+every push to main that touches it, so write items for anyone to read, and keep the summary
+table's totals right -- CI fails when a total disagrees with the items under it.
+
 Each item has a relative effort in points (modified Fibonacci: 1, 2, 3, 5, 8, 13, 21, 40, 100).
 A 1 is a quick tweak; a 3 is about a focused hour or two; an 8 is a feature-sized change like a
 new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects of their own.
@@ -16,16 +20,16 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 3 | Templates | 134 | Fast wins on the built-in templates; the parametric ones are in |
 | 4 | Drawers, doors and hardware | 84 | Rounds out cabinets |
 | 5 | Agent-ready | 0 | Nothing outstanding; the live link was dropped |
-| 6 | Release polish | 33 | Both platforms signed; the rest is packaging and reach |
-| 7 | Start page and samples | 10 | What someone sees in the first minute |
+| 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
+| 7 | Start page and samples | 14 | What someone sees in the first minute |
 | 8 | Importing | 222 | Gets people's existing models in |
 | 9 | Cut list and materials | 179 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
 | 12 | Parts and boards | 11 | Small drawing conveniences |
-| 13 | Modeling tools | 121 | SketchUp parity for general modeling |
+| 13 | Modeling tools | 116 | SketchUp parity for general modeling |
 | 14 | Groups, components and tags | 63 | Organizing bigger projects |
-| 15 | UI | 105 | Comfort and polish |
+| 15 | UI | 100 | Comfort and polish |
 | 16 | Rendering and performance | 66 | Only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |

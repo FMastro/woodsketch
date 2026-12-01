@@ -417,6 +417,28 @@ new one and fails**, so the fix is to read the diff and commit it.
   an old UI looks current forever, so they are short, task-shaped, version-stamped in the first
   frame, and linked from the text page that can carry the correction they can't.
 
+## The roadmap is the backlog, rendered
+woodsketch.net/roadmap is `docs/BACKLOG.md` as a page: every category and item, the effort
+points, the Done paragraphs, and the "Not planned" and "Deliberate differences from SketchUp"
+sections, sortable by effort and filterable by category. `scripts/make-roadmap.py` renders it and
+`.github/workflows/guide.yml` writes it into the Pages deploy **after** mdBook has built the book
+(mdBook clears its output folder, so the order is load-bearing); woodsketchweb's `vercel.json`
+rewrites `/roadmap` onto it. It rides the guide's pipeline for the guide's reason: nothing is
+copied into the site repo where it could go stale.
+- **The plan is the only copy.** The front page used to carry its own hand-written list of what
+  was coming, and it was still promising the User Guide a fortnight after the guide shipped. That
+  list is now a short teaser that links to the generated page.
+- **`--check` holds the file to itself** and runs in CI (the `guide` job): it fails when an item
+  is written in a shape the parser would drop (`N. [points] text` is the shape), and when the
+  summary table's total for a category disagrees with the items under it. Four of them had
+  drifted when this was written -- the table is written by hand and items come and go -- so the
+  check is the thing that keeps the published points honest.
+- The page's colours and fonts are woodsketchweb's own (`styles.css`: paper, ink, walnut, oak,
+  maple; Fraunces over Source Sans 3), written out in the script rather than linked, because the
+  page is served from Pages and has to stand up at fmastro.github.io/woodsketch/roadmap/ too.
+- Effort points are published deliberately: they say *size*, not a date, and the small items are
+  how a contributor finds something to pick up. The page says so.
+
 ## Backlog
 `docs/BACKLOG.md` lists known gaps and skipped work. When you skip or simplify something,
 add it there; when you finish an item, remove it.

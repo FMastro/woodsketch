@@ -28,7 +28,11 @@ def main():
     if not book.exists():
         sys.exit(f"{BOOK} isn't there; run `mdbook build docs/guide` first")
 
-    pages = sorted(book.rglob("*.html"))
+    # The roadmap (scripts/make-roadmap.py) is written into the same folder because that folder
+    # is what gets deployed, but it is not an mdBook page and has no `{{#include}}` in it. It is
+    # skipped so that a backlog item mentioning an HTML tag in backticks -- which this would see
+    # as `&lt;path` on the page -- can't fail the build with a message about drawings.
+    pages = sorted(p for p in book.rglob("*.html") if not p.relative_to(book).as_posix().startswith("roadmap/"))
     if not pages:
         sys.exit(f"no pages in {BOOK}")
 

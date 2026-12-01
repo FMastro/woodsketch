@@ -113,6 +113,11 @@ jobs:
         run: python3 -I scripts/make-guide-pictures.py --check
       - name: Every toolbar icon the stylesheet asks for is really there
         run: python3 -I scripts/check-guide-icons.py
+      # The roadmap page is generated from docs/BACKLOG.md, so the plan has to agree with itself:
+      # no item in a shape the parser would drop, and the summary table's totals matching the
+      # items under them. Four of them had drifted by the time this was written.
+      - name: The plan agrees with itself
+        run: python3 -I scripts/make-roadmap.py --check
       - name: Keep it, so the site can be served the very build that was checked
         uses: actions/upload-artifact@v4
         with:

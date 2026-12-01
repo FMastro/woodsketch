@@ -5,6 +5,9 @@ name: User Guide
 # The guide is built in this repository because its reference pages are generated from the app
 # (crates/ui-egui/tests/guide.rs), so a feature and its page land in one commit.
 #
+# It also renders the roadmap (scripts/make-roadmap.py, from docs/BACKLOG.md) into the same
+# deploy, which is what woodsketch.net/roadmap serves by another rewrite there.
+#
 # It follows main. `crates/**` is in the paths because the reference pages are generated from
 # the app, so a changed shortcut or a new joint is a changed guide even when nothing under
 # docs/ was touched; the build is a few minutes and the deploy is idempotent, so republishing
@@ -18,6 +21,8 @@ on:
       - 'crates/**'
       - 'scripts/check-guide-icons.py'
       - 'scripts/make-guide-pictures.py'
+      - 'scripts/make-roadmap.py'
+      - 'docs/BACKLOG.md'
       - '.github/workflows/guide.yml'
   workflow_dispatch:
 
@@ -64,6 +69,11 @@ jobs:
         run: python3 -I scripts/make-guide-pictures.py --check
       - name: Every toolbar icon the stylesheet asks for is really there
         run: python3 -I scripts/check-guide-icons.py
+      # woodsketch.net/roadmap, from docs/BACKLOG.md. It goes into the book's output folder
+      # because that folder is what is deployed to Pages -- and it goes in *after* mdBook, which
+      # clears that folder when it builds. The site rewrites /roadmap onto it.
+      - name: Render the roadmap
+        run: python3 -I scripts/make-roadmap.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
