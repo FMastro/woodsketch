@@ -596,6 +596,7 @@ impl WoodSketchApp {
                 }
             });
             ui.checkbox(&mut self.cut_list.open, t!("window-cut-list"));
+            ui.checkbox(&mut self.model_info.open, t!("window-model-info"));
         });
     }
 

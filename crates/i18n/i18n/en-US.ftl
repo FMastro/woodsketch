@@ -1199,3 +1199,37 @@ viewport-unlock = Unlock
 outliner-locked = (locked)
 move-would-bend-face = That would bend a connected face. Select the whole piece (triple-click) to move it.
 move-would-collapse = That would collapse a face or edge.
+
+## Model Info (Window > Model Info), where Purge Unused lives
+modelinfo-title = Model Info
+modelinfo-statistics = Statistics
+modelinfo-edges = Edges
+modelinfo-faces = Faces
+modelinfo-groups = Group definitions
+modelinfo-components = Component definitions
+modelinfo-placements = Placed in the drawing
+modelinfo-materials = Materials
+modelinfo-tags = Tags
+modelinfo-guides = Guides
+modelinfo-purge = Purge Unused
+modelinfo-purge-hint = Take out definitions nothing places, materials on nothing and tags on nothing.
+modelinfo-purged = Took out { $definitions } definitions, { $materials } materials and { $tags } tags.
+modelinfo-purged-nothing = Nothing to take out: everything here is used.
+window-model-info = Model Info
+tools-purged = { $count ->
+    [one] Took out one thing nothing was using.
+   *[other] Took out { $count } things nothing was using.
+}
+tools-purged-nothing = Nothing to purge: everything here is used.
+pushpull-zero-distance = Move the face first, or type how far to push it.
+pushpull-missing-face = That face is gone.
+pushpull-through-geometry = That is past the other side of the piece, so there would be nothing left. Aim at a point on the piece itself, or use Move (M) to shift the whole thing.
+tools-tagged-added = { $count ->
+    [one] Added one thing tagged { $tag }. { $total } selected.
+   *[other] Added { $count } things tagged { $tag }. { $total } selected.
+}
+tools-tagged-added-and-more = { $count ->
+    [one] Added one thing tagged { $tag }. { $total } selected; more is inside groups.
+   *[other] Added { $count } things tagged { $tag }. { $total } selected; more is inside groups.
+}
+tags-select-tagged-add-hint = Hold Shift to add this tag to what is already selected.

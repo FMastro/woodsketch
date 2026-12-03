@@ -248,6 +248,22 @@ impl Container {
     }
 }
 
+/// What a drawing is made of (Model Info > Statistics).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Statistics {
+    pub edges: usize,
+    pub faces: usize,
+    pub guides: usize,
+    /// Group and component *definitions*, which is what a purge can take.
+    pub groups: usize,
+    pub components: usize,
+    /// How many times those definitions are placed, which is what you see.
+    pub placements: usize,
+    pub materials: usize,
+    /// Tags, not counting folders.
+    pub tags: usize,
+}
+
 /// What Purge Unused took out, so it can say so instead of appearing to do nothing -- which is
 /// what SketchUp's does on a tidy drawing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -420,6 +436,30 @@ impl Scene {
         let mut names: Vec<&str> = self.tag_ancestors(tag).filter_map(|t| self.tag(t).map(|t| t.name.as_str())).collect();
         names.reverse();
         names.join(" / ")
+    }
+
+    /// What the drawing is made of, for Model Info > Statistics -- the same place SketchUp keeps
+    /// the count beside the Purge Unused button, so you can see what the purge took.
+    pub fn statistics(&self) -> Statistics {
+        let containers = || std::iter::once(&self.root).chain(self.definitions.iter().map(|(_, d)| &d.container));
+        let (mut groups, mut components) = (0, 0);
+        for (_, d) in self.definitions() {
+            match d.kind {
+                DefinitionKind::Group => groups += 1,
+                DefinitionKind::Component => components += 1,
+            }
+        }
+        Statistics {
+            edges: containers().map(|c| c.model.edges().count()).sum(),
+            faces: containers().map(|c| c.model.faces().count()).sum(),
+            guides: containers().map(|c| c.model.guides().count()).sum(),
+            // Definitions, which is what a purge can take; `placements` is how many are drawn.
+            groups,
+            components,
+            placements: containers().map(|c| c.instances().count()).sum(),
+            materials: self.materials().count(),
+            tags: self.tags().filter(|(_, t)| !t.folder).count(),
+        }
     }
 
     /// Everything nothing uses, taken out: definitions no instance places, materials painted on

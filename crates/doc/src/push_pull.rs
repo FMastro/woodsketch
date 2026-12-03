@@ -59,6 +59,63 @@ impl Model {
         }
     }
 
+    /// How far `face` may travel along its normal before it would reach fixed geometry:
+    /// `(back, forward)` as signed distances, infinite where nothing is in the way.
+    ///
+    /// This is what `move_cap` refuses to pass, worked out ahead of the move so the tool can stop
+    /// the face there instead of letting it be dragged somewhere it can never go and refusing the
+    /// click. SketchUp's Push/Pull stops at the opposite face in just this way; ours used to take
+    /// the distance, refuse it, and leave the operation running, so every further click failed
+    /// the same way and the face could not be put down at all (reported from the app).
+    ///
+    /// Only a cap has a limit: an extrusion from a loose face makes new walls and has none.
+    pub fn push_pull_range(&self, face: FaceId) -> (f64, f64) {
+        let Some(cap) = self.face(face) else { return (f64::NEG_INFINITY, f64::INFINITY) };
+        let neighbors: BTreeSet<FaceId> = self.face_edges(face).into_iter().flat_map(|edge| self.edge_faces(edge)).filter(|&other| other != face).collect();
+        let every_edge_shared = self.face_edges(face).into_iter().all(|e| self.edge_faces(e).len() > 1);
+        let is_cap = !self.face_edges(face).is_empty()
+            && every_edge_shared
+            && neighbors.iter().all(|&f| self.face(f).is_some_and(|f| f.normal.dot(cap.normal).abs() < 1e-9));
+        if !is_cap {
+            return (f64::NEG_INFINITY, f64::INFINITY);
+        }
+        let moving: BTreeSet<VertexId> = cap.loops().flatten().copied().collect();
+        let origin = self.vertex(cap.outer[0]);
+        let (mut back, mut forward) = (f64::NEG_INFINITY, f64::INFINITY);
+        for height in neighbors
+            .iter()
+            .filter_map(|&f| self.face(f))
+            .flat_map(|f| f.loops().flatten().copied())
+            .filter(|v| !moving.contains(v))
+            .map(|v| (self.vertex(v) - origin).dot(cap.normal))
+            .filter(|h| h.abs() > EPS)
+        {
+            if height < 0.0 {
+                back = back.max(height);
+            } else {
+                forward = forward.min(height);
+            }
+        }
+        // Only a landing `move_cap` would accept is a limit worth stopping at: a pocket's floor
+        // pushed flush with the far side cuts through, and stopping there is useful. The other
+        // kind -- a board's own opposite side -- is no place to stop, because landing on it
+        // leaves nothing at all, and clamping there would quietly flatten the piece to a hair
+        // instead of saying it cannot be done. Those stay unlimited and are refused on the way
+        // through, which is the honest answer: a post cannot be shorter than nothing.
+        let lands_flush = |distance: f64| {
+            self.faces().any(|(id, f)| {
+                id != face && f.normal.dot(cap.normal) > 1.0 - 1e-9 && ((self.vertex(f.outer[0]) - origin).dot(cap.normal) - distance).abs() <= EPS
+            })
+        };
+        if back.is_finite() && !lands_flush(back) {
+            back = f64::NEG_INFINITY;
+        }
+        if forward.is_finite() && !lands_flush(forward) {
+            forward = f64::INFINITY;
+        }
+        (back, forward)
+    }
+
     /// Push/pull with Ctrl (SketchUp's push/pull copy): `face` stays where it is, and a new face
     /// is made `distance` away along its normal, joined to it by new walls. Pulling a board's
     /// end this way adds a length with a seam where the end was, instead of moving the end.

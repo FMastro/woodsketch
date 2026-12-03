@@ -680,14 +680,21 @@ impl Document {
     /// `tags` (a `None` in the list means Untagged) -- SketchUp's Select All with Same Tag, and
     /// Select All Tagged in its Tags panel. Returns how many were selected. Hidden ones are left
     /// out, because a selection is pruned of what can't be seen at the next edit anyway.
-    pub fn select_tagged(&mut self, tags: &[Option<TagId>]) -> usize {
+    /// With `adding`, what is found joins the selection instead of replacing it, so several tags
+    /// can be gathered into one selection a tag at a time (Shift and Select All Tagged). SketchUp
+    /// has no answer here -- its panel multi-selects tags but nothing says what Select All Tagged
+    /// then does -- so this is ours, and it follows the Shift that already adds to a selection in
+    /// the drawing. Returns how many this tag put in, not the size of the selection.
+    pub fn select_tagged(&mut self, tags: &[Option<TagId>], adding: bool) -> usize {
         let scene = &self.state.scene;
         let container = scene.container(&self.state.path).expect("the editing path stays valid");
         let found: Vec<Entity> =
             container.instances().filter(|(_, inst)| tags.contains(&inst.tag) && scene.is_visible(inst)).map(|(id, _)| Entity::Instance(id)).collect();
         let count = found.len();
         let selection = self.selection_mut();
-        selection.clear();
+        if !adding {
+            selection.clear();
+        }
         selection.extend(found);
         count
     }
@@ -1538,18 +1545,51 @@ mod tests {
         let c = doc.push_pull(c, 10.0, true).unwrap().unwrap();
         doc.selection_mut().clear();
 
-        assert_eq!(doc.select_tagged(&[Some(rafters)]), 2, "both rafters, and not the third board");
+        assert_eq!(doc.select_tagged(&[Some(rafters)], false), 2, "both rafters, and not the third board");
         assert_eq!(doc.selection().iter().collect::<Vec<_>>(), vec![Entity::Instance(a), Entity::Instance(b)]);
         assert!(!doc.tagged_elsewhere(&[Some(rafters)]), "nothing with it is buried in a group");
 
         // Untagged is a tag to select by: it is how you find what you forgot to tag.
-        assert_eq!(doc.select_tagged(&[None]), 1);
+        assert_eq!(doc.select_tagged(&[None], false), 1);
         assert_eq!(doc.selection().iter().collect::<Vec<_>>(), vec![Entity::Instance(c)]);
 
         // A hidden tag has nothing to select: a hidden group is dropped from the selection at the
         // next edit anyway, so taking it now would be a selection that quietly empties itself.
         doc.set_tag_visible(rafters, false);
-        assert_eq!(doc.select_tagged(&[Some(rafters)]), 0);
+        assert_eq!(doc.select_tagged(&[Some(rafters)], false), 0);
+    }
+
+    /// Shift gathers several tags into one selection, a tag at a time -- asked for from the app,
+    /// and ours rather than SketchUp's, which multi-selects tags in its panel but says nothing
+    /// about what Select All Tagged then does.
+    #[test]
+    fn shift_adds_another_tags_things_to_what_is_already_selected() {
+        let mut doc = Document::default();
+        let (a, b) = two_groups(&mut doc);
+        let c = doc.edit(|m| m.add_rectangle(DVec3::X * 40.0, DVec3::X * 1.5, DVec3::Y * 3.5, DVec3::Z)).unwrap();
+        let c = doc.push_pull(c, 10.0, true).unwrap().unwrap();
+        let rafters = doc.add_tag();
+        let joists = doc.add_tag();
+        doc.selection_mut().extend([Entity::Instance(a), Entity::Instance(b)]);
+        doc.tag_selection(Some(rafters));
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([Entity::Instance(c)]);
+        doc.tag_selection(Some(joists));
+        doc.selection_mut().clear();
+
+        assert_eq!(doc.select_tagged(&[Some(rafters)], false), 2);
+        assert_eq!(doc.selection().len(), 2);
+        // Shift: the joists join them rather than replacing them.
+        assert_eq!(doc.select_tagged(&[Some(joists)], true), 1, "what this tag put in, not the total");
+        assert_eq!(doc.selection().len(), 3, "both tags now held at once");
+
+        // Without Shift it replaces, as before.
+        assert_eq!(doc.select_tagged(&[Some(joists)], false), 1);
+        assert_eq!(doc.selection().len(), 1);
+
+        // Adding the same tag twice doesn't double-count it.
+        assert_eq!(doc.select_tagged(&[Some(joists)], true), 1);
+        assert_eq!(doc.selection().len(), 1, "already in the selection");
     }
 
     #[test]
@@ -1568,11 +1608,11 @@ mod tests {
         doc.selection_mut().extend(inner.iter().copied().map(Entity::Instance));
         assert_eq!(doc.tag_selection(Some(rafters)), 1);
 
-        assert_eq!(doc.select_tagged(&[Some(rafters)]), 1, "the one in here");
+        assert_eq!(doc.select_tagged(&[Some(rafters)], false), 1, "the one in here");
         assert!(doc.tagged_elsewhere(&[Some(rafters)]), "the one out at the top level");
 
         doc.exit();
-        assert_eq!(doc.select_tagged(&[Some(rafters)]), 1, "the one out here");
+        assert_eq!(doc.select_tagged(&[Some(rafters)], false), 1, "the one out here");
         assert!(doc.tagged_elsewhere(&[Some(rafters)]), "the one inside the group");
     }
 

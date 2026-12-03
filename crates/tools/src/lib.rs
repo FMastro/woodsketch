@@ -1216,6 +1216,26 @@ impl Tools {
         }
     }
 
+    /// A refused push/pull, in the language the app is speaking, for the same reason as
+    /// [`Tools::refusal`]: `PushPullError`'s own `Display` is English, for `doc`'s tests and the
+    /// CLI. "Past the opposite side" also says what to do instead, because the usual cause is
+    /// aiming at a point below the foot of the piece, where what was wanted was to move it.
+    pub fn push_pull_refusal(error: woodsketch_doc::PushPullError) -> String {
+        match error {
+            woodsketch_doc::PushPullError::ZeroDistance => t!("pushpull-zero-distance"),
+            woodsketch_doc::PushPullError::MissingFace => t!("pushpull-missing-face"),
+            woodsketch_doc::PushPullError::ThroughGeometry => t!("pushpull-through-geometry"),
+        }
+    }
+
+    /// Model Info > Purge Unused: everything nothing uses, taken out as one undo step.
+    pub fn purge_unused(&mut self, doc: &mut Document) -> woodsketch_doc::Purged {
+        self.cancel();
+        let purged = doc.purge_unused();
+        self.message = Some(if purged.is_empty() { t!("tools-purged-nothing") } else { t!("tools-purged", "count" => purged.total()) });
+        purged
+    }
+
     /// Edit > Lock: the selection stays where it is until unlocked. It can still be seen and
     /// snapped to, which is what it is for.
     pub fn lock_selection(&mut self, doc: &mut Document) {
@@ -1263,17 +1283,21 @@ impl Tools {
         self.message = Some(if shown == 0 { t!("tools-unhide-nothing") } else { t!("tools-unhidden", "count" => shown) });
     }
 
-    pub fn select_tagged(&mut self, doc: &mut Document, tags: &[Option<woodsketch_doc::TagId>], name: &str) {
+    pub fn select_tagged(&mut self, doc: &mut Document, tags: &[Option<woodsketch_doc::TagId>], name: &str, adding: bool) {
         self.cancel();
         // A hidden tag has nothing to take, and "nothing has that tag" would be the wrong reason.
         if !tags.is_empty() && tags.iter().all(|t| matches!(t, Some(id) if !doc.scene().tag_shown(*id))) {
             self.message = Some(t!("tools-tagged-hidden", "tag" => name.to_owned()));
             return;
         }
-        let found = doc.select_tagged(tags);
+        let found = doc.select_tagged(tags, adding);
+        let total = doc.selection().len();
         self.message = Some(match (found, doc.tagged_elsewhere(tags)) {
             (0, false) => t!("tools-tagged-none", "tag" => name.to_owned()),
             (0, true) => t!("tools-tagged-only-elsewhere", "tag" => name.to_owned()),
+            // Adding says the running total as well, since the point of it is the gathering.
+            (count, false) if adding => t!("tools-tagged-added", "count" => count, "tag" => name.to_owned(), "total" => total),
+            (count, true) if adding => t!("tools-tagged-added-and-more", "count" => count, "tag" => name.to_owned(), "total" => total),
             (count, false) => t!("tools-tagged-selected", "count" => count, "tag" => name.to_owned()),
             (count, true) => t!("tools-tagged-selected-and-more", "count" => count, "tag" => name.to_owned()),
         });

@@ -2923,6 +2923,44 @@ fn everything_with_a_tag_can_be_selected_again_from_the_panel_or_the_right_click
     snapshot(&mut harness, "selected_by_tag");
     assert!(harness.state().tools().status().contains("Selected 2 things tagged Rafter"), "{}", harness.state().tools().status());
 
+    // Shift and Select All Tagged on another tag gathers the two into one selection, a tag at
+    // a time (asked for from the app). Shift is read when the item is clicked, so it is held
+    // down across the whole menu interaction here.
+    let d = {
+        let doc = harness.state_mut().document_mut();
+        // Its own board, so `c` stays untagged for the Untagged check further down.
+        let d = add_board(doc, DVec3::X * 48.0, 96.0, 5.5, 1.5);
+        let joists = doc.add_tag();
+        doc.rename_tag(joists, "Joist");
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([d]);
+        doc.tag_selection(Some(joists));
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([a, b]);
+        d
+    };
+    harness.run();
+    let row = harness.get_by_label("Joist").rect().center();
+    secondary_click(&mut harness, row);
+    harness.run();
+    let item = harness.get_by_label("Select All Tagged").rect().center();
+    // Shift is read from the input state, which `ModifiersChanged` is what sets -- the same
+    // event a keyboard sends when the key goes down. Held across the click and let go after.
+    harness.event(Event::ModifiersChanged(Modifiers::SHIFT));
+    harness.event(Event::PointerButton { pos: item, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::SHIFT });
+    harness.event(Event::PointerButton { pos: item, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::SHIFT });
+    harness.run();
+    harness.event(Event::ModifiersChanged(Modifiers::NONE));
+    harness.run();
+    let mut held: Vec<_> = harness.state().document().selection().iter().collect();
+    held.sort_by_key(|e| format!("{e:?}"));
+    let mut wanted = vec![a, b, d];
+    wanted.sort_by_key(|e| format!("{e:?}"));
+    assert_eq!(held, wanted, "both rafters and the joist, gathered a tag at a time");
+    assert!(harness.state().tools().status().contains("3 selected"), "{}", harness.state().tools().status());
+    harness.state_mut().document_mut().selection_mut().clear();
+    harness.run();
+
     // Untagged is a tag to ask for too: it is how you find what you forgot to tag.
     let row = harness.get_by_label("Untagged").rect().center();
     secondary_click(&mut harness, row);
@@ -4289,4 +4327,62 @@ fn one_object_can_be_hidden_and_got_back_from_the_menu_or_the_outliner() {
     harness.run();
     assert_eq!(shown(&harness), 2, "put back from the Outliner, with no ghosts turned on");
     let _ = b;
+}
+
+/// Window > Model Info: the counts, and Purge Unused beside them, where SketchUp keeps it. The
+/// counts are the point of that placement -- they are how you see that there is anything to
+/// purge, and what it took.
+#[test]
+fn model_info_counts_the_drawing_and_purges_what_nothing_uses() {
+    use egui_kittest::kittest::Queryable;
+    use glam::DVec3;
+
+    let mut harness = app();
+    let orphan = {
+        let doc = harness.state_mut().document_mut();
+        let keep = add_board(doc, DVec3::ZERO, 96.0, 5.5, 1.5);
+        let spare = add_board(doc, DVec3::X * 16.0, 96.0, 5.5, 1.5);
+        // Delete one board's instance, leaving its definition behind with nothing placing it.
+        let orphan = doc.container().instance(match spare {
+            woodsketch_doc::Entity::Instance(id) => id,
+            _ => unreachable!(),
+        });
+        let orphan = orphan.map(|i| i.definition);
+        doc.selection_mut().extend([spare]);
+        doc.erase_selection();
+        let _ = keep;
+        orphan.expect("the spare board had a definition")
+    };
+    harness.run();
+    assert!(harness.state().document().scene().definition(orphan).is_some(), "the definition is still there");
+
+    harness.get_by_label("Window").click();
+    harness.run();
+    harness.get_by_label("Model Info").click();
+    harness.run();
+    snapshot(&mut harness, "model_info");
+
+    // The counts are real: two definitions, one of them placed.
+    let stats = harness.state().document().scene().statistics();
+    assert_eq!((stats.groups, stats.placements), (2, 1), "two definitions, one placed");
+    assert!(harness.get_by_label_contains("Group definitions").rect().width() > 0.0);
+
+    harness.get_by_label_contains("Purge Unused").click();
+    harness.run();
+    assert!(harness.state().document().scene().definition(orphan).is_none(), "the orphan went");
+    let stats = harness.state().document().scene().statistics();
+    assert_eq!((stats.groups, stats.placements), (1, 1), "only the placed one is left");
+    assert!(harness.state().tools().status().contains("Took out"), "{}", harness.state().tools().status());
+
+    // One undo step, since a drawing can lose hundreds at once.
+    assert!(harness.state_mut().document_mut().undo());
+    harness.run();
+    assert!(harness.state().document().scene().definition(orphan).is_some(), "undone as one step");
+
+    // Nothing to take says so, rather than looking like a button that does nothing.
+    harness.state_mut().document_mut().purge_unused();
+    harness.run();
+    harness.get_by_label_contains("Purge Unused").click();
+    harness.run();
+    assert!(harness.state().tools().status().contains("Nothing to purge"), "{}", harness.state().tools().status());
 }

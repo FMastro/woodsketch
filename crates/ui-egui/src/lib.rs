@@ -16,6 +16,7 @@ mod icons;
 mod joinery;
 mod keys;
 mod materials;
+mod modelinfo;
 pub mod net;
 mod outliner;
 mod parametric;
@@ -64,6 +65,7 @@ pub struct WoodSketchApp {
     viewport: Viewport,
     files: files::Files,
     cut_list: cutlist::CutListWindow,
+    model_info: modelinfo::ModelInfoWindow,
     show_tray: bool,
     /// Which panels stand in the tray, and which somebody closed (Window > Default Tray).
     panels: tray::Tray,
@@ -183,6 +185,7 @@ impl WoodSketchApp {
             viewport: Viewport::new(render_state),
             files: files::Files::default(),
             cut_list: cutlist::CutListWindow::default(),
+            model_info: modelinfo::ModelInfoWindow::default(),
             show_tray: true,
             panels: cc.storage.and_then(|s| eframe::get_value(s, PANELS_KEY)).unwrap_or_default(),
             show_about: false,
@@ -907,6 +910,7 @@ impl eframe::App for WoodSketchApp {
             // A Cut List left open stays open: it is about the drawing underneath, which is
             // still there, and having it vanish on opening the Start page would be its own
             // small mystery.
+            self.model_info.show(&ctx, &mut self.doc, &mut self.tools);
             if let Some(material) = self.cut_list.show(&ctx, &mut self.doc) {
                 self.materials.editing = Some(material);
                 self.show_tray = true;
@@ -919,6 +923,7 @@ impl eframe::App for WoodSketchApp {
         self.tool_set(ui);
         self.tray(ui);
 
+        self.model_info.show(&ctx, &mut self.doc, &mut self.tools);
         // "Edit material" in the Cut List opens it in the tray.
         if let Some(material) = self.cut_list.show(&ctx, &mut self.doc) {
             self.materials.editing = Some(material);

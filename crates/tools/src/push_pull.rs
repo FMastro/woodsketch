@@ -85,6 +85,11 @@ impl PushPullTool {
             Some(s) => (s.point - op.anchor).dot(op.normal),
             None => closest_on_line(op.anchor, op.normal, &screen.ray(cursor)).unwrap_or(op.distance),
         };
+        // Stopped where the geometry stops it, as SketchUp's Push/Pull stops at the opposite
+        // face. Snapping to a point beyond the far side -- a joist below the foot of a post --
+        // used to ask for a distance that could never be applied, and the click was refused
+        // while the operation stayed running, so the face could not be put down at all.
+        op.distance = clamped(op.distance, model.push_pull_range(op.face));
         op.on_standard = false;
         if self.snap.is_none()
             && let Some(t) = nearest_standard(op, screen)
@@ -217,7 +222,10 @@ impl PushPullTool {
 
     fn finish(&mut self, doc: &mut Document, typed: Option<f64>) -> Result<(), String> {
         let Some(op) = &self.op else { return Ok(()) };
-        let (face, distance) = (op.face, typed.unwrap_or(op.distance));
+        // A typed distance is held to the same limit the mouse is, so Enter can't ask for what
+        // dragging can't. It is still said, below, when the limit is what stopped it.
+        let wanted = typed.unwrap_or(op.distance);
+        let (face, distance) = (op.face, clamped(wanted, doc.model().push_pull_range(op.face)));
         self.apply(doc, face, distance)?;
         self.op = None;
         self.snap = None;
@@ -228,9 +236,9 @@ impl PushPullTool {
     /// untouched on failure.
     fn apply(&mut self, doc: &mut Document, face: FaceId, distance: f64) -> Result<(), String> {
         if self.copy {
-            doc.push_pull_copy(face, distance).map_err(|e| e.to_string())?;
+            doc.push_pull_copy(face, distance).map_err(crate::Tools::push_pull_refusal)?;
         } else {
-            doc.push_pull(face, distance, self.auto_group).map_err(|e| e.to_string())?;
+            doc.push_pull(face, distance, self.auto_group).map_err(crate::Tools::push_pull_refusal)?;
         }
         self.last = Some(Done { face, distance, model_version: doc.model_version() });
         self.repeat = Some(distance);
@@ -241,6 +249,16 @@ impl PushPullTool {
 
 /// The face of the container being edited under the cursor, and where it was hit. (Clicking a
 /// closed group's face opens the group first; see `Tools::open_group_to_draw_on`.)
+/// `distance` held inside `(back, forward)`, the travel the geometry allows, and kept a whisker
+/// clear of the ends: landing exactly on a fixed vertex is only legal where a pocket closes up
+/// flush, and a cap that reached its own opposite side would have collapsed the solid.
+fn clamped(distance: f64, (back, forward): (f64, f64)) -> f64 {
+    const CLEAR: f64 = 1e-4;
+    let low = if back.is_finite() { back + CLEAR } else { back };
+    let high = if forward.is_finite() { forward - CLEAR } else { forward };
+    if low > high { distance } else { distance.clamp(low, high) }
+}
+
 /// Screen distance (points) within which a pull snaps to a standard thickness.
 const STANDARD_SNAP_POINTS: f32 = 8.0;
 
@@ -308,6 +326,71 @@ mod tests {
     fn height(doc: &Document) -> f64 {
         let (lo, hi) = doc.bounds().unwrap();
         hi.z - lo.z
+    }
+
+    /// Snapping to a point below the foot of a post asked for a push that could never be
+    /// applied: the click was refused and the operation left running, so the face followed the
+    /// mouse and every further click failed the same way -- "I can't get its height to set
+    /// anywhere" (reported from the app). It is still refused, because a post cannot be shorter
+    /// than nothing, but it now says so in a sentence that names the way out.
+    #[test]
+    fn a_push_past_the_far_side_says_so_instead_of_leaving_you_clicking() {
+        let (mut doc, camera, face) = setup();
+        doc.push_pull(face, 96.0, true).unwrap();
+        // A joist off to the side, below the post's foot, to snap to.
+        let joist = doc.edit(|m| m.add_rectangle(DVec3::new(20.0, 0.0, -4.0), DVec3::X * 1.5, DVec3::Y * 48.0, DVec3::Z)).unwrap();
+        doc.push_pull(joist, 1.5, true).unwrap();
+        let mut camera = camera;
+        camera.distance = 300.0;
+        camera.target = glam::Vec3::new(10.0, 2.0, 40.0);
+        let screen = Screen::new(&camera, SIZE);
+        let mut tool = PushPullTool::default();
+        let post = doc.container().instances().next().unwrap().0;
+        assert!(doc.enter(post));
+
+        tool.click(&mut doc, screen, at(screen, DVec3::new(0.75, 1.75, 96.0)), 1).unwrap();
+        let below = DVec3::new(20.75, 10.0, -2.5);
+        tool.hover(&doc, screen, at(screen, below));
+        let error = tool.click(&mut doc, screen, at(screen, below), 1).expect_err("a post cannot be shorter than nothing");
+        assert!(error.contains("Move"), "says the way out: {error}");
+        // Inside the group, so this is the post itself and not the joist beside it.
+        let post_height = |doc: &Document| {
+            let (lo, hi) = doc.model().bounds().unwrap();
+            hi.z - lo.z
+        };
+        assert_eq!(post_height(&doc), 96.0, "and above all the post is still a post, not a hair");
+
+        // A height inside the post still sets, so nothing is stuck.
+        let somewhere_real = DVec3::new(0.75, 1.75, 30.0);
+        tool.hover(&doc, screen, at(screen, somewhere_real));
+        tool.click(&mut doc, screen, at(screen, somewhere_real), 1).unwrap();
+        assert!((post_height(&doc) - 30.0).abs() < 0.5, "set to about 30: {}", post_height(&doc));
+    }
+
+    /// Where stopping *is* a real landing -- a pocket's floor pushed back up flush with the
+    /// surface around it, which closes the pocket -- the face stops there instead of sailing
+    /// past and being refused. That is SketchUp's Push/Pull running into the opposite face.
+    #[test]
+    fn a_pocket_floor_stops_flush_with_the_top_rather_than_sailing_past_it() {
+        let mut doc = Document::default();
+        // A 12 x 12 x 2 block with a 1/2" pocket in its top.
+        let face = doc.edit(|m| m.add_rectangle(DVec3::ZERO, DVec3::X * 12.0, DVec3::Y * 12.0, DVec3::Z)).unwrap();
+        doc.push_pull(face, 2.0, false).unwrap();
+        let square = [DVec3::new(4.0, 4.0, 2.0), DVec3::new(8.0, 4.0, 2.0), DVec3::new(8.0, 8.0, 2.0), DVec3::new(4.0, 8.0, 2.0)];
+        let pocket = doc.edit(|m| m.draw_polygon(&square, DVec3::Z)).expect("a square drawn on the top");
+        doc.push_pull(pocket, -0.5, false).unwrap();
+
+        // Its floor sits at 1.5 and may come back up 1/2" to the surface around it, and no
+        // further: that is a landing the model accepts, so it is reported as the limit.
+        let floor = doc
+            .model()
+            .faces()
+            .find(|(_, f)| f.normal.z > 0.9 && (doc.model().vertex(f.outer[0]).z - 1.5).abs() < 1e-6)
+            .map(|(id, _)| id)
+            .expect("the pocket floor");
+        let (_, forward) = doc.model().push_pull_range(floor);
+        assert!((forward - 0.5).abs() < 1e-6, "stops flush with the top, 1/2 up: {forward}");
+        assert!((clamped(9.0, (f64::NEG_INFINITY, forward)) - 0.5).abs() < 1e-3, "an overshoot is held there");
     }
 
     #[test]

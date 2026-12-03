@@ -38,7 +38,9 @@ enum Change {
     Move(TagId, Option<TagId>),
     /// Select everything carrying one of these tags (a folder means every tag under it), called
     /// `name` in the status bar.
-    Select(Vec<Option<TagId>>, String),
+    /// Select everything carrying these tags; the `bool` is Shift, which adds to the selection
+    /// instead of replacing it, so several tags can be gathered one at a time.
+    Select(Vec<Option<TagId>>, String, bool),
 }
 
 impl TagsPanel {
@@ -107,8 +109,9 @@ impl TagsPanel {
             ui.add_enabled(false, egui::Button::new(ph::EYE).frame(false));
             let row = ui.add(egui::Label::new(t!("tags-untagged")).selectable(false).sense(egui::Sense::click()));
             row.on_hover_text(t!("tags-select-untagged-hint")).context_menu(|ui| {
-                if ui.button(t!("tags-select-untagged")).clicked() {
-                    changes.push(Change::Select(vec![None], t!("tags-untagged")));
+                if ui.button(t!("tags-select-untagged")).on_hover_text(t!("tags-select-tagged-add-hint")).clicked() {
+                    let adding = ui.input(|i| i.modifiers.shift);
+                    changes.push(Change::Select(vec![None], t!("tags-untagged"), adding));
                     ui.close();
                 }
             });
@@ -125,7 +128,7 @@ impl TagsPanel {
                 Change::Visible(tag, visible) => doc.set_tag_visible(tag, visible),
                 Change::Rename(tag, name) => doc.rename_tag(tag, &name),
                 Change::Delete(tag) => doc.delete_tag(tag),
-                Change::Select(tags, name) => tools.select_tagged(doc, &tags, &name),
+                Change::Select(tags, name, adding) => tools.select_tagged(doc, &tags, &name, adding),
                 Change::Move(tag, folder) => {
                     doc.move_tag(tag, folder);
                     if let Some(f) = folder {
@@ -222,9 +225,13 @@ impl TagsPanel {
                             self.focused = false;
                         }
                         response.context_menu(|ui| {
-                            if ui.button(t!("tags-select-tagged")).on_hover_text(t!("tags-select-tagged-hint")).clicked() {
+                            let select = ui.button(t!("tags-select-tagged"));
+                            // Shift is read when the item is clicked, not when the menu opened,
+                            // so it can be pressed at any point up to choosing.
+                            if select.on_hover_text(t!("tags-select-tagged-hint")).on_hover_text(t!("tags-select-tagged-add-hint")).clicked() {
                                 let tags = scene.tags_under(id).into_iter().map(Some).collect();
-                                changes.push(Change::Select(tags, scene.tag_path(id)));
+                                let adding = ui.input(|i| i.modifiers.shift);
+                                changes.push(Change::Select(tags, scene.tag_path(id), adding));
                                 ui.close();
                             }
                             ui.separator();

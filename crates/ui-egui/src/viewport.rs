@@ -868,13 +868,17 @@ fn context_menu(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) -> boo
     // which is SketchUp's Select All with Same Tag.
     if instances > 0
         && let Some(tag) = doc.selection_tag()
-        && ui.button(t!("viewport-select-same-tag")).on_hover_text(t!("viewport-select-same-tag-hint")).clicked()
+        && ui
+            .button(t!("viewport-select-same-tag"))
+            .on_hover_text(t!("viewport-select-same-tag-hint"))
+            .on_hover_text(t!("tags-select-tagged-add-hint"))
+            .clicked()
     {
         let name = match tag {
             Some(tag) => doc.scene().tag_path(tag),
             None => t!("tags-untagged"),
         };
-        tools.select_tagged(doc, &[tag], &name);
+        tools.select_tagged(doc, &[tag], &name, ui.input(|i| i.modifiers.shift));
         ui.close();
     }
     // Hide, which is where a SketchUp user reaches for it as often as the Edit menu. Unhide
