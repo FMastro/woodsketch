@@ -20,6 +20,9 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
   and the movement check with it.
 - **See what is hidden** - `View > Hidden Objects` draws hidden objects as ghosts you can click,
   and the Outliner lists one greyed with `Unhide` on its right-click menu.
+- **Lock a group or component** - `Edit > Lock` keeps a finished carcass where it is while you
+  fit something beside it. It can still be snapped to, but not moved, opened, deleted or edited;
+  selecting it highlights it red, and the Outliner says `(locked)`.
 - **A SketchUp object hidden on its own keeps its tag** - it used to be moved onto a made-up
   "Hidden in SketchUp" tag on import, which threw away the layer it was really on.
 

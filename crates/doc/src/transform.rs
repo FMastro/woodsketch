@@ -18,6 +18,9 @@ pub enum MoveError {
     WouldBendFace,
     /// A face or edge would shrink to nothing.
     WouldCollapse,
+    /// Something in the way is locked (Edit > Lock). Refused whole rather than moving the rest:
+    /// a move that quietly left one piece of a selection behind would take the drawing apart.
+    Locked,
 }
 
 impl fmt::Display for MoveError {
@@ -25,6 +28,7 @@ impl fmt::Display for MoveError {
         f.write_str(match self {
             Self::WouldBendFace => "That would bend a connected face. Select the whole piece (triple-click) to move it.",
             Self::WouldCollapse => "That would collapse a face or edge",
+            Self::Locked => "That is locked. Edit > Unlock to move it.",
         })
     }
 }

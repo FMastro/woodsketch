@@ -442,6 +442,16 @@ impl WoodSketchApp {
                 ui.close();
                 self.tools.unhide_all(&mut self.doc);
             }
+            // Lock turns into Unlock the same way, which is what SketchUp's item does.
+            if self.doc.selection_locked() {
+                if ui.button(t!("edit-unlock")).on_hover_text(t!("edit-unlock-hint")).clicked() {
+                    ui.close();
+                    self.tools.unlock_selection(&mut self.doc);
+                }
+            } else if ui.add_enabled(selected, egui::Button::new(t!("edit-lock"))).on_hover_text(t!("edit-lock-hint")).clicked() {
+                ui.close();
+                self.tools.lock_selection(&mut self.doc);
+            }
             ui.separator();
             if ui.add(egui::Button::new(t!("edit-make-group")).shortcut_text("Ctrl+G")).clicked() {
                 ui.close();

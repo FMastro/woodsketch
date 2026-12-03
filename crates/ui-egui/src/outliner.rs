@@ -119,7 +119,10 @@ fn rows(ui: &mut egui::Ui, doc: &Document, at: &[InstanceId], inherited: Option<
         let editing = doc.path() == here.as_slice();
         let selected = doc.path() == at && doc.selection().contains(Entity::Instance(id));
         let mut row = |ui: &mut egui::Ui| -> Option<egui::Response> {
-            let mut text = egui::RichText::new(format!("{icon}  {}", def.name));
+            // Locked says so in its row: the only other sign is the red highlight, which needs it
+            // selected first, and locking is a thing you do and come back to much later.
+            let name = if inst.locked { format!("{}  {}", def.name, t!("outliner-locked")) } else { def.name.clone() };
+            let mut text = egui::RichText::new(format!("{icon}  {name}"));
             if editing {
                 text = text.strong();
             }

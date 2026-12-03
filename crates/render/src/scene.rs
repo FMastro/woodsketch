@@ -1,6 +1,6 @@
 //! CPU-side geometry the renderer draws: the reference grid and axes, plus the model.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
 use glam::{DAffine3, DMat4, DVec3, Mat4, Vec3};
@@ -126,7 +126,7 @@ impl Scene {
     /// the selection's highlight ([`Self::add_selection`]).
     pub fn add_view(&mut self, doc: &Document) {
         self.add_drawing(doc.scene(), doc.path());
-        self.add_selection(doc.view(), doc.selection(), &doc.context_transform(), doc.scene());
+        self.add_selection(doc.view(), doc.selection(), &doc.context_transform(), doc.scene(), &doc.locked_instances());
     }
 
     /// Everything in the drawing, unselected, rebuilt only when the drawing (or the group
@@ -221,7 +221,7 @@ impl Scene {
     /// The selection's highlight, drawn over the geometry: selected faces (all of a selected
     /// group's) tinted blue, their edges and selected guides in blue. Cheap to rebuild when only
     /// the selection changes.
-    pub fn add_selection(&mut self, view: &View, selection: &Selection, to_world: &DAffine3, scene: &SceneData) {
+    pub fn add_selection(&mut self, view: &View, selection: &Selection, to_world: &DAffine3, scene: &SceneData, locked: &BTreeSet<InstanceId>) {
         if selection.is_empty() {
             return;
         }
@@ -243,11 +243,19 @@ impl Scene {
         // A selected group's soft edges (between a curve's facets) stay hidden.
         let soft = soft_edges(model, selected_faces.into_iter());
         let blue = srgb(0, 64, 255);
+        // Locked, so it is selected but will not move: red, as SketchUp marks one. The colour is
+        // the only warning there is, since the click that selected it worked exactly as usual.
+        let red = srgb(220, 0, 0);
         for (id, e) in model.edges() {
-            let in_selected_group = matches!(view.owner(Entity::Edge(id)), Owner::Instance(_));
+            let owner = view.owner(Entity::Edge(id));
+            let in_selected_group = matches!(owner, Owner::Instance(_));
             if is_selected(Entity::Edge(id)) && !(in_selected_group && (soft.contains(&id) || e.hidden)) {
+                let color = match owner {
+                    Owner::Instance(id) if locked.contains(&id) => red,
+                    _ => blue,
+                };
                 let [a, b] = model.edge_points(e);
-                self.selected_lines.extend([line_vertex(world(a), blue), line_vertex(world(b), blue)]);
+                self.selected_lines.extend([line_vertex(world(a), color), line_vertex(world(b), color)]);
             }
         }
         for (id, guide) in model.guides().filter(|(_, g)| !g.is_note()) {
@@ -491,7 +499,7 @@ mod tests {
         assert_eq!(after.selected_lines.len(), 24, "and its 12 edges drawn blue");
         // The highlight alone, as the viewport rebuilds it when only the selection changes.
         let mut highlight = Scene::default();
-        highlight.add_selection(doc.view(), doc.selection(), &doc.context_transform(), doc.scene());
+        highlight.add_selection(doc.view(), doc.selection(), &doc.context_transform(), doc.scene(), &doc.locked_instances());
         assert_eq!(highlight.selected_faces, after.selected_faces);
     }
 

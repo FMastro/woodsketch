@@ -1177,3 +1177,25 @@ outliner-unhide-hint = Hidden with Edit > Hide. Right-click to show it again.
 viewport-hide = Hide
 viewport-hide-hint = Put the selection out of the way, and out of the cut list with it.
 viewport-unhide = Unhide
+
+## Locking one object (Edit > Lock)
+tools-locked = { $count ->
+    [one] Locked. It can still be snapped to, but not moved.
+   *[other] { $count } locked. They can still be snapped to, but not moved.
+}
+tools-unlocked = { $count ->
+    [one] Unlocked.
+   *[other] { $count } unlocked.
+}
+tools-lock-nothing = Select a group or component to lock.
+tools-move-locked = That is locked. Edit > Unlock to move it.
+edit-lock = Lock
+edit-lock-hint = Keep the selection where it is. It can still be snapped to.
+edit-unlock = Unlock
+edit-unlock-hint = Let the selection be moved and edited again.
+viewport-lock = Lock
+viewport-lock-hint = Keep it where it is. It can still be snapped to.
+viewport-unlock = Unlock
+outliner-locked = (locked)
+move-would-bend-face = That would bend a connected face. Select the whole piece (triple-click) to move it.
+move-would-collapse = That would collapse a face or edge.

@@ -78,7 +78,7 @@ fn big_shop_drawing() {
         doc.selection_mut().extend([woodsketch_doc::Entity::Instance(first)]);
         time("rebuild selection highlight only", 5, || {
             let mut scene = Scene::default();
-            scene.add_selection(doc.view(), doc.selection(), &doc.context_transform(), doc.scene());
+            scene.add_selection(doc.view(), doc.selection(), &doc.context_transform(), doc.scene(), &doc.locked_instances());
             scene.selected_faces.len()
         });
         doc.selection_mut().clear();

@@ -29,6 +29,11 @@ first afternoon if nobody tells you.
   without turning anything on first. As in SketchUp, `Unhide All` reaches only the group you
   have open: something hidden inside a group stays hidden until you open that group.
   There is no `Unhide Last`; `Ctrl+Z` is the same thing one step deep.
+- **Edit > Lock**, turning into `Unlock`. A locked part can still be seen and still be snapped
+  to — which is what it is for, as SketchUp puts it: a boundary to measure from without
+  dragging it out of place. It can't be moved, opened, deleted or edited until you unlock it.
+  A move that would take a locked part is refused whole rather than leaving it behind, its row
+  in the Outliner says `(locked)`, and selecting it highlights it in red instead of blue.
 
 ## Different
 

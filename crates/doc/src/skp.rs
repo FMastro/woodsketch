@@ -410,13 +410,17 @@ impl Reader {
             // Hidden in SketchUp (Edit > Hide): the low bit of the flags (`07d3`, normally 6).
             // It is hidden on its own and keeps its own layer, which is what SketchUp means by it.
             // This used to go onto a made-up hidden "Hidden in SketchUp" tag for want of a flag of
-            // our own, which threw the object's real layer away to say it (`docs/BACKLOG.md` 8.14).
+            // our own, which threw the object's real layer away to say it (the backlog item this closes).
             container.add_instance(Instance {
                 definition,
                 transform,
                 tag: instance.common(0x07d2).and_then(|l| self.tags.get(&l).copied()),
                 material: instance.common(0x07d1).and_then(|m| self.materials.get(&m).copied()),
                 hidden: instance.common(0x07d3).is_some_and(|f| f & 1 == 1),
+                // Which flag bit SketchUp locks with isn't known from the files read so far, and
+                // the clean-room rule means it is worked out from files or not at all. Nothing is
+                // guessed here: a wrong bit would lock things at random (`docs/BACKLOG.md` 30.x).
+                locked: false,
             });
         }
         container

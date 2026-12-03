@@ -93,7 +93,7 @@ pub fn read(obj: &str, mtl: Option<&str>, name: &str, units: ExportUnits) -> Imp
             hardware: None,
             moves: false,
         });
-        scene.root.add_instance(Instance { definition, transform: DAffine3::IDENTITY, tag: None, material: None, hidden: false });
+        scene.root.add_instance(Instance { definition, transform: DAffine3::IDENTITY, tag: None, material: None, hidden: false, locked: false });
     }
     Imported { scene, skipped_faces }
 }

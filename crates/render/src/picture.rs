@@ -43,7 +43,7 @@ fn named(scene: &woodsketch_doc::Scene, container: &Container, world: DAffine3, 
         let placed = world * instance.transform;
         let paint = instance.material.or(paint);
         if def.name.trim().eq_ignore_ascii_case(name.trim()) {
-            found.push(Instance { definition: instance.definition, transform: placed, tag: None, material: paint, hidden: false });
+            found.push(Instance { definition: instance.definition, transform: placed, tag: None, material: paint, hidden: false, locked: false });
         } else {
             named(scene, &def.container, placed, paint, name, found);
         }
@@ -73,7 +73,7 @@ pub fn pixels(device: &wgpu::Device, queue: &wgpu::Queue, doc: &Document, option
         let lifted = Document::from_scene(lifted);
         let mut picked = Selection::default();
         picked.extend(lifted.scene().root.instances().map(|(id, _)| Entity::Instance(id)));
-        scene.add_selection(lifted.view(), &picked, &lifted.context_transform(), lifted.scene());
+        scene.add_selection(lifted.view(), &picked, &lifted.context_transform(), lifted.scene(), &lifted.locked_instances());
     }
     let mut renderer = ViewportRenderer::new(device, &scene);
     if options.dark {

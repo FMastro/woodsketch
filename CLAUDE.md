@@ -500,7 +500,19 @@ add it there; when you finish an item, remove it.
    Objects off there is nothing in the drawing to click: that toggle, or its greyed Outliner row's
    right-click (`outliner::Action::Unhide`). The `.skp` importer reads SketchUp's own hidden flag
    into it and the object **keeps its layer** -- it used to be moved onto a made-up "Hidden in
-   SketchUp" tag for want of a flag of our own, which threw the real layer away to say it. Tags panel (add, rename,
+   SketchUp" tag for want of a flag of our own, which threw the real layer away to say it.
+   **Locking** (`Instance::locked`, Edit > Lock) is the third of these flags and the one that
+   changes what tools may do rather than what is drawn: a locked instance stays visible and
+   snappable -- SketchUp's stated reason for it, "boundaries for convenient snapping" -- but
+   `transform_entities` refuses (`MoveError::Locked`, **refused whole** rather than moving the
+   rest of a selection, since a move that quietly left one piece behind would take a drawing
+   apart), `erase` filters it out, and `enter` won't open it, that being the way in to editing
+   its contents. A *copy* is allowed: the locked one doesn't move, which is all the lock
+   promises. Selected, it highlights red rather than blue (`add_selection` takes
+   `Document::locked_instances`), and its Outliner row says so, because the colour needs it
+   selected first. `MoveError`'s `Display` stays English for `doc`'s tests and the CLI;
+   `Tools::refusal` is the one place the window's wording for a refused move lives, so the three
+   tools that can refuse one can't word it three ways. Tags panel (add, rename,
    show/hide, delete → Untagged) and Entity Info tag picker in the left sidebar.
    **Everything with a tag selects again** (`Document::select_tagged`, SketchUp's Select All
    Tagged on a Tags panel row and Select All with Same Tag on the drawing's right-click menu;

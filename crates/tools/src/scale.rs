@@ -268,7 +268,7 @@ impl ScaleTool {
             return Err(t!("tool-scale-not-negative"));
         }
         let transform = scaling(op.target.axes, op.anchor, factors);
-        doc.transform_entities(&op.target.entities, &[transform], false).map_err(|e| e.to_string())?;
+        doc.transform_entities(&op.target.entities, &[transform], false).map_err(crate::Tools::refusal)?;
         let op = self.op.take().expect("checked above");
         self.last = Some(Done { target: op.target, grip: op.grip, anchor: op.anchor, factors, model_version: doc.model_version() });
         self.target = None;

@@ -1205,6 +1205,32 @@ impl Tools {
     /// Select everything in the container being edited carrying one of `tags` (`None` in the list
     /// is Untagged): SketchUp's Select All with Same Tag, and Select All Tagged in its Tags panel.
     /// `name` is what to call them in the status bar -- a tag's path, a folder's, or Untagged.
+    /// A refused move, in the language the app is speaking. `MoveError`'s own `Display` is
+    /// English, for `doc`'s tests and the CLI; this is what the window says, and it is one place
+    /// so the three tools that can refuse a move can't word it three ways.
+    pub fn refusal(error: woodsketch_doc::MoveError) -> String {
+        match error {
+            woodsketch_doc::MoveError::WouldBendFace => t!("move-would-bend-face"),
+            woodsketch_doc::MoveError::WouldCollapse => t!("move-would-collapse"),
+            woodsketch_doc::MoveError::Locked => t!("tools-move-locked"),
+        }
+    }
+
+    /// Edit > Lock: the selection stays where it is until unlocked. It can still be seen and
+    /// snapped to, which is what it is for.
+    pub fn lock_selection(&mut self, doc: &mut Document) {
+        self.cancel();
+        let locked = doc.lock_selection();
+        self.message = Some(if locked == 0 { t!("tools-lock-nothing") } else { t!("tools-locked", "count" => locked) });
+    }
+
+    /// Edit > Unlock.
+    pub fn unlock_selection(&mut self, doc: &mut Document) {
+        self.cancel();
+        let unlocked = doc.unlock_selection();
+        self.message = Some(if unlocked == 0 { t!("tools-lock-nothing") } else { t!("tools-unlocked", "count" => unlocked) });
+    }
+
     /// Edit > Hide: put the selected groups out of the way, and out of the cut list, the export
     /// and the build sheets with them.
     pub fn hide_selection(&mut self, doc: &mut Document) {

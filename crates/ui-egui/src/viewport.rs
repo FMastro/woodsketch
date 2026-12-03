@@ -106,7 +106,7 @@ impl Viewport {
             self.selection_version = Some(doc.version());
         } else if self.selection_version != Some(doc.version()) {
             let mut scene = Scene::default();
-            scene.add_selection(doc.view(), doc.selection(), &doc.context_transform(), doc.scene());
+            scene.add_selection(doc.view(), doc.selection(), &doc.context_transform(), doc.scene(), &doc.locked_instances());
             self.renderer.set_selection(&render_state.device, &scene);
             self.selection_version = Some(doc.version());
         }
@@ -887,6 +887,17 @@ fn context_menu(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) -> boo
             }
         } else if ui.button(t!("viewport-hide")).on_hover_text(t!("viewport-hide-hint")).clicked() {
             tools.hide_selection(doc);
+            ui.close();
+        }
+    }
+    if instances > 0 {
+        if doc.selection_locked() {
+            if ui.button(t!("viewport-unlock")).clicked() {
+                tools.unlock_selection(doc);
+                ui.close();
+            }
+        } else if ui.button(t!("viewport-lock")).on_hover_text(t!("viewport-lock-hint")).clicked() {
+            tools.lock_selection(doc);
             ui.close();
         }
     }

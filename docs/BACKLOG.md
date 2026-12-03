@@ -28,12 +28,12 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
 | 12 | Parts and boards | 11 | Small drawing conveniences |
 | 13 | Modeling tools | 129 | SketchUp parity for general modeling |
-| 14 | Groups, components and tags | 76 | Organizing bigger projects |
+| 14 | Groups, components and tags | 73 | Organizing bigger projects |
 | 15 | UI | 108 | Comfort and polish |
 | 16 | Rendering and performance | 79 | Only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1432** | |
+| | **All** | **1429** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -291,19 +291,20 @@ WoodSketch wrote the file.
 12. [40] SketchUp 2020 and older (a different format; refused with a message now: open and save
     them in SketchUp 2021+ first, or use DAE).
 13. [100] Saving back to `.skp`.
-14. [2] A hidden SketchUp object loses its own tag: it goes on "Hidden in SketchUp" instead (no
-    per-object hiding here).
-15. [1] A hidden (softened) edge split by a new line comes back as two drawn edges.
-16. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
+14. [1] A hidden (softened) edge split by a new line comes back as two drawn edges.
+15. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
    back as a recipe part plus a group around it and its contents, so the cut list measures its
    faces alone instead of the whole group; recipe parts that hold other parts would keep it.
-17. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
+16. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
    come in as one level of groups, not nested ones.
-18. [2] The Start page's Import offers SketchUp models only; OBJ is File > Import OBJ Model.
-19. [5] A photo or drawing brought in as a reference to build over (SketchUp's File > Import
+17. [2] The Start page's Import offers SketchUp models only; OBJ is File > Import OBJ Model.
+18. [5] A photo or drawing brought in as a reference to build over (SketchUp's File > Import
     image): placed on a plane, scaled to a known dimension, snapped to.
-20. [13] DWG and DXF drawings in, for a plan from a client or a shop drawing someone else made
+19. [13] DWG and DXF drawings in, for a plan from a client or a shop drawing someone else made
     (we write DXF already; reading one is a different job). SketchUp Pro's main way in from CAD.
+20. [2] A SketchUp object locked there comes in unlocked. Which flag bit it is isn't known from
+    the files read so far, and the clean-room rule means it is worked out from files or not at
+    all -- a guessed bit would lock things at random.
 
 ## 9. Cut list and materials
 1. [2] Warn when a part is thinner than the thinnest stock (it comes from it, silently, now).
@@ -427,7 +428,8 @@ Done: tags on groups and components, folders of tags, hidden tags dropped out of
 altogether, the Outliner, and selecting everything that carries a tag -- from the Tags panel's own
 menu or the drawing's right-click menu, Untagged included, so what you tagged as rafters comes back
 as one selection. Hiding one object on its own (Edit > Hide, Unhide, Unhide All), ghosted by
-View > Hidden Objects and unhideable from its greyed Outliner row.
+View > Hidden Objects and unhideable from its greyed Outliner row. Locking one (Edit > Lock):
+still seen and snapped to, not moved, opened, deleted or edited, red when selected.
 1. [1] Opening one copy of a shared group gives it its own definition; make that an undo step by itself.
 2. [2] Hidden groups can be selected in the Outliner (listed, dimmed, now).
 3. [3] Rename in the Outliner (Entity Info renames now).
@@ -450,9 +452,7 @@ View > Hidden Objects and unhideable from its greyed Outliner row.
 16. [2] Hide a loose face or edge, not only a whole group (SketchUp's Hide takes either, and its
     View > Hidden Geometry is the toggle for that kind, separate from Hidden Objects). Whole
     objects are what hiding is for here, so this waits until somebody wants it.
-17. [3] Lock and unlock a group or component (SketchUp's Edit > Lock), so a finished carcass isn't
-    dragged out of place while the doors are being fitted.
-18. [3] Purge what nothing uses: definitions with no instances, materials on nothing, tags on
+17. [3] Purge what nothing uses: definitions with no instances, materials on nothing, tags on
     nothing (SketchUp's Purge Unused). An imported model brings in hundreds.
 
 ## 15. UI

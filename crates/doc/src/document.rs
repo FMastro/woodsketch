@@ -501,9 +501,16 @@ impl Document {
         true
     }
 
-    /// Erase entities of the edited container, as one undo step (the Eraser tool).
+    /// Erase entities of the edited container, as one undo step (the Eraser tool). Locked ones
+    /// are left alone: that is what locking is for, and the Eraser drags over a lot at once.
+    /// A locked thing inside a group still goes when the group does, as in SketchUp -- this
+    /// guards what is being erased, not what encloses it.
     pub fn erase(&mut self, entities: &[Entity]) {
-        let doomed = entities.to_vec();
+        let locked = self.locked_instances();
+        let doomed: Vec<Entity> = entities.iter().filter(|e| !matches!(e, Entity::Instance(id) if locked.contains(id))).copied().collect();
+        if doomed.is_empty() {
+            return;
+        }
         self.edit_container(|container| {
             for &entity in &doomed {
                 if let Entity::Instance(id) = entity {
@@ -523,6 +530,53 @@ impl Document {
         let container = self.container();
         let all: Vec<Entity> = container.model.entities().chain(container.instances().map(|(id, _)| Entity::Instance(id))).collect();
         self.transform_entities(&all, &[DAffine3::from_scale(DVec3::splat(factor))], false).map(|_| ())
+    }
+
+    /// Lock the selected groups and components (SketchUp's Edit > Lock): they can still be seen
+    /// and snapped to, which is the point of it, but not moved, opened, deleted or edited.
+    pub fn lock_selection(&mut self) -> usize {
+        self.set_locked(true)
+    }
+
+    /// Unlock them again. The menu item is the same one, reading Unlock, as SketchUp's does.
+    pub fn unlock_selection(&mut self) -> usize {
+        self.set_locked(false)
+    }
+
+    fn set_locked(&mut self, locked: bool) -> usize {
+        let ids: Vec<InstanceId> = self.selected_instances();
+        if ids.is_empty() {
+            return 0;
+        }
+        self.edit_scene(|scene, path| {
+            if let Some(container) = scene.container_mut(path) {
+                for id in &ids {
+                    if let Some(inst) = container.instance_mut(*id) {
+                        inst.locked = locked;
+                    }
+                }
+            }
+        });
+        ids.len()
+    }
+
+    /// Whether everything selected is locked, which is when Edit > Lock reads Unlock instead.
+    pub fn selection_locked(&self) -> bool {
+        let container = self.container();
+        let mut instances = self.selected_instances().into_iter().peekable();
+        instances.peek().is_some() && instances.all(|id| container.instance(id).is_some_and(|i| i.locked))
+    }
+
+    /// Whether any of `entities` is a locked instance of the container being edited.
+    pub fn any_locked(&self, entities: &[Entity]) -> bool {
+        let container = self.container();
+        entities.iter().any(|e| matches!(e, Entity::Instance(id) if container.instance(*id).is_some_and(|i| i.locked)))
+    }
+
+    /// The locked instances of the container being edited, which the renderer highlights in red
+    /// rather than blue when they are selected -- as SketchUp marks a locked object.
+    pub fn locked_instances(&self) -> std::collections::BTreeSet<InstanceId> {
+        self.container().instances().filter(|(_, i)| i.locked).map(|(id, _)| id).collect()
     }
 
     /// Hide every group and component in the selection (SketchUp's Edit > Hide), so it is out of
@@ -700,6 +754,12 @@ impl Document {
     /// whole are wound back and keep the side that was their front. One undoable step; on error
     /// nothing changes. Returns the copies.
     pub fn transform_entities(&mut self, entities: &[Entity], transforms: &[DAffine3], copy: bool) -> Result<Vec<Entity>, MoveError> {
+        // A copy of a locked thing is fine -- the locked one stays where it is -- but moving it
+        // is not. Refused whole: a move that left one piece of a selection behind would take the
+        // drawing apart more quietly than it would help.
+        if !copy && self.any_locked(entities) {
+            return Err(MoveError::Locked);
+        }
         let mut trial = self.container().clone();
         let loose: Vec<Entity> = entities.iter().copied().filter(|e| !matches!(e, Entity::Instance(_))).collect();
         let instances: Vec<InstanceId> = entities.iter().filter_map(|e| if let Entity::Instance(i) = e { Some(*i) } else { None }).collect();
@@ -1122,6 +1182,11 @@ impl Document {
     /// Start editing inside `instance` (a double-click on it). A group shared with copies gets
     /// its own definition first, so only this copy changes.
     pub fn enter(&mut self, instance: InstanceId) -> bool {
+        // SketchUp won't open a locked group either: it is the way in to editing its contents,
+        // so leaving it open would make the lock worth nothing.
+        if self.container().instance(instance).is_some_and(|i| i.locked) {
+            return false;
+        }
         if self.container().instance(instance).is_none() {
             return false;
         }
@@ -1307,6 +1372,47 @@ mod tests {
 
         doc.undo();
         assert_eq!(doc.view().model().faces().count(), 12);
+    }
+
+    #[test]
+    fn a_locked_group_can_still_be_snapped_to_but_not_moved_opened_or_deleted() {
+        let mut doc = Document::default();
+        let (a, b) = two_groups(&mut doc);
+        doc.selection_mut().extend([Entity::Instance(a)]);
+        assert_eq!(doc.lock_selection(), 1);
+        assert!(doc.selection_locked(), "so Edit > Lock reads Unlock");
+
+        // Still there to be seen and snapped to, which SketchUp calls the point of locking.
+        assert!(doc.scene().is_visible(doc.container().instance(a).unwrap()), "not hidden by locking");
+        assert!(!doc.view().vertices_of(&[Entity::Instance(a)]).is_empty(), "still in the view to snap to");
+
+        // Not moved. Refused whole, so the unlocked one beside it doesn't go on its own.
+        let shift = DAffine3::from_translation(DVec3::X * 10.0);
+        let before = doc.bounds();
+        assert_eq!(doc.transform_entities(&[Entity::Instance(a)], &[shift], false), Err(MoveError::Locked));
+        assert_eq!(doc.transform_entities(&[Entity::Instance(a), Entity::Instance(b)], &[shift], false), Err(MoveError::Locked));
+        assert_eq!(doc.bounds(), before, "nothing moved, not even the unlocked one");
+
+        // A copy is fine: the locked one stays where it is, which is all the lock promises.
+        assert!(doc.transform_entities(&[Entity::Instance(a)], &[shift], true).is_ok());
+
+        // Not opened, since that is the way in to editing its contents.
+        assert!(!doc.enter(a), "a locked group doesn't open");
+        assert!(doc.path().is_empty());
+
+        // Not deleted, and the Eraser dragging over both takes only the unlocked one.
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([Entity::Instance(a), Entity::Instance(b)]);
+        doc.erase_selection();
+        assert!(doc.container().instance(a).is_some(), "the locked one is still there");
+        assert!(doc.container().instance(b).is_none(), "the unlocked one went");
+
+        // Unlock and it behaves again.
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([Entity::Instance(a)]);
+        assert_eq!(doc.unlock_selection(), 1);
+        assert!(doc.transform_entities(&[Entity::Instance(a)], &[shift], false).is_ok());
+        assert!(doc.enter(a));
     }
 
     #[test]

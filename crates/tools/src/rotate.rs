@@ -374,7 +374,7 @@ impl RotateTool {
                 (1..=count).map(|i| turn(step * f64::from(i))).collect()
             }
         };
-        let copies = doc.transform_entities(&done.entities, &transforms, done.copy.is_some()).map_err(|e| e.to_string())?;
+        let copies = doc.transform_entities(&done.entities, &transforms, done.copy.is_some()).map_err(crate::Tools::refusal)?;
         if done.copy.is_some() {
             let selection = doc.selection_mut();
             selection.clear();

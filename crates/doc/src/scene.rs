@@ -72,6 +72,12 @@ pub struct Instance {
     /// is for the one object in the way right now, and View > Hidden Objects shows only these.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// Locked (Edit > Lock): can't be moved, edited, opened or deleted, but can still be snapped
+    /// to -- which SketchUp calls the point of it, "boundaries for convenient snapping". It is a
+    /// latch, not a safe: whoever locked it can unlock it, and the aim is only to stop a finished
+    /// carcass being dragged out of place while something beside it is being fitted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -524,7 +530,7 @@ impl Scene {
             hardware: None,
             moves: false,
         }));
-        Some(self.container_mut(path)?.add_instance(Instance { definition, transform, tag: None, material, hidden: false }))
+        Some(self.container_mut(path)?.add_instance(Instance { definition, transform, tag: None, material, hidden: false, locked: false }))
     }
 
     /// Group (or componentize) `entities` of the container at `path`: their geometry and
@@ -601,7 +607,14 @@ impl Scene {
         for &id in &instances {
             container.remove_instance(id);
         }
-        Some(container.add_instance(Instance { definition, transform: DAffine3::from_translation(origin), tag: None, material: None, hidden: false }))
+        Some(container.add_instance(Instance {
+            definition,
+            transform: DAffine3::from_translation(origin),
+            tag: None,
+            material: None,
+            hidden: false,
+            locked: false,
+        }))
     }
 
     /// Replace `instance` (in the container at `path`) with its definition's contents, placed
@@ -974,7 +987,7 @@ mod tag_folder_tests {
         let joist = scene.add_tag("Joist");
         assert!(scene.move_tag(joist, Some(framing)));
         assert_eq!(scene.tag_path(joist), "Deck / Framing / Joist");
-        let instance = Instance { definition: DefinitionId(0), transform: DAffine3::IDENTITY, tag: Some(joist), material: None, hidden: false };
+        let instance = Instance { definition: DefinitionId(0), transform: DAffine3::IDENTITY, tag: Some(joist), material: None, hidden: false, locked: false };
         assert!(scene.is_visible(&instance));
         scene.tag_mut(deck).unwrap().visible = false;
         assert!(!scene.is_visible(&instance), "hidden two folders up");
