@@ -550,11 +550,11 @@ that shows the most).
 - Faces drawn on the ground face up, where SketchUp shows the blue back face.
 - Only groups and components can be tagged; loose geometry is always Untagged.
 - Toggling a tag's visibility is an undo step (SketchUp does the same).
-- A pasted piece is held by a corner of the geometry itself, and Page Down steps round the rest.
-  SketchUp holds it by a corner of the bounding box, which for anything not square to the axes is
-  a point in mid-air beside the piece; its own users ask about this. Not Tab for the stepping:
-  SketchUp refuses to let Tab be bound to a tool because the window system wants it for the focus,
-  and 15.14 wants it here for the same thing.
+- A pasted piece is held by a corner of the geometry itself, where SketchUp holds it by a corner
+  of the bounding box -- which for anything not square to the axes is a point in mid-air beside
+  the piece, as SketchUp's own users ask about. Still always the same corner, as SketchUp's is:
+  which corner is in hand is deliberately not a choice, since a grab point you have to look up is
+  no better than one you cannot see.
 - Rotate grips also appear around loose connected geometry (SketchUp shows them only on groups
   and components). Kept since it helps; revisit if it gets in the way.
 

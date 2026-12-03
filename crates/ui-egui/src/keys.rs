@@ -96,14 +96,6 @@ impl Keyboard {
                             tools.cancel();
                             doc.erase_selection();
                         }
-                        // Carrying a paste: hold it by the next corner round. (Walk reads these
-                        // as up and down, and has nothing carried, so it never sees them here.)
-                        egui::Key::PageDown => {
-                            tools.step_grab_point(true);
-                        }
-                        egui::Key::PageUp => {
-                            tools.step_grab_point(false);
-                        }
                         // SketchUp's axis-lock keys.
                         egui::Key::ArrowRight => tools.lock_axis(Axis::X),
                         egui::Key::ArrowLeft => tools.lock_axis(Axis::Y),
