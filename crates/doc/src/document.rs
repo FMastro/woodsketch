@@ -532,6 +532,12 @@ impl Document {
         self.transform_entities(&all, &[DAffine3::from_scale(DVec3::splat(factor))], false).map(|_| ())
     }
 
+    /// Take out everything nothing uses, as one undo step (SketchUp's Purge Unused). Worth undoing
+    /// as one, since a drawing can lose hundreds of definitions at once and nobody checks first.
+    pub fn purge_unused(&mut self) -> crate::Purged {
+        self.edit_scene(|scene, _| scene.purge_unused())
+    }
+
     /// Lock the selected groups and components (SketchUp's Edit > Lock): they can still be seen
     /// and snapped to, which is the point of it, but not moved, opened, deleted or edited.
     pub fn lock_selection(&mut self) -> usize {
@@ -1372,6 +1378,57 @@ mod tests {
 
         doc.undo();
         assert_eq!(doc.view().model().faces().count(), 12);
+    }
+
+    #[test]
+    fn purge_unused_takes_out_what_nothing_uses_including_what_only_the_purge_orphaned() {
+        let mut doc = Document::default();
+        let (outer, spare) = two_groups(&mut doc);
+
+        // A group inside a group, so purging the outer one orphans the inner: one pass over the
+        // definitions would leave it, which is why the purge goes round until nothing falls out.
+        assert!(doc.enter(outer));
+        let face = doc.edit(|m| m.add_rectangle(DVec3::ZERO, DVec3::X * 4.0, DVec3::Y * 4.0, DVec3::Z)).unwrap();
+        doc.push_pull(face, 1.0, false).unwrap();
+        doc.select_all();
+        doc.group_selection(crate::DefinitionKind::Group).expect("a group inside the group");
+        doc.exit();
+
+        // A tag in a folder, both on nothing; and a tag that is used, with a folder that is.
+        let keep_folder = doc.add_tag_folder();
+        let used = doc.add_tag();
+        doc.move_tag(used, Some(keep_folder));
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([Entity::Instance(spare)]);
+        assert_eq!(doc.tag_selection(Some(used)), 1);
+        let empty_folder = doc.add_tag_folder();
+        let unused_tag = doc.add_tag();
+        doc.move_tag(unused_tag, Some(empty_folder));
+
+        let definitions_before = doc.scene().definitions().count();
+        // Delete the outer group's instance, leaving its definition and the one nested in it.
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([Entity::Instance(outer)]);
+        doc.erase_selection();
+
+        let purged = doc.purge_unused();
+        assert_eq!(purged.definitions, 2, "the orphaned group and the one that was nested in it");
+        assert_eq!(doc.scene().definitions().count(), definitions_before - 2);
+        // The unused tag goes, then the folder it emptied, which needs the second round.
+        assert_eq!(purged.tags, 2, "the tag on nothing and the folder it left empty");
+        assert!(doc.scene().tag(used).is_some(), "a tag in use stays");
+        assert!(doc.scene().tag(keep_folder).is_some(), "and so does the folder holding it");
+        assert!(doc.scene().tag(unused_tag).is_none());
+        assert!(doc.scene().tag(empty_folder).is_none());
+
+        // Undone as one step, since a drawing can lose hundreds at once.
+        assert!(doc.undo());
+        assert_eq!(doc.scene().definitions().count(), definitions_before);
+        assert!(doc.scene().tag(unused_tag).is_some());
+
+        // Nothing to do says so rather than appearing to work.
+        assert!(doc.redo());
+        assert!(doc.purge_unused().is_empty());
     }
 
     #[test]

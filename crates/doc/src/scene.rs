@@ -248,6 +248,25 @@ impl Container {
     }
 }
 
+/// What Purge Unused took out, so it can say so instead of appearing to do nothing -- which is
+/// what SketchUp's does on a tidy drawing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Purged {
+    pub definitions: usize,
+    pub materials: usize,
+    pub tags: usize,
+}
+
+impl Purged {
+    pub fn total(&self) -> usize {
+        self.definitions + self.materials + self.tags
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.total() == 0
+    }
+}
+
 /// Everything in a drawing: the top-level container and all definitions.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Scene {
@@ -401,6 +420,60 @@ impl Scene {
         let mut names: Vec<&str> = self.tag_ancestors(tag).filter_map(|t| self.tag(t).map(|t| t.name.as_str())).collect();
         names.reverse();
         names.join(" / ")
+    }
+
+    /// Everything nothing uses, taken out: definitions no instance places, materials painted on
+    /// nothing and tags on nothing (SketchUp's Purge Unused, minus styles, which we have none of).
+    ///
+    /// Definitions go round until nothing more falls out, because a definition is reached through
+    /// another's container: throwing away an unused cabinet makes its doors unused in turn, and
+    /// one pass would leave them. An imported model brings in hundreds of these.
+    ///
+    /// A tag folder counts as used while anything is under it, so a folder of tags that are all
+    /// in use survives; one left empty by the tags under it going is itself unused on the next
+    /// round, which is why tags go round too.
+    pub fn purge_unused(&mut self) -> Purged {
+        let mut purged = Purged::default();
+        loop {
+            let unused: Vec<DefinitionId> = self.definitions().map(|(id, _)| id).filter(|&id| self.instance_count(id) == 0).collect();
+            if unused.is_empty() {
+                break;
+            }
+            for id in unused {
+                if self.definitions.remove(id.0).is_some() {
+                    purged.definitions += 1;
+                }
+            }
+        }
+        // Painted on an instance, or on a face of any container.
+        let used_material = |scene: &Self, id: MaterialId| {
+            std::iter::once(&scene.root)
+                .chain(scene.definitions.iter().map(|(_, d)| &d.container))
+                .any(|c| c.instances().any(|(_, i)| i.material == Some(id)) || c.model.faces().any(|(_, f)| f.material == Some(id)))
+        };
+        for id in self.materials().map(|(id, _)| id).collect::<Vec<_>>() {
+            if !used_material(self, id) && self.remove_material(id).is_some() {
+                purged.materials += 1;
+            }
+        }
+        loop {
+            let used_tag = |scene: &Self, id: TagId| {
+                let on_something = std::iter::once(&scene.root)
+                    .chain(scene.definitions.iter().map(|(_, d)| &d.container))
+                    .any(|c| c.instances().any(|(_, i)| i.tag == Some(id)));
+                on_something || scene.tags().any(|(_, t)| t.parent == Some(id))
+            };
+            let unused: Vec<TagId> = self.tags().map(|(id, _)| id).filter(|&id| !used_tag(self, id)).collect();
+            if unused.is_empty() {
+                break;
+            }
+            for id in unused {
+                if self.remove_tag(id).is_some() {
+                    purged.tags += 1;
+                }
+            }
+        }
+        purged
     }
 
     /// Delete a tag; everything that had it becomes Untagged (SketchUp's default choice). A deleted
