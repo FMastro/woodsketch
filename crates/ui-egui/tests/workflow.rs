@@ -2875,6 +2875,18 @@ fn drag_a_tag_into_a_folder_and_back_out() {
     let to = harness.get_by_label("Untagged").rect().center();
     drag(&mut harness, from, to);
     assert_eq!(harness.state().document().scene().tag(joist).unwrap().parent, None, "dropped on Untagged");
+
+    // Clicking and holding the eye must not pick the row up. The drag rect spans the whole row
+    // so that the gaps between the buttons still drag, which meant press-and-hold on the eye
+    // started a drag and put a floating name under the pointer (reported from the app).
+    // The eye sits just left of the name and carries only a glyph, so it is found by where it is.
+    let eye = harness.get_by_label("Joist").rect().left_center() - egui::vec2(12.0, 0.0);
+    harness.hover_at(eye);
+    harness.run_steps(2);
+    assert_ne!(harness.output().platform_output.cursor_icon, egui::CursorIcon::Grab, "that is the eye, not the name");
+    let to = harness.get_by_label_contains("Framing").rect().center();
+    drag(&mut harness, eye, to);
+    assert_eq!(harness.state().document().scene().tag(joist).unwrap().parent, None, "the eye is a button, not a handle");
 }
 
 /// Tag a run of boards and get them all back again: SketchUp's Select All Tagged, on the Tags

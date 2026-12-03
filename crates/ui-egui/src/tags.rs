@@ -155,14 +155,12 @@ impl TagsPanel {
             // The payload set by hand, not with `dnd_set_drag_payload`: that helper also paints
             // the Grab cursor over everything its response covers, and this response is the full
             // width of the panel. The hint belongs on the name, below.
-            if handle.drag_started() {
-                egui::DragAndDrop::set_payload(ui.ctx(), Dragged(id));
-            }
-            if handle.dragged() {
-                dragging_label(ui, &name);
-            }
             // Whether the pointer is on one of the row's buttons (they click; the rest of the row drags).
             let mut on_button = false;
+            // Where those buttons are. `hovered()` is no use for deciding whether a *drag* began
+            // on one: once the drag handle has the pointer the button reports no hover at all,
+            // so the press position is tested against these instead.
+            let mut buttons: Vec<egui::Rect> = Vec::new();
             // Where the name is, which is the only part that says "pick me up".
             let mut name_rect = None;
             let row = ui.horizontal(|ui| {
@@ -173,6 +171,7 @@ impl TagsPanel {
                     let caret = if open { ph::CARET_DOWN } else { ph::CARET_RIGHT };
                     let fold = ui.add(egui::Button::new(caret).frame(false));
                     on_button |= fold.hovered();
+                    buttons.push(fold.rect);
                     if fold.on_hover_text(if open { t!("tags-fold") } else { t!("tags-unfold") }).clicked() {
                         if open {
                             self.closed.insert(id);
@@ -189,6 +188,7 @@ impl TagsPanel {
                 };
                 let eye = ui.add(egui::Button::new(eye).frame(false));
                 on_button |= eye.hovered();
+                buttons.push(eye.rect);
                 if eye.on_hover_text(hint).clicked() {
                     changes.push(Change::Visible(id, !visible));
                 }
@@ -237,6 +237,7 @@ impl TagsPanel {
                     let hint = if is_folder { t!("tags-delete-folder-hint") } else { t!("tags-delete-tag-hint") };
                     let trash = ui.add(egui::Button::new(ph::TRASH).frame(false));
                     on_button |= trash.hovered();
+                    buttons.push(trash.rect);
                     if trash.on_hover_text(hint).clicked() {
                         changes.push(Change::Delete(id));
                     }
@@ -248,6 +249,21 @@ impl TagsPanel {
             // was over the list. Windows has no open-hand cursor and draws `Grab` as the
             // four-way move arrows, which made a list of buttons read as a drag surface and made
             // reaching for the eye or the ✕ feel wrong (reported from the app).
+            // Picked up only from the row itself, never from one of its buttons: clicking and
+            // holding the eye used to start a drag, because the drag rect spans the whole row so
+            // that the gaps between the buttons still drag (reported from the app). `on_button`
+            // is only known once the row has been laid out, which is why this is down here.
+            if handle.drag_started()
+                && let Some(at) = handle.interact_pointer_pos()
+                && !buttons.iter().any(|r| r.contains(at))
+            {
+                egui::DragAndDrop::set_payload(ui.ctx(), Dragged(id));
+            }
+            // Carrying *this* tag: a drag that began on a button set no payload and shows nothing.
+            let carrying = egui::DragAndDrop::payload::<Dragged>(ui.ctx()).is_some_and(|d| d.0 == id);
+            if handle.dragged() && carrying {
+                dragging_label(ui, &name);
+            }
             let over_name = name_rect.is_some_and(|rect| ui.rect_contains_pointer(rect));
             if over_name && !handle.dragged() && !on_button && self.renaming.is_none() && ui.ctx().dragged_id().is_none() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
@@ -428,7 +444,10 @@ fn dragging_label(ui: &egui::Ui, name: &str) {
     ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
     egui::Area::new(egui::Id::new("dragged_tag")).order(egui::Order::Tooltip).fixed_pos(pointer + egui::vec2(12.0, 4.0)).show(ui.ctx(), |ui| {
         egui::Frame::popup(ui.style()).show(ui, |ui| {
-            ui.label(format!("{} {name}", ph::TAG));
+            // `Extend`, or the name wraps to a character a line: an `Area` beside the pointer has
+            // no width of its own to lay out against, and a plain label takes that as nearly none
+            // (reported from the app, as a tall thin column spelling the tag downwards).
+            ui.add(egui::Label::new(format!("{} {name}", ph::TAG)).wrap_mode(egui::TextWrapMode::Extend));
         });
     });
 }

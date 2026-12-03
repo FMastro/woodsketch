@@ -20,6 +20,8 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
   and the movement check with it.
 - **See what is hidden** - `View > Hidden Objects` draws hidden objects as ghosts you can click,
   and the Outliner lists one greyed with `Unhide` on its right-click menu.
+- **The eye on a tag is a button again** - clicking and holding one started dragging the tag and
+  put a floating name under the pointer, spelled downwards a letter a line.
 - **Lock a group or component** - `Edit > Lock` keeps a finished carcass where it is while you
   fit something beside it. It can still be snapped to, but not moved, opened, deleted or edited;
   selecting it highlights it red, and the Outliner says `(locked)`.
