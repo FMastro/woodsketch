@@ -821,6 +821,7 @@ fn context_menu(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) -> boo
     let selected: Vec<Entity> = doc.selection().iter().collect();
     let instances = selected.iter().filter(|e| matches!(e, Entity::Instance(_))).count();
     let faces = selected.iter().filter(|e| matches!(e, Entity::Face(_))).count();
+    let edges = selected.iter().filter(|e| matches!(e, Entity::Edge(_))).count();
     let shared = selected.iter().any(|e| match e {
         Entity::Instance(i) => doc.container().instance(*i).is_some_and(|inst| doc.scene().instance_count(inst.definition) > 1),
         _ => false,
@@ -880,6 +881,25 @@ fn context_menu(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) -> boo
         };
         tools.select_tagged(doc, &[tag], &name, ui.input(|i| i.modifiers.shift));
         ui.close();
+    }
+    // SketchUp's Select submenu, offered on geometry and gated the way SketchUp gates it:
+    // Bounding Edges where a face is selected, Connected Faces where an edge is, All Connected
+    // for either. Each grows the selection rather than replacing it.
+    if faces > 0 || edges > 0 {
+        ui.menu_button(t!("viewport-select-submenu"), |ui| {
+            if faces > 0 && ui.button(t!("viewport-select-bounding-edges")).on_hover_text(t!("viewport-select-bounding-edges-hint")).clicked() {
+                tools.select_bounding_edges(doc);
+                ui.close();
+            }
+            if edges > 0 && ui.button(t!("viewport-select-connected-faces")).on_hover_text(t!("viewport-select-connected-faces-hint")).clicked() {
+                tools.select_connected_faces(doc);
+                ui.close();
+            }
+            if ui.button(t!("viewport-select-connected")).on_hover_text(t!("viewport-select-connected-hint")).clicked() {
+                tools.select_connected(doc);
+                ui.close();
+            }
+        });
     }
     // Hide, which is where a SketchUp user reaches for it as often as the Edit menu. Unhide
     // instead when what was right-clicked is a ghost, as the Edit menu's item does.

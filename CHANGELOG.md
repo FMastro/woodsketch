@@ -13,6 +13,14 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.0
+
+- **Invert Selection** - `Edit > Invert Selection`, or `Ctrl+Shift+I` as in SketchUp: everything
+  that isn't selected becomes the selection. The other half of selecting by tag.
+- **The Select submenu** - right-click geometry for `Bounding Edges` (the edges around the faces
+  you have), `Connected Faces` (the faces touching the edges you have) and `All Connected` (the
+  whole shell). Each adds to the selection rather than replacing it.
+
 ## 0.1.99
 
 - **Model Info** - `Window > Model Info` counts what the drawing is made of and has `Purge Unused`,

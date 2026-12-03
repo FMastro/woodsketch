@@ -1233,3 +1233,22 @@ tools-tagged-added-and-more = { $count ->
    *[other] Added { $count } things tagged { $tag }. { $total } selected; more is inside groups.
 }
 tags-select-tagged-add-hint = Hold Shift to add this tag to what is already selected.
+edit-invert-selection = Invert Selection
+edit-invert-selection-hint = Select everything that isn't selected now.
+tools-inverted = { $count ->
+    [one] Inverted: one thing selected.
+   *[other] Inverted: { $count } things selected.
+}
+tools-inverted-nothing = Everything was selected, so nothing is now.
+tools-select-grew = { $count ->
+    [one] Added one more to the selection.
+   *[other] Added { $count } more to the selection.
+}
+tools-select-grew-nothing = Nothing more to add: it was all selected already.
+viewport-select-bounding-edges = Bounding Edges
+viewport-select-bounding-edges-hint = Also select the edges around the selected faces.
+viewport-select-connected-faces = Connected Faces
+viewport-select-connected-faces-hint = Also select the faces touching the selected edges.
+viewport-select-connected = All Connected
+viewport-select-connected-hint = Select everything joined to what is selected, as far as it goes.
+viewport-select-submenu = Select

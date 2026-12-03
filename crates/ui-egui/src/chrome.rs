@@ -426,6 +426,12 @@ impl WoodSketchApp {
                 ui.close();
                 self.doc.selection_mut().clear();
             }
+            // SketchUp's Edit > Invert Selection, native since 2019.2 and bound to Ctrl+Shift+I
+            // there. The other half of selecting by tag: "everything but this".
+            if ui.add(egui::Button::new(t!("edit-invert-selection")).shortcut_text("Ctrl+Shift+I")).on_hover_text(t!("edit-invert-selection-hint")).clicked() {
+                ui.close();
+                self.tools.invert_selection(&mut self.doc);
+            }
             ui.separator();
             // SketchUp's Hide turns into Unhide when what is selected is already hidden, rather
             // than offering both: one object is either in the way or it isn't.

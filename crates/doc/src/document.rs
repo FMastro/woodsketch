@@ -1,11 +1,11 @@
 //! A model plus its selection and undo history.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use glam::{DAffine3, DVec3};
 
 use crate::scene::{Container, DefinitionId, DefinitionKind, Instance, InstanceId, Material, MaterialId, MaterialKind, Scene, TagId, View};
-use crate::{Entity, FaceId, Model, MoveError, PushPullError};
+use crate::{EdgeId, Entity, FaceId, Model, MoveError, PushPullError, VertexId};
 
 /// Snapshots kept for undo. Models are small enough that whole-model snapshots are cheap.
 const MAX_UNDO: usize = 200;
@@ -729,6 +729,96 @@ impl Document {
         let selection = self.selection_mut();
         selection.clear();
         selection.extend(all);
+    }
+
+    /// SketchUp's Edit > Invert Selection (Ctrl+Shift+I): everything selectable in the container
+    /// being edited that isn't selected becomes the selection, and what was selected is dropped.
+    /// The other half of selecting by tag, and the quickest way to say "everything but this".
+    ///
+    /// Selectable means what [`Document::select_all`] would take, minus anything hidden: a hidden
+    /// instance isn't in the drawing to click, so inverting onto it would hand back a selection
+    /// that empties itself at the next edit (which is what `changed` does).
+    pub fn invert_selection(&mut self) {
+        let container = self.container();
+        let scene = &self.state.scene;
+        let all: Vec<Entity> =
+            container.model.entities().chain(container.instances().filter(|(_, i)| scene.is_drawn(i)).map(|(id, _)| Entity::Instance(id))).collect();
+        let was: BTreeSet<Entity> = self.selection.iter().collect();
+        let selection = self.selection_mut();
+        selection.clear();
+        selection.extend(all.into_iter().filter(|e| !was.contains(e)));
+    }
+
+    /// SketchUp's Select > Bounding Edges: the edges around every selected face, added to the
+    /// selection. Offered where a face is selected.
+    ///
+    /// Returns how many were added, so the window can say nothing happened rather than look
+    /// broken when the edges were already in the selection.
+    pub fn select_bounding_edges(&mut self) -> usize {
+        let faces: Vec<FaceId> = self.selection.iter().filter_map(|e| if let Entity::Face(f) = e { Some(f) } else { None }).collect();
+        let model = &self.container().model;
+        let edges: Vec<Entity> = faces.iter().flat_map(|&f| model.face_edges(f)).map(Entity::Edge).collect();
+        self.add_to_selection(edges)
+    }
+
+    /// SketchUp's Select > Connected Faces: every face touching a selected edge, added to the
+    /// selection. Offered where an edge is selected.
+    pub fn select_connected_faces(&mut self) -> usize {
+        let edges: Vec<EdgeId> = self.selection.iter().filter_map(|e| if let Entity::Edge(id) = e { Some(id) } else { None }).collect();
+        let model = &self.container().model;
+        let faces: Vec<Entity> = edges.iter().flat_map(|&e| model.edge_faces(e)).map(Entity::Face).collect();
+        self.add_to_selection(faces)
+    }
+
+    /// SketchUp's Select > All Connected: everything joined to the selection, followed as far as
+    /// it goes -- the whole shell a face belongs to, which is what triple-clicking it gives.
+    ///
+    /// The walk is over shared *vertices* rather than shared edges, because two faces of a solid
+    /// meet at an edge but a pair of edges meeting at a corner share only the corner, and
+    /// SketchUp's All Connected follows those too.
+    pub fn select_connected(&mut self) -> usize {
+        let model = &self.container().model;
+        // Which geometry touches each vertex, so the walk is a lookup rather than a scan per step.
+        let mut touching: BTreeMap<VertexId, Vec<Entity>> = BTreeMap::new();
+        for (id, edge) in model.edges() {
+            for v in [edge.a, edge.b] {
+                touching.entry(v).or_default().push(Entity::Edge(id));
+            }
+        }
+        for (id, face) in model.faces() {
+            for &v in face.loops().flatten() {
+                touching.entry(v).or_default().push(Entity::Face(id));
+            }
+        }
+        let corners = |entity: Entity| -> Vec<VertexId> {
+            match entity {
+                Entity::Edge(id) => model.edge(id).map(|e| vec![e.a, e.b]).unwrap_or_default(),
+                Entity::Face(id) => model.face(id).map(|f| f.loops().flatten().copied().collect()).unwrap_or_default(),
+                _ => Vec::new(),
+            }
+        };
+        let mut found: BTreeSet<Entity> = self.selection.iter().filter(|e| matches!(e, Entity::Edge(_) | Entity::Face(_))).collect();
+        let mut queue: Vec<Entity> = found.iter().copied().collect();
+        while let Some(entity) = queue.pop() {
+            for vertex in corners(entity) {
+                for &next in touching.get(&vertex).into_iter().flatten() {
+                    if found.insert(next) {
+                        queue.push(next);
+                    }
+                }
+            }
+        }
+        let reached: Vec<Entity> = found.into_iter().collect();
+        self.add_to_selection(reached)
+    }
+
+    /// Add to the selection, answering how many weren't already in it.
+    fn add_to_selection(&mut self, entities: Vec<Entity>) -> usize {
+        let was: BTreeSet<Entity> = self.selection.iter().collect();
+        let new: Vec<Entity> = entities.into_iter().filter(|e| !was.contains(e)).collect();
+        let added = new.len();
+        self.selection_mut().extend(new);
+        added
     }
 
     /// Push/pull a face of the container being edited, as one undoable step. When
@@ -1574,6 +1664,76 @@ mod tests {
         // next edit anyway, so taking it now would be a selection that quietly empties itself.
         doc.set_tag_visible(rafters, false);
         assert_eq!(doc.select_tagged(&[Some(rafters)], false), 0);
+    }
+
+    /// Invert Selection (SketchUp's Edit > Invert Selection, Ctrl+Shift+I): the quickest way to
+    /// say "everything but this". Hidden objects are left out, since they aren't there to click.
+    #[test]
+    fn inverting_the_selection_takes_everything_else() {
+        let mut doc = Document::default();
+        let (a, b) = two_groups(&mut doc);
+        let f = doc.edit(|m| m.add_rectangle(DVec3::X * 40.0, DVec3::X * 1.5, DVec3::Y * 3.5, DVec3::Z)).unwrap();
+        let c = doc.push_pull(f, 10.0, true).unwrap().unwrap();
+
+        doc.selection_mut().extend([Entity::Instance(a)]);
+        doc.invert_selection();
+        let held: BTreeSet<Entity> = doc.selection().iter().collect();
+        assert!(!held.contains(&Entity::Instance(a)), "what was selected is dropped");
+        assert!(held.contains(&Entity::Instance(b)) && held.contains(&Entity::Instance(c)), "the others are taken: {held:?}");
+
+        // Inverting twice is the identity, where nothing is hidden.
+        doc.invert_selection();
+        assert_eq!(doc.selection().iter().collect::<Vec<_>>(), vec![Entity::Instance(a)]);
+
+        // A hidden object isn't there to click, so inverting doesn't hand it back.
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([Entity::Instance(b)]);
+        doc.hide_selection();
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([Entity::Instance(a)]);
+        doc.invert_selection();
+        let held: BTreeSet<Entity> = doc.selection().iter().collect();
+        assert!(!held.contains(&Entity::Instance(b)), "the hidden one is left out: {held:?}");
+        assert!(held.contains(&Entity::Instance(c)));
+    }
+
+    /// SketchUp's Select submenu. All three *add* to the selection rather than replacing it --
+    /// they are ways of growing what you have -- and each answers how many it added, so the
+    /// window can say nothing happened instead of looking broken.
+    #[test]
+    fn the_select_submenu_grows_the_selection_the_way_sketchup_does() {
+        let mut doc = Document::default();
+        // One board on its own, and a second well away from it, both loose.
+        let near = doc.edit(|m| m.add_rectangle(DVec3::ZERO, DVec3::X * 10.0, DVec3::Y * 10.0, DVec3::Z)).unwrap();
+        doc.push_pull(near, 2.0, false).unwrap();
+        let far = doc.edit(|m| m.add_rectangle(DVec3::X * 50.0, DVec3::X * 10.0, DVec3::Y * 10.0, DVec3::Z)).unwrap();
+        doc.push_pull(far, 2.0, false).unwrap();
+        let faces = doc.model().faces().count();
+        assert_eq!(faces, 12, "two closed boxes");
+
+        // Bounding Edges: the four edges around one face.
+        let top = doc.model().faces().find(|(_, f)| f.normal.z > 0.9).map(|(id, _)| id).unwrap();
+        doc.selection_mut().extend([Entity::Face(top)]);
+        assert_eq!(doc.select_bounding_edges(), 4, "a rectangle's four edges");
+        assert!(doc.selection().contains(Entity::Face(top)), "and the face stays");
+        // Again adds nothing, since they are already held.
+        assert_eq!(doc.select_bounding_edges(), 0);
+
+        // Connected Faces: from those edges, the faces that use them. Four sides plus the top,
+        // which is already in, so four are new.
+        assert_eq!(doc.select_connected_faces(), 4, "the four sides around the top");
+
+        // All Connected: the whole box the top belongs to, and nothing of the far one.
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([Entity::Face(top)]);
+        let added = doc.select_connected();
+        let held: BTreeSet<Entity> = doc.selection().iter().collect();
+        let held_faces = held.iter().filter(|e| matches!(e, Entity::Face(_))).count();
+        assert_eq!(held_faces, 6, "one box's six faces, not the other box's: {held_faces}");
+        assert_eq!(added, held.len() - 1, "everything but the face we started from");
+        // Nothing of the far board came along.
+        let far_top = doc.model().faces().find(|(id, f)| f.normal.z > 0.9 && *id != top).map(|(id, _)| id).unwrap();
+        assert!(!held.contains(&Entity::Face(far_top)), "the far board is not connected");
     }
 
     /// Shift gathers several tags into one selection, a tag at a time -- asked for from the app,

@@ -35,6 +35,10 @@ first afternoon if nobody tells you.
   A move that would take a locked part is refused whole rather than leaving it behind, its row
   in the Outliner says `(locked)`, and selecting it highlights it in red instead of blue.
 
+**Invert Selection** (`Edit > Invert Selection`, `Ctrl+Shift+I`) and the right-click
+**Select** submenu — Bounding Edges, Connected Faces, All Connected — work as they do in
+SketchUp: each of the three adds to what you already have rather than replacing it.
+
 ## Different
 
 **Tags go on groups and components only.** In SketchUp you *can* put a layer on raw geometry,

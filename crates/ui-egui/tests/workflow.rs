@@ -2812,6 +2812,97 @@ fn tags_go_in_folders_and_a_hidden_folder_hides_them() {
 }
 
 /// Right-click at `at`, leaving the menu it opens on screen.
+/// SketchUp's Edit > Invert Selection, through the real menu and through its own Ctrl+Shift+I.
+#[test]
+fn invert_selection_takes_everything_else_from_the_menu_and_the_keyboard() {
+    let mut harness = app();
+    let (a, b) = {
+        let doc = harness.state_mut().document_mut();
+        let a = add_board(doc, glam::DVec3::ZERO, 96.0, 3.5, 1.5);
+        let b = add_board(doc, glam::DVec3::X * 20.0, 96.0, 3.5, 1.5);
+        doc.selection_mut().extend([a]);
+        (a, b)
+    };
+    harness.run();
+
+    harness.get_by_label("Edit").click();
+    harness.run();
+    harness.get_by_label_contains("Invert Selection").click();
+    harness.run();
+    let held: Vec<_> = harness.state().document().selection().iter().collect();
+    assert_eq!(held, vec![b], "the other board, and not the one that was selected");
+    assert!(harness.state().tools().status().contains("Inverted"), "{}", harness.state().tools().status());
+
+    // And the keystroke SketchUp uses, which takes it back to the first board.
+    harness.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::I);
+    harness.run();
+    let held: Vec<_> = harness.state().document().selection().iter().collect();
+    assert_eq!(held, vec![a], "inverted back");
+}
+
+/// SketchUp's right-click Select submenu, with its own gating: Bounding Edges needs a face
+/// selected, Connected Faces needs an edge. Each grows the selection rather than replacing it.
+#[test]
+fn the_select_submenu_grows_the_selection_from_the_right_click_menu() {
+    let mut harness = app();
+    let top = {
+        let doc = harness.state_mut().document_mut();
+        let face = doc.edit(|m| m.add_rectangle(glam::DVec3::ZERO, glam::DVec3::X * 20.0, glam::DVec3::Y * 20.0, glam::DVec3::Z)).unwrap();
+        doc.push_pull(face, 4.0, false).unwrap();
+        let top = doc.model().faces().find(|(_, f)| f.normal.z > 0.9).map(|(id, _)| id).unwrap();
+        doc.selection_mut().extend([woodsketch_doc::Entity::Face(top)]);
+        top
+    };
+    harness.run();
+    let before = harness.state().document().selection().len();
+    assert_eq!(before, 1, "one face to start");
+
+    // Over the sky, so the right-click opens the menu on the selection without re-picking.
+    let middle = egui::pos2(360.0, 120.0);
+    secondary_click(&mut harness, middle);
+    harness.run();
+    open_select_submenu(&mut harness, middle);
+    harness.get_by_label("Bounding Edges").click();
+    harness.run();
+    let held = harness.state().document().selection();
+    assert_eq!(held.len(), 5, "the face and the four edges round it");
+    assert!(held.contains(woodsketch_doc::Entity::Face(top)), "the face is kept, not replaced");
+
+    // With edges in hand, Connected Faces appears and takes the sides.
+    secondary_click(&mut harness, middle);
+    harness.run();
+    open_select_submenu(&mut harness, middle);
+    harness.get_by_label("Connected Faces").click();
+    harness.run();
+    let faces = harness.state().document().selection().iter().filter(|e| matches!(e, woodsketch_doc::Entity::Face(_))).count();
+    assert_eq!(faces, 5, "the top and the four sides");
+
+    // All Connected takes the whole box.
+    harness.state_mut().document_mut().selection_mut().clear();
+    harness.state_mut().document_mut().selection_mut().extend([woodsketch_doc::Entity::Face(top)]);
+    harness.run();
+    secondary_click(&mut harness, middle);
+    harness.run();
+    open_select_submenu(&mut harness, middle);
+    harness.get_by_label("All Connected").click();
+    harness.run();
+    let faces = harness.state().document().selection().iter().filter(|e| matches!(e, woodsketch_doc::Entity::Face(_))).count();
+    assert_eq!(faces, 6, "every face of the box");
+}
+
+/// Open the right-click menu's `Select` submenu. Its label alone can't find it: the toolbar's
+/// Select *tool* is called that too, so the one in the menu is picked out by being near where
+/// the menu was opened.
+fn open_select_submenu(harness: &mut Harness<'_, WoodSketchApp>, near: egui::Pos2) {
+    let item = harness
+        .get_all_by_label_contains("Select")
+        .map(|n| n.rect())
+        .min_by(|a, b| a.center().distance(near).total_cmp(&b.center().distance(near)))
+        .expect("a Select item somewhere");
+    harness.get_all_by_label_contains("Select").find(|n| n.rect() == item).expect("still there").click();
+    harness.run();
+}
+
 fn secondary_click(harness: &mut Harness<'_, WoodSketchApp>, at: egui::Pos2) {
     harness.hover_at(at);
     harness.run_steps(2);

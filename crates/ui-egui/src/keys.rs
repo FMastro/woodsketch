@@ -104,6 +104,8 @@ impl Keyboard {
                         egui::Key::Z if command => undo(doc, tools),
                         egui::Key::Y if command => redo(doc, tools),
                         egui::Key::A if command => doc.select_all(),
+                        // SketchUp's own binding for Invert Selection.
+                        egui::Key::I if command && modifiers.shift => tools.invert_selection(doc),
                         egui::Key::G if command => tools.make_group(doc, DefinitionKind::Group),
                         egui::Key::D if command => tools.duplicate(doc),
                         // SketchUp for Windows also binds Zoom Extents to Ctrl+Shift+E.

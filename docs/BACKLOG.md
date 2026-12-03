@@ -28,12 +28,12 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
 | 12 | Parts and boards | 11 | Small drawing conveniences |
 | 13 | Modeling tools | 129 | SketchUp parity for general modeling |
-| 14 | Groups, components and tags | 73 | Organizing bigger projects |
+| 14 | Groups, components and tags | 65 | Organizing bigger projects |
 | 15 | UI | 108 | Comfort and polish |
 | 16 | Rendering and performance | 79 | Only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1429** | |
+| | **All** | **1421** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -429,7 +429,10 @@ altogether, the Outliner, and selecting everything that carries a tag -- from th
 menu or the drawing's right-click menu, Untagged included, so what you tagged as rafters comes back
 as one selection. Hiding one object on its own (Edit > Hide, Unhide, Unhide All), ghosted by
 View > Hidden Objects and unhideable from its greyed Outliner row. Locking one (Edit > Lock):
-still seen and snapped to, not moved, opened, deleted or edited, red when selected.
+still seen and snapped to, not moved, opened, deleted or edited, red when selected. Purge Unused
+and the drawing's counts (Window > Model Info). Invert Selection and SketchUp's whole Select
+submenu -- All Connected, Bounding Edges, Connected Faces -- each growing the selection rather
+than replacing it.
 1. [1] Opening one copy of a shared group gives it its own definition; make that an undo step by itself.
 2. [2] Hidden groups can be selected in the Outliner (listed, dimmed, now).
 3. [3] Rename in the Outliner (Entity Info renames now).
@@ -443,17 +446,12 @@ still seen and snapped to, not moved, opened, deleted or edited, red when select
 11. [8] Copy to the system clipboard, so a paste reaches a second WoodSketch or another app (the
     clipboard only gets a note now).
 12. [13] Component browser (copy and paste or Move with Ctrl place more instances now).
-13. [2] Invert Selection (SketchUp's Edit > Invert Selection): the other half of selecting by tag,
-    and the quickest way to "everything but this".
-14. [3] Select everything painted with one material, from the Materials panel, the way the Tags
+13. [3] Select everything painted with one material, from the Materials panel, the way the Tags
     panel selects everything with a tag. "Select all the walnut" is the same question as "select
     all the rafters".
-15. [3] The rest of SketchUp's Select submenu: All Connected, Bounding Edges, Connected Faces.
-16. [2] Hide a loose face or edge, not only a whole group (SketchUp's Hide takes either, and its
+14. [2] Hide a loose face or edge, not only a whole group (SketchUp's Hide takes either, and its
     View > Hidden Geometry is the toggle for that kind, separate from Hidden Objects). Whole
     objects are what hiding is for here, so this waits until somebody wants it.
-17. [3] Purge what nothing uses: definitions with no instances, materials on nothing, tags on
-    nothing (SketchUp's Purge Unused). An imported model brings in hundreds.
 
 ## 15. UI
 Done: View > Theme (Light, Dark, Follow System), remembered; the viewport's sky and overlays follow it.

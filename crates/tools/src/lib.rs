@@ -1283,6 +1283,38 @@ impl Tools {
         self.message = Some(if shown == 0 { t!("tools-unhide-nothing") } else { t!("tools-unhidden", "count" => shown) });
     }
 
+    /// Edit > Invert Selection (SketchUp's, Ctrl+Shift+I).
+    pub fn invert_selection(&mut self, doc: &mut Document) {
+        self.cancel();
+        doc.invert_selection();
+        let held = doc.selection().len();
+        self.message = Some(if held == 0 { t!("tools-inverted-nothing") } else { t!("tools-inverted", "count" => held) });
+    }
+
+    /// SketchUp's Select submenu: each grows the selection, and says so, because a menu item
+    /// that adds nothing visible would otherwise read as broken.
+    pub fn select_bounding_edges(&mut self, doc: &mut Document) {
+        self.cancel();
+        let added = doc.select_bounding_edges();
+        self.said_grown(added);
+    }
+
+    pub fn select_connected_faces(&mut self, doc: &mut Document) {
+        self.cancel();
+        let added = doc.select_connected_faces();
+        self.said_grown(added);
+    }
+
+    pub fn select_connected(&mut self, doc: &mut Document) {
+        self.cancel();
+        let added = doc.select_connected();
+        self.said_grown(added);
+    }
+
+    fn said_grown(&mut self, added: usize) {
+        self.message = Some(if added == 0 { t!("tools-select-grew-nothing") } else { t!("tools-select-grew", "count" => added) });
+    }
+
     pub fn select_tagged(&mut self, doc: &mut Document, tags: &[Option<woodsketch_doc::TagId>], name: &str, adding: bool) {
         self.cancel();
         // A hidden tag has nothing to take, and "nothing has that tag" would be the wrong reason.
