@@ -32,12 +32,16 @@
 .ws-icon-arrows-out-cardinal::after { -webkit-mask-image: url(../icons/regular/arrows-out-cardinal.svg); mask-image: url(../icons/regular/arrows-out-cardinal.svg); }
 .ws-icon-bezier-curve::before { -webkit-mask-image: url(../icons/fill/bezier-curve.svg); mask-image: url(../icons/fill/bezier-curve.svg); }
 .ws-icon-bezier-curve::after { -webkit-mask-image: url(../icons/regular/bezier-curve.svg); mask-image: url(../icons/regular/bezier-curve.svg); }
+.ws-icon-binoculars::before { -webkit-mask-image: url(../icons/fill/binoculars.svg); mask-image: url(../icons/fill/binoculars.svg); }
+.ws-icon-binoculars::after { -webkit-mask-image: url(../icons/regular/binoculars.svg); mask-image: url(../icons/regular/binoculars.svg); }
 .ws-icon-chart-pie-slice::before { -webkit-mask-image: url(../icons/fill/chart-pie-slice.svg); mask-image: url(../icons/fill/chart-pie-slice.svg); }
 .ws-icon-chart-pie-slice::after { -webkit-mask-image: url(../icons/regular/chart-pie-slice.svg); mask-image: url(../icons/regular/chart-pie-slice.svg); }
 .ws-icon-circle::before { -webkit-mask-image: url(../icons/fill/circle.svg); mask-image: url(../icons/fill/circle.svg); }
 .ws-icon-circle::after { -webkit-mask-image: url(../icons/regular/circle.svg); mask-image: url(../icons/regular/circle.svg); }
 .ws-icon-circle-half::before { -webkit-mask-image: url(../icons/fill/circle-half.svg); mask-image: url(../icons/fill/circle-half.svg); }
 .ws-icon-circle-half::after { -webkit-mask-image: url(../icons/regular/circle-half.svg); mask-image: url(../icons/regular/circle-half.svg); }
+.ws-icon-crop::before { -webkit-mask-image: url(../icons/fill/crop.svg); mask-image: url(../icons/fill/crop.svg); }
+.ws-icon-crop::after { -webkit-mask-image: url(../icons/regular/crop.svg); mask-image: url(../icons/regular/crop.svg); }
 .ws-icon-cursor::before { -webkit-mask-image: url(../icons/fill/cursor.svg); mask-image: url(../icons/fill/cursor.svg); }
 .ws-icon-cursor::after { -webkit-mask-image: url(../icons/regular/cursor.svg); mask-image: url(../icons/regular/cursor.svg); }
 .ws-icon-diamond::before { -webkit-mask-image: url(../icons/fill/diamond.svg); mask-image: url(../icons/fill/diamond.svg); }
@@ -60,6 +64,8 @@
 .ws-icon-paint-bucket::after { -webkit-mask-image: url(../icons/regular/paint-bucket.svg); mask-image: url(../icons/regular/paint-bucket.svg); }
 .ws-icon-person-simple-walk::before { -webkit-mask-image: url(../icons/fill/person-simple-walk.svg); mask-image: url(../icons/fill/person-simple-walk.svg); }
 .ws-icon-person-simple-walk::after { -webkit-mask-image: url(../icons/regular/person-simple-walk.svg); mask-image: url(../icons/regular/person-simple-walk.svg); }
+.ws-icon-perspective::before { -webkit-mask-image: url(../icons/fill/perspective.svg); mask-image: url(../icons/fill/perspective.svg); }
+.ws-icon-perspective::after { -webkit-mask-image: url(../icons/regular/perspective.svg); mask-image: url(../icons/regular/perspective.svg); }
 .ws-icon-rectangle::before { -webkit-mask-image: url(../icons/fill/rectangle.svg); mask-image: url(../icons/fill/rectangle.svg); }
 .ws-icon-rectangle::after { -webkit-mask-image: url(../icons/regular/rectangle.svg); mask-image: url(../icons/regular/rectangle.svg); }
 .ws-icon-resize::before { -webkit-mask-image: url(../icons/fill/resize.svg); mask-image: url(../icons/fill/resize.svg); }
@@ -68,3 +74,5 @@
 .ws-icon-ruler::after { -webkit-mask-image: url(../icons/regular/ruler.svg); mask-image: url(../icons/regular/ruler.svg); }
 .ws-icon-text-t::before { -webkit-mask-image: url(../icons/fill/text-t.svg); mask-image: url(../icons/fill/text-t.svg); }
 .ws-icon-text-t::after { -webkit-mask-image: url(../icons/regular/text-t.svg); mask-image: url(../icons/regular/text-t.svg); }
+.ws-icon-video-camera::before { -webkit-mask-image: url(../icons/fill/video-camera.svg); mask-image: url(../icons/fill/video-camera.svg); }
+.ws-icon-video-camera::after { -webkit-mask-image: url(../icons/regular/video-camera.svg); mask-image: url(../icons/regular/video-camera.svg); }

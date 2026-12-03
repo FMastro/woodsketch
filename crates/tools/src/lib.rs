@@ -4,6 +4,7 @@
 mod arc;
 mod arcs;
 mod board;
+pub mod camera;
 mod carry;
 mod circle;
 mod eraser;
@@ -74,13 +75,21 @@ pub enum ToolId {
     Orbit,
     Pan,
     Zoom,
+    /// Drag a box and what was inside it fills the viewport.
+    ZoomWindow,
+    /// How wide the view is: drag, or type an angle (or a focal length, `35mm`).
+    FieldOfView,
+    /// Stand the eye somewhere: click a spot (or drag from it to what to look at).
+    PositionCamera,
+    /// Turn in place from where the eye stands, as a tripod does.
+    LookAround,
     /// Walk through the drawing like a game: the mouse looks, W A S D or the arrows walk (the
     /// viewport runs it; tools see no clicks).
     Walk,
 }
 
 impl ToolId {
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 30] = [
         Self::Select,
         Self::Eraser,
         Self::PaintBucket,
@@ -106,6 +115,10 @@ impl ToolId {
         Self::Orbit,
         Self::Pan,
         Self::Zoom,
+        Self::ZoomWindow,
+        Self::FieldOfView,
+        Self::PositionCamera,
+        Self::LookAround,
         Self::Walk,
     ];
 
@@ -138,6 +151,10 @@ impl ToolId {
             Self::Orbit => t!("tool-name-orbit"),
             Self::Pan => t!("tool-name-pan"),
             Self::Zoom => t!("tool-name-zoom"),
+            Self::ZoomWindow => t!("tool-name-zoom-window"),
+            Self::FieldOfView => t!("tool-name-field-of-view"),
+            Self::PositionCamera => t!("tool-name-position-camera"),
+            Self::LookAround => t!("tool-name-look-around"),
             Self::Walk => t!("tool-name-walk"),
         }
     }
@@ -160,6 +177,10 @@ impl ToolId {
             Self::RotatedRectangle => '\0',
             Self::Protractor => '\0',
             Self::Walk => '\0',
+            Self::ZoomWindow => '\0',
+            Self::FieldOfView => '\0',
+            Self::PositionCamera => '\0',
+            Self::LookAround => '\0',
             Self::Dimension => '\0',
             Self::Text => '\0',
             Self::Board => 'w',
@@ -421,6 +442,9 @@ pub struct SelectionWindow {
 
 /// Points of vertical drag per zoom step with the Zoom tool.
 const ZOOM_DRAG_POINTS_PER_STEP: f32 = 25.0;
+/// What a point of vertical drag does to the field of view: about a doubling over a 120-point
+/// drag, which covers 1° to 120° in a gesture or two without being twitchy at the narrow end.
+const FOV_FACTOR_PER_POINT: f32 = 1.006;
 
 pub struct Tools {
     active: ToolId,
@@ -463,6 +487,20 @@ pub struct Tools {
     /// Walking: the eye's height (the viewport keeps it up to date), and a typed one to go to.
     walk_eye: f64,
     walk_eye_typed: Option<f64>,
+    /// Zoom Window: the box being dragged, in viewport points.
+    window: Option<(Vec2, Vec2)>,
+    /// Position Camera dragged rather than clicked: the point it started on, to stand at.
+    eye_from: Option<DVec3>,
+    /// The field of view to show in the Measurements box: the window keeps the camera, so it
+    /// says what it is each frame, as it does Walk's eye height. A typed one goes back the same
+    /// way, the Measurements box having no camera to apply it to.
+    fov_shown: f32,
+    fov_typed: Option<f32>,
+    eye_typed: Option<f64>,
+    /// How high Position Camera stands the eye, and what Look Around's typed height last set:
+    /// SketchUp likewise keeps the last eye height you asked for and starts from a standing
+    /// pair of eyes.
+    eye_wanted: f64,
     /// How many levels [`Self::open_group_to_draw_on`] opened for the gesture in progress, so
     /// Esc can step back out of exactly those. It belongs to that one gesture: [`Self::cancel`]
     /// and the end of [`Self::pointer`] put it back to zero as soon as no drawing is in
@@ -506,6 +544,12 @@ impl Default for Tools {
             picking_reference: None,
             walk_eye: 0.0,
             walk_eye_typed: None,
+            window: None,
+            eye_from: None,
+            fov_shown: 0.0,
+            fov_typed: None,
+            eye_typed: None,
+            eye_wanted: camera::EYE_HEIGHT,
             opened_to_draw: 0,
         }
     }
@@ -628,6 +672,73 @@ impl Tools {
         self.protractor.cancel();
         self.dimension.cancel();
         self.text.cancel();
+        self.window = None;
+        self.eye_from = None;
+    }
+
+    /// The camera tools that take pointer input of their own: a box to zoom into, a drag that
+    /// opens the field of view, and the eye put down somewhere and aimed. They move the camera
+    /// and never the drawing, so they go nowhere near the tools' own machinery.
+    fn camera_pointer(&mut self, event: PointerEvent, doc: &Document, camera: &mut OrbitCamera, size: Vec2) {
+        let aimed_at = |cursor: Vec2| pick::point_under(doc, camera, size, cursor);
+        match (self.active, event) {
+            (ToolId::ZoomWindow, PointerEvent::DragStart { origin }) => self.window = Some((origin, origin)),
+            (ToolId::ZoomWindow, PointerEvent::Drag { pos, .. }) => {
+                if let Some((_, to)) = &mut self.window {
+                    *to = pos;
+                }
+            }
+            (ToolId::ZoomWindow, PointerEvent::DragEnd { pos, .. }) => {
+                if let Some((from, _)) = self.window.take() {
+                    camera.zoom_window(from, pos, size);
+                }
+            }
+            // SketchUp's Zoom with Shift held, as its own tool: dragging up narrows the view,
+            // the way dragging up with the Zoom tool closes in on the drawing.
+            (ToolId::FieldOfView, PointerEvent::Drag { delta, .. }) => camera.set_fov(camera.fov_y * FOV_FACTOR_PER_POINT.powf(delta.y)),
+            // Clicked: stand there, level, facing the way the view already faces. Dragged:
+            // stand where the drag started and look at where it ended, which is how you aim a
+            // camera at the piece rather than at the room.
+            (ToolId::PositionCamera, PointerEvent::Click { pos, .. }) => {
+                if let Some(on) = aimed_at(pos) {
+                    camera::stand_on(camera, on, self.eye_wanted, None);
+                    self.stand_and_look_around();
+                }
+            }
+            (ToolId::PositionCamera, PointerEvent::DragStart { origin }) => self.eye_from = aimed_at(origin),
+            (ToolId::PositionCamera, PointerEvent::DragEnd { pos, .. }) => {
+                if let (Some(on), Some(at)) = (self.eye_from.take(), aimed_at(pos)) {
+                    camera::stand_on(camera, on, self.eye_wanted, Some(at));
+                    self.stand_and_look_around();
+                }
+            }
+            (ToolId::LookAround, PointerEvent::Drag { delta, .. }) => camera.look(delta),
+            _ => {}
+        }
+    }
+
+    /// SketchUp hands over to Look Around as soon as the camera has been placed, since what you
+    /// do from a new spot is look about you; it also means the next drag doesn't move the eye
+    /// you have just put down.
+    fn stand_and_look_around(&mut self) {
+        self.active = ToolId::LookAround;
+        self.message = Some(t!("tools-camera-placed"));
+    }
+
+    /// The field of view to show in the Measurements box, from the window, which is where the
+    /// camera lives.
+    pub fn set_field_of_view_shown(&mut self, fov_y: f32) {
+        self.fov_shown = fov_y;
+    }
+
+    /// A typed field of view, for the window to apply to its camera.
+    pub fn take_field_of_view(&mut self) -> Option<f32> {
+        self.fov_typed.take()
+    }
+
+    /// A typed eye height, likewise.
+    pub fn take_camera_eye(&mut self) -> Option<f64> {
+        self.eye_typed.take()
     }
 
     pub fn pointer(&mut self, event: PointerEvent, doc: &mut Document, camera: &mut OrbitCamera, size: Vec2) {
@@ -645,6 +756,10 @@ impl Tools {
                         _ => camera.zoom_at(-delta.y / ZOOM_DRAG_POINTS_PER_STEP, size * 0.5, size),
                     }
                 }
+                return;
+            }
+            ToolId::ZoomWindow | ToolId::FieldOfView | ToolId::PositionCamera | ToolId::LookAround => {
+                self.camera_pointer(event, doc, camera, size);
                 return;
             }
             _ => {}
@@ -1087,6 +1202,11 @@ impl Tools {
             ToolId::Protractor => self.protractor.enter(doc, &typed),
             ToolId::Dimension => self.dimension.enter(doc, &typed),
             ToolId::Walk => units::parse_length(&typed).map_err(|e| e.to_string()).map(|h| self.walk_eye_typed = Some(h)),
+            ToolId::FieldOfView => camera::parse_fov(&typed).map(|fov| self.fov_typed = Some(fov)),
+            ToolId::PositionCamera | ToolId::LookAround => units::parse_length(&typed).map_err(|e| e.to_string()).map(|h| {
+                self.eye_typed = Some(h);
+                self.eye_wanted = h;
+            }),
             ToolId::Text => self.text.enter(doc, &typed),
             _ => Err(t!("tool-takes-no-typed-values", "tool" => self.active.name())),
         };
@@ -1395,6 +1515,10 @@ impl Tools {
             ToolId::Orbit => t!("status-orbit"),
             ToolId::Pan => t!("status-pan"),
             ToolId::Zoom => t!("status-zoom"),
+            ToolId::ZoomWindow => t!("status-zoom-window"),
+            ToolId::FieldOfView => t!("status-field-of-view"),
+            ToolId::PositionCamera => t!("status-position-camera"),
+            ToolId::LookAround => t!("status-look-around"),
             ToolId::Walk => t!("status-walk"),
         }
     }
@@ -1417,7 +1541,8 @@ impl Tools {
             ToolId::Protractor => t!("measure-angle"),
             ToolId::Dimension => t!("measure-length"),
             ToolId::Text => t!("measure-text"),
-            ToolId::Walk => t!("measure-eye-height"),
+            ToolId::Walk | ToolId::PositionCamera | ToolId::LookAround => t!("measure-eye-height"),
+            ToolId::FieldOfView => t!("measure-field-of-view"),
             _ => t!("measure-measurements"),
         }
     }
@@ -1447,6 +1572,8 @@ impl Tools {
             ToolId::Protractor => self.protractor.measurement(),
             ToolId::Dimension => self.dimension.measurement(),
             ToolId::Walk => units::format_length(self.walk_eye),
+            ToolId::FieldOfView => camera::format_fov(self.fov_shown),
+            ToolId::PositionCamera | ToolId::LookAround => units::format_length(self.eye_wanted),
             _ => String::new(),
         }
     }
@@ -1490,6 +1617,13 @@ impl Tools {
             ToolId::Dimension => self.dimension.overlay(&mut overlay),
             ToolId::Text => self.text.overlay(&mut overlay),
             ToolId::PaintBucket => self.paint.overlay(doc, &mut overlay),
+            // The box being dragged, drawn solid: there is nothing to select, so nothing is
+            // crossed into.
+            ToolId::ZoomWindow => {
+                if let Some((start, end)) = self.window {
+                    overlay.window = Some(SelectionWindow { start, end, crossing: false });
+                }
+            }
             _ => {}
         }
         overlay.into_world(&doc.context_transform())
@@ -1889,6 +2023,101 @@ mod tests {
         let (lo, hi) = doc.model().bounds().unwrap();
         assert!((hi - lo).abs_diff_eq(DVec3::new(1.0, 2.0, 0.0), 0.01), "1\" x 2\", as drawn: {}", hi - lo);
         assert!(lo.abs_diff_eq(DVec3::new(1.5, 3.5, 20.0), 0.01), "and where it was drawn: {lo}");
+    }
+
+    /// **Nothing a tool draws moves the point it was started from.** The Tape Measure broke
+    /// this and it took a report from the app to notice ("the anchor moves all over the
+    /// place"), because every one of these tools has to be tried by hand to see it. So every
+    /// tool that works from a first click is held to it here instead: click a corner, then move
+    /// the cursor about and orbit, and the clicked point must still be among what the tool
+    /// draws, to the inch it was clicked at.
+    ///
+    /// A tool added to [`ToolId`] that works this way belongs in the list. One that doesn't --
+    /// it needs a selection, or drags rather than clicks -- has its own tests; this is about
+    /// the family that all read the cursor through [`infer`] from a base point.
+    #[test]
+    fn nothing_a_tool_draws_moves_the_point_it_was_started_from() {
+        const FROM_A_POINT: [ToolId; 12] = [
+            ToolId::Line,
+            ToolId::TapeMeasure,
+            ToolId::Dimension,
+            ToolId::Rectangle,
+            ToolId::RotatedRectangle,
+            ToolId::Circle,
+            ToolId::Polygon,
+            ToolId::Arc,
+            ToolId::CenterArc,
+            ToolId::ThreePointArc,
+            ToolId::Pie,
+            ToolId::Protractor,
+        ];
+        /// Every point a tool asks to be drawn: its preview, its rubber band, its dashed lines
+        /// and its protractor's centre.
+        fn drawn(overlay: &Overlay) -> Vec<DVec3> {
+            let mut points: Vec<DVec3> = overlay.lines.iter().chain(overlay.dashed.iter()).flatten().copied().collect();
+            if let Some(guide) = &overlay.guide {
+                points.extend([guide.from, guide.to]);
+            }
+            if let Some(protractor) = &overlay.protractor {
+                points.push(protractor.center);
+            }
+            if let Some((from, to, _)) = overlay.alignment {
+                points.extend([from, to]);
+            }
+            // A guide being previewed is what the Tape, the Dimension tool and the Protractor
+            // draw instead of plain lines.
+            for (guide, _) in &overlay.guides {
+                points.extend(match guide {
+                    woodsketch_doc::Guide::Line { point, .. } => vec![*point],
+                    woodsketch_doc::Guide::Point(point) => vec![*point],
+                    woodsketch_doc::Guide::Segment { a, b } => vec![*a, *b],
+                    woodsketch_doc::Guide::Dimension { a, b, .. } => vec![*a, *b],
+                    woodsketch_doc::Guide::Text { at, .. } => vec![*at],
+                });
+            }
+            points
+        }
+
+        use woodsketch_view::StandardView;
+
+        let mut doc = Document::default();
+        let face = doc.edit(|m| m.add_rectangle(DVec3::ZERO, DVec3::X * 24.0, DVec3::Y * 12.0, DVec3::Z)).unwrap();
+        doc.push_pull(face, 1.5, false).unwrap();
+        // Looking down on the board's top face, which is what everything below is drawn on.
+        let mut camera = OrbitCamera { target: glam::Vec3::new(12.0, 6.0, 1.5), distance: 60.0, ..Default::default() };
+        camera.set_view(StandardView::Top);
+        let size = Vec2::new(1000.0, 800.0);
+        // A corner of the top face: an endpoint, so the click lands exactly on it and the
+        // anchor is a number this test can name.
+        let anchor = DVec3::new(0.0, 0.0, 1.5);
+
+        for tool in FROM_A_POINT {
+            let mut tools = Tools::default();
+            tools.activate(tool);
+            let mods = Modifiers::default();
+            let start = camera.project(anchor.as_vec3(), size).unwrap();
+            tools.pointer(PointerEvent::Move(start), &mut doc, &mut camera, size);
+            tools.pointer(PointerEvent::Click { pos: start, count: 1, mods }, &mut doc, &mut camera, size);
+
+            let mut held = camera.clone();
+            let found = |tools: &Tools, doc: &Document, label: &str| {
+                let points = drawn(&tools.overlay(doc));
+                assert!(points.iter().any(|p| p.distance(anchor) < 1e-6), "{} drew nothing at the point it was started from, {label}: {points:?}", tool.name());
+            };
+            for (label, at) in
+                [("moved away", DVec3::new(18.0, 9.0, 1.5)), ("moved back", DVec3::new(2.0, 1.0, 1.5)), ("across the corner", DVec3::new(-6.0, -3.0, 1.5))]
+            {
+                let cursor = held.project(at.as_vec3(), size).unwrap();
+                tools.pointer(PointerEvent::Move(cursor), &mut doc, &mut held, size);
+                found(&tools, &doc, label);
+            }
+            // And with the camera moved, which is what put the Tape's anchor furthest out: it
+            // changes where the far end of the gesture lands, and the near end must not care.
+            held.orbit(Vec2::new(130.0, -70.0));
+            let cursor = held.project(DVec3::new(14.0, 8.0, 1.5).as_vec3(), size).unwrap();
+            tools.pointer(PointerEvent::Move(cursor), &mut doc, &mut held, size);
+            found(&tools, &doc, "after orbiting");
+        }
     }
 
     #[test]

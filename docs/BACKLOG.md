@@ -29,11 +29,11 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 12 | Parts and boards | 11 | Small drawing conveniences |
 | 13 | Modeling tools | 129 | SketchUp parity for general modeling |
 | 14 | Groups, components and tags | 62 | Organizing bigger projects |
-| 15 | UI | 108 | Comfort and polish |
+| 15 | UI | 100 | Comfort and polish |
 | 16 | Rendering and performance | 79 | Only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1418** | |
+| | **All** | **1410** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -458,6 +458,8 @@ Done: translations (`crates/i18n`, Fluent, View > Language, `docs/TRANSLATING.md
 reads is hard coded any more.
 Done: decimal commas (`38,5`), with a semicolon to separate several lengths (`5,5';6'`), asked
 for on #10.
+Done: the rest of SketchUp's Camera menu -- Zoom Window, Previous and Next view, Field of View
+(an angle or a lens), Position Camera and Look Around.
 1. [3] Material, species and template names are still English, and should stay that way until
    there is somewhere to put a translation that isn't the name itself: they are written into the
    drawing, matched to the library by name and named by recipes, so translating the stored name
@@ -467,25 +469,21 @@ for on #10.
    open in a browser, so they are the most shareable thing WoodSketch makes.
 3. [2] Eraser: erase a face by itself (select it and press Delete now).
 4. [3] Standard views: Back, Left, Bottom; a Parallel Projection toggle.
-5. [3] Zoom Window (drag a box to zoom into it) and Previous / Next view, which is how you get
-   back after a zoom goes wrong. Both are SketchUp reflexes and neither has an answer here.
-6. [5] Field of View, Position Camera and Look Around (Walk has the eye and the looking; these are
-   the same camera placed by hand, for a photo of the finished piece).
-7. [3] Units: centimeters, decimal inches, feet and inches.
-8. [2] Joint descriptions follow the units (they keep the ones they were made in). Units saved
+5. [3] Units: centimeters, decimal inches, feet and inches.
+6. [2] Joint descriptions follow the units (they keep the ones they were made in). Units saved
    with the drawing is 7.1.
-9. [3] Sky and ground colors of your own (light and dark presets now).
-10. [5] Eraser: Shift hides, Ctrl softens/smooths.
-11. [5] Right-click menu: Hide, Entity Info, Intersect Faces and per-tool menus.
-12. [5] Per-tool cursors (the system arrow now).
-13. [5] File dialogs that don't block the window (rfd's synchronous API).
-14. [8] Tab moves between widgets (focus never stays on buttons now, so shortcuts and
+7. [3] Sky and ground colors of your own (light and dark presets now).
+8. [5] Eraser: Shift hides, Ctrl softens/smooths.
+9. [5] Right-click menu: Hide, Entity Info, Intersect Faces and per-tool menus.
+10. [5] Per-tool cursors (the system arrow now).
+11. [5] File dialogs that don't block the window (rfd's synchronous API).
+12. [8] Tab moves between widgets (focus never stays on buttons now, so shortcuts and
     Space/Enter aren't swallowed).
-15. [21] Components, Styles and Scenes panels.
-16. [21] Movable, customizable toolbars; tray panels reordered and undocked.
-17. [3] Updating reopens the drawing only if it has a file: a never-saved drawing (or a `.skp`
+13. [21] Components, Styles and Scenes panels.
+14. [21] Movable, customizable toolbars; tray panels reordered and undocked.
+15. [3] Updating reopens the drawing only if it has a file: a never-saved drawing (or a `.skp`
     opened and not saved) isn't brought back after the restart (carry it over through autosave).
-18. [8] Our own toolbar icons, drawn for WoodSketch with the second color only where it matters
+16. [8] Our own toolbar icons, drawn for WoodSketch with the second color only where it matters
     (Move's arrows, a line's end points, as SketchUp's are): Phosphor's are two-toned by
     filling the whole shape now. Panel buttons and menus are still one color.
 

@@ -57,6 +57,13 @@ pub fn tool(tool: ToolId) -> &'static str {
         ToolId::Orbit => ph::ARROWS_CLOCKWISE,
         ToolId::Pan => ph::HAND,
         ToolId::Zoom => ph::MAGNIFYING_GLASS,
+        ToolId::ZoomWindow => ph::CROP,
+        ToolId::FieldOfView => ph::PERSPECTIVE,
+        ToolId::PositionCamera => ph::VIDEO_CAMERA,
+        // Binoculars rather than the obvious eye: the tray's own eyes mean "visible", and a
+        // toolbar button is named by its glyph (see `icon_button`), so sharing one would leave
+        // a screen reader -- and a test looking for one of them -- unable to tell them apart.
+        ToolId::LookAround => ph::BINOCULARS,
         ToolId::Walk => ph::PERSON_SIMPLE_WALK,
     }
 }

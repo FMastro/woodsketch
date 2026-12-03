@@ -23,6 +23,9 @@ first afternoon if nobody tells you.
 - **Entity Info** and the tray of panels down the right-hand side.
 - **Push/Pull**, including double-click to repeat the last distance.
 - **Orbit, pan, zoom** on the same mouse buttons and the wheel. `Shift+Z` zooms to extents.
+- **The rest of the Camera menu**: `Zoom Window`, `Previous` and `Next` views, `Field of View`
+  (an angle or a lens, `35mm`), `Position Camera` and `Look Around`. Position Camera stands the
+  eye on what you click at eye height and hands over to Look Around, as SketchUp's does.
 - **Edit > Hide**, which turns into `Unhide` once what you picked is hidden, and `Unhide All`.
   `View > Hidden Objects` draws what is hidden as a ghost you can click, and the Outliner lists
   a hidden object greyed with `Unhide` on its right-click menu — so you can get something back

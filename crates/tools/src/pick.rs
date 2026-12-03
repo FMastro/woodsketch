@@ -80,6 +80,32 @@ impl Ray {
     }
 }
 
+/// The top of the nearest surface straight below `point`, in world coordinates, if there is
+/// one. One ray down is all the floor is: no gravity, no falling, nothing to tune. Walk stands
+/// on it, and so do Position Camera and Look Around.
+pub fn floor_under(doc: &woodsketch_doc::Document, point: DVec3) -> Option<f64> {
+    let to_world = doc.context_transform();
+    let to_local = to_world.inverse();
+    let ray = Ray { origin: to_local.transform_point3(point), dir: to_local.transform_vector3(-DVec3::Z).normalize() };
+    let (_, hit) = hit_face(doc.view().model(), &ray)?;
+    Some(to_world.transform_point3(hit).z)
+}
+
+/// What the cursor is pointing at, in world coordinates: the nearest surface, else the ground.
+/// `None` only when the cursor points at the sky above the horizon, where there is nothing to
+/// aim at and nothing to stand on.
+pub fn point_under(doc: &woodsketch_doc::Document, camera: &OrbitCamera, size: Vec2, cursor: Vec2) -> Option<DVec3> {
+    let to_world = doc.context_transform();
+    let screen = Screen::in_context(camera, size, to_world);
+    if let Some((_, hit)) = hit_face(doc.view().model(), &screen.ray(cursor)) {
+        return Some(to_world.transform_point3(hit));
+    }
+    let (origin, dir) = camera.ray(cursor, size);
+    let (origin, dir) = (origin.as_dvec3(), dir.as_dvec3());
+    let t = -origin.z / dir.z;
+    (dir.z.abs() > 1e-6 && t > 0.0).then(|| origin + dir * t)
+}
+
 /// The nearest face the ray hits, and where.
 pub fn hit_face(model: &Model, ray: &Ray) -> Option<(FaceId, DVec3)> {
     // Where the ray crosses each face's plane (cheap), nearest first; then the slower

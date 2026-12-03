@@ -17,6 +17,12 @@ const ORBIT_RADIANS_PER_POINT: f32 = 0.008;
 const LOOK_RADIANS_PER_POINT: f32 = 0.004;
 /// Distance multiplier per zoom step; a mouse-wheel notch is roughly one step.
 const ZOOM_FACTOR_PER_STEP: f32 = 0.85;
+/// A Zoom Window box smaller than this, either way, counts as a click.
+const MIN_WINDOW_POINTS: f32 = 6.0;
+/// What a field of view can be set to: a hair off nothing, and short of the fisheye where a
+/// perspective projection stops making a picture at all. SketchUp allows 1-120 degrees.
+pub const MIN_FOV: f32 = 0.017_453_292; // 1 degree
+pub const MAX_FOV: f32 = 2.094_395_1; // 120 degrees
 
 /// A perspective camera orbiting a target point.
 ///
@@ -166,15 +172,64 @@ impl OrbitCamera {
         let factor = new_distance / self.distance;
         // Pivot on where the cursor ray meets the plane through the target facing the camera,
         // so that point stays fixed on screen.
-        let (origin, dir) = self.ray(cursor, viewport);
-        let normal = self.forward();
-        let denom = dir.dot(normal);
-        if denom.abs() > 1e-6 {
-            let t = (self.target - origin).dot(normal) / denom;
-            let pivot = origin + dir * t;
+        if let Some(pivot) = self.on_target_plane(cursor, viewport) {
             self.target = pivot + (self.target - pivot) * factor;
         }
         self.distance = new_distance;
+    }
+
+    /// Zoom into a box dragged on screen (SketchUp's Zoom Window): what was inside it fills the
+    /// viewport, and the view direction doesn't change.
+    ///
+    /// Exact for whatever lies at the orbit centre's depth, which is the plane the box is read
+    /// on: the world covered by a point on screen is proportional to the distance, so scaling
+    /// the distance by the box's share of the viewport makes the box the viewport. Anything
+    /// nearer or further moves as perspective says it should.
+    pub fn zoom_window(&mut self, from: Vec2, to: Vec2, viewport: Vec2) {
+        let size = (to - from).abs();
+        // A click, or a box too thin to mean anything: a reflex Zoom Window on nothing should
+        // leave the view where it is rather than fly into a sliver of it.
+        if size.x < MIN_WINDOW_POINTS || size.y < MIN_WINDOW_POINTS {
+            return;
+        }
+        let Some(center) = self.on_target_plane((from + to) * 0.5, viewport) else { return };
+        // The larger share, so the whole box fits rather than filling one way and spilling the
+        // other.
+        let share = (size.x / viewport.x.max(1.0)).max(size.y / viewport.y.max(1.0));
+        self.target = center;
+        self.distance = (self.distance * share).clamp(MIN_DISTANCE, MAX_DISTANCE);
+    }
+
+    /// Set the vertical field of view, in radians, within what a camera can show.
+    pub fn set_fov(&mut self, fov_y: f32) {
+        self.fov_y = fov_y.clamp(MIN_FOV, MAX_FOV);
+    }
+
+    /// Put the eye at `eye` looking at `at`, keeping how far it is from what it looks at (the
+    /// orbit centre lands on the aimed-at point). Position Camera and Look Around both place
+    /// the eye rather than the centre, which is the opposite way round from orbiting.
+    pub fn place_eye(&mut self, eye: Vec3, at: Vec3) {
+        let look = at - eye;
+        if look.length() < MIN_DISTANCE || !look.is_finite() {
+            return;
+        }
+        let dir = look.normalize();
+        // `offset_dir` runs from the target to the eye, so the pitch and yaw wanted here are
+        // the ones of the way back.
+        self.pitch = (-dir.z).asin().clamp(MIN_PITCH, MAX_PITCH);
+        self.yaw = (-dir.y).atan2(-dir.x);
+        self.distance = look.length().clamp(MIN_DISTANCE, MAX_DISTANCE);
+        self.target = eye + self.forward() * self.distance;
+    }
+
+    /// Where the ray through `cursor` meets the plane through the target facing the camera: the
+    /// plane everything on screen is measured on, since it is the one at the orbit centre's
+    /// depth.
+    fn on_target_plane(&self, cursor: Vec2, viewport: Vec2) -> Option<Vec3> {
+        let (origin, dir) = self.ray(cursor, viewport);
+        let normal = self.forward();
+        let denom = dir.dot(normal);
+        (denom.abs() > 1e-6).then(|| origin + dir * ((self.target - origin).dot(normal) / denom))
     }
 
     /// Frame an axis-aligned box so it fills the viewport.
@@ -216,6 +271,79 @@ impl OrbitCamera {
         let forward = self.forward();
         let right = forward.cross(Vec3::Z).normalize();
         (right, right.cross(forward))
+    }
+}
+
+/// How many views back Previous can reach. Each is a handful of floats; the limit is here so a
+/// day's orbiting can't grow without end.
+const VIEWS_KEPT: usize = 64;
+
+/// The views the camera has rested at, for Camera > Previous and Next (SketchUp's, which it
+/// describes as remembering your views as you move from one to the next). It is not undo: the
+/// drawing doesn't change, only where it is looked at from.
+///
+/// A view is written down when the camera *settles*, not while it moves: one orbit, however
+/// long the drag, is one step back, which is what someone reaching for Previous after a zoom
+/// went wrong expects. Everything the history knows is in here -- call [`Self::settle`] every
+/// frame with the camera and whether it is being moved right now, and nothing else has to be
+/// remembered anywhere else.
+#[derive(Clone, Debug)]
+pub struct History {
+    past: Vec<OrbitCamera>,
+    future: Vec<OrbitCamera>,
+    /// The last view it settled at: what Previous goes back to from a view still being moved.
+    resting: OrbitCamera,
+}
+
+impl History {
+    pub fn new(camera: &OrbitCamera) -> Self {
+        Self { past: Vec::new(), future: Vec::new(), resting: camera.clone() }
+    }
+
+    /// Note where the camera is. While `moving`, nothing is written down, so a drag of any
+    /// length leaves one view behind rather than one per frame.
+    pub fn settle(&mut self, camera: &OrbitCamera, moving: bool) {
+        if moving || *camera == self.resting {
+            return;
+        }
+        self.past.push(std::mem::replace(&mut self.resting, camera.clone()));
+        if self.past.len() > VIEWS_KEPT {
+            self.past.remove(0);
+        }
+        // A new view off the end of the line: there is no "next" from here any more, as in
+        // every other forward-and-back in the app.
+        self.future.clear();
+    }
+
+    pub fn can_go_back(&self) -> bool {
+        !self.past.is_empty()
+    }
+
+    pub fn can_go_forward(&self) -> bool {
+        !self.future.is_empty()
+    }
+
+    /// Go back a view, if there is one. The camera is left alone if there isn't.
+    pub fn previous(&mut self, camera: &mut OrbitCamera) -> bool {
+        let Some(back) = self.past.pop() else { return false };
+        self.future.push(std::mem::replace(camera, back.clone()));
+        self.resting = back;
+        true
+    }
+
+    /// Go forward a view, if Previous has been used.
+    pub fn next(&mut self, camera: &mut OrbitCamera) -> bool {
+        let Some(forward) = self.future.pop() else { return false };
+        self.past.push(std::mem::replace(camera, forward.clone()));
+        self.resting = forward;
+        true
+    }
+
+    /// A different drawing is on screen: its own view is where its history starts.
+    pub fn restart(&mut self, camera: &OrbitCamera) {
+        self.past.clear();
+        self.future.clear();
+        self.resting = camera.clone();
     }
 }
 
@@ -300,6 +428,103 @@ mod tests {
 
         assert!(camera.distance < 200.0);
         assert_close(camera.project(point, VIEWPORT).unwrap(), cursor);
+    }
+
+    #[test]
+    fn zoom_window_makes_the_box_the_viewport() {
+        let mut camera = OrbitCamera::default();
+        let (from, to) = (Vec2::new(500.0, 300.0), Vec2::new(800.0, 500.0));
+        // Three points on the plane the box is read on: its middle and two of its corners.
+        let on_plane = |p: Vec2, camera: &OrbitCamera| camera.on_target_plane(p, VIEWPORT).unwrap();
+        let middle = on_plane((from + to) * 0.5, &camera);
+        let corner = on_plane(from, &camera);
+        let outside = on_plane(from - Vec2::splat(60.0), &camera);
+
+        camera.zoom_window(from, to, VIEWPORT);
+
+        assert_close(camera.project(middle, VIEWPORT).unwrap(), VIEWPORT * 0.5);
+        let was_corner = camera.project(corner, VIEWPORT).unwrap();
+        assert!(was_corner.x >= -1.0 && was_corner.y >= -1.0, "the box's corner is on screen: {was_corner}");
+        // The box is 300x200 of a 1200x800 viewport: a quarter each way, so its corner lands on
+        // the viewport's own corner rather than somewhere inside it.
+        assert!(was_corner.length() < 0.5, "the corner of the box is the corner of the viewport: {was_corner}");
+        let was_outside = camera.project(outside, VIEWPORT).unwrap();
+        assert!(was_outside.x < 0.0 && was_outside.y < 0.0, "what was outside the box is off screen: {was_outside}");
+        // Dragged the other way round, and from a click, which must leave the view alone.
+        let mut back = camera.clone();
+        back.zoom_window(to, from, VIEWPORT);
+        let mut again = camera.clone();
+        again.zoom_window(from, to, VIEWPORT);
+        assert_eq!(back.distance, again.distance, "a box is a box whichever corner it started at");
+        let still = camera.clone();
+        camera.zoom_window(from, from + Vec2::splat(2.0), VIEWPORT);
+        assert_eq!(camera, still, "a click zooms nowhere");
+    }
+
+    #[test]
+    fn placing_the_eye_looks_from_there_at_what_it_was_aimed_at() {
+        let mut camera = OrbitCamera::default();
+        let eye = Vec3::new(-40.0, -90.0, 68.0);
+        let at = Vec3::new(12.0, 30.0, 20.0);
+        camera.place_eye(eye, at);
+        assert!(camera.eye().abs_diff_eq(eye, 1e-3), "the eye is where it was put: {}", camera.eye());
+        let aimed = (at - eye).normalize();
+        assert!(camera.forward().abs_diff_eq(aimed, 1e-4), "{} vs {aimed}", camera.forward());
+        // What it looks at is the point aimed at, so orbiting from here turns around that.
+        assert!(camera.target.abs_diff_eq(at, 1e-3), "{}", camera.target);
+        // Straight down, where the yaw is anyone's guess, still leaves the eye where it was put.
+        camera.place_eye(eye, eye - Vec3::Z * 50.0);
+        assert!(camera.eye().abs_diff_eq(eye, 1e-2), "{}", camera.eye());
+        assert!(camera.forward().z < -0.99, "looking down: {}", camera.forward());
+    }
+
+    #[test]
+    fn the_field_of_view_stays_a_field_of_view() {
+        let mut camera = OrbitCamera::default();
+        camera.set_fov(60_f32.to_radians());
+        assert!((camera.fov_y.to_degrees() - 60.0).abs() < 1e-4);
+        assert!(camera.is_usable());
+        camera.set_fov(400_f32.to_radians());
+        assert_eq!(camera.fov_y, MAX_FOV);
+        camera.set_fov(-1.0);
+        assert_eq!(camera.fov_y, MIN_FOV);
+        assert!(camera.is_usable());
+    }
+
+    #[test]
+    fn previous_and_next_walk_the_views_the_camera_rested_at() {
+        let mut camera = OrbitCamera::default();
+        let mut history = History::new(&camera);
+        assert!(!history.can_go_back(), "nothing to go back to yet");
+        let first = camera.clone();
+
+        // One orbit, however many frames it takes, is one view to come back to.
+        for _ in 0..30 {
+            camera.orbit(Vec2::new(4.0, 1.0));
+            history.settle(&camera, true);
+        }
+        history.settle(&camera, false);
+        let orbited = camera.clone();
+        assert!(history.can_go_back());
+
+        camera.set_view(StandardView::Top);
+        history.settle(&camera, false);
+
+        assert!(history.previous(&mut camera));
+        assert_eq!(camera, orbited, "back to the view before Top");
+        assert!(history.previous(&mut camera));
+        assert_eq!(camera, first, "and back to where it started");
+        assert!(!history.previous(&mut camera), "no further back");
+        assert_eq!(camera, first, "and the view is left alone when there is nowhere to go");
+
+        assert!(history.next(&mut camera));
+        assert_eq!(camera, orbited);
+        // Moving again from a view stepped back to drops what was ahead of it.
+        camera.zoom_at(2.0, VIEWPORT * 0.5, VIEWPORT);
+        history.settle(&camera, false);
+        assert!(!history.can_go_forward(), "a new view off the end of the line");
+        assert!(history.previous(&mut camera));
+        assert_eq!(camera, orbited);
     }
 
     #[test]

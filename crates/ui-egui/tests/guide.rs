@@ -164,7 +164,8 @@ fn group(tool: ToolId) -> &'static str {
         ToolId::Rectangle | ToolId::RotatedRectangle | ToolId::Circle | ToolId::Polygon | ToolId::Board => "Shapes",
         ToolId::PushPull | ToolId::Move | ToolId::Rotate | ToolId::Scale | ToolId::Offset => "Modifying",
         ToolId::TapeMeasure | ToolId::Protractor | ToolId::Dimension | ToolId::Text => "Measuring and marking",
-        ToolId::Orbit | ToolId::Pan | ToolId::Zoom | ToolId::Walk => "Looking around",
+        ToolId::Orbit | ToolId::Pan | ToolId::Zoom | ToolId::ZoomWindow | ToolId::FieldOfView => "Looking around",
+        ToolId::PositionCamera | ToolId::LookAround | ToolId::Walk => "Looking around",
     }
 }
 
@@ -206,6 +207,12 @@ fn tool_about(tool: ToolId) -> &'static str {
         ToolId::Orbit => "Turn the view around the drawing.",
         ToolId::Pan => "Slide the view.",
         ToolId::Zoom => "Zoom in and out. Shift+Z zooms to fit everything.",
+        ToolId::ZoomWindow => "Drag a box, and what was inside it fills the viewport. Camera > Previous is the way back when a zoom goes wrong.",
+        ToolId::FieldOfView => "How wide the view is. Drag up to narrow it, down to widen it, or type an angle (`60`) or a lens (`35mm`).",
+        ToolId::PositionCamera => {
+            "Stand the eye somewhere: click a spot to stand on it at eye height, or drag from it to what to look at. Type an eye height. Look Around takes over once you are there."
+        }
+        ToolId::LookAround => "Turn in place from where the eye stands, the way a camera on a tripod does. Type an eye height.",
         ToolId::Walk => {
             "Walk through the drawing like a game: the mouse looks, W A S D or the arrows walk, Shift is faster, E and Q go up and down, F flies, the wheel sets the speed. Type a length to change eye height."
         }

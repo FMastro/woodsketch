@@ -15,6 +15,15 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.0
 
+- **Zoom Window** - `Camera > Zoom Window`: drag a box and what was inside it fills the view.
+- **Previous and Next views** - `Camera > Previous` goes back to the view before this one, and
+  `Next` forward again -- the way back when a zoom lands somewhere nobody meant. The drawing is
+  untouched; only where it is looked at from changes.
+- **Field of View** - how wide the view is: drag up to narrow it, or type an angle (`60`) or a
+  lens (`35mm`), as SketchUp's own box takes either.
+- **Position Camera and Look Around** - click where to stand and the eye goes there at eye
+  height, looking level; drag from that spot to aim it at something instead. Look Around then
+  turns in place, the way a camera on a tripod does. Type an eye height for either.
 - **The tape measure stays where you clicked** - starting a measurement on an edge used to drag
   its anchor along that edge as the cursor and the camera moved. It is pinned to the point you
   clicked, and the tape runs straight across the edge from there.

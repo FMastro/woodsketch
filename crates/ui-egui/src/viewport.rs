@@ -8,13 +8,15 @@ use woodsketch_i18n::t;
 use woodsketch_render::{Scene, ViewportRenderer};
 use woodsketch_tools::infer::Along;
 use woodsketch_tools::{Axis, Modifiers, Overlay, PointerEvent, SnapKind, Tools};
-use woodsketch_view::OrbitCamera;
+use woodsketch_view::{History, OrbitCamera};
 
 /// Scroll distance, in points, that counts as one zoom step (about one mouse-wheel notch).
 const POINTS_PER_ZOOM_STEP: f32 = 50.0;
 
 pub struct Viewport {
     pub camera: OrbitCamera,
+    /// The views the camera has rested at (Camera > Previous and Next).
+    history: History,
     renderer: ViewportRenderer,
     texture: Option<egui::TextureId>,
     /// The document version and grid setting the renderer's scene was built from.
@@ -46,6 +48,7 @@ impl Viewport {
     pub fn new(render_state: &egui_wgpu::RenderState) -> Self {
         Self {
             camera: OrbitCamera::default(),
+            history: History::new(&OrbitCamera::default()),
             renderer: ViewportRenderer::new(&render_state.device, &Scene::reference(false)),
             show_grid: false,
             show_movement: false,
@@ -67,12 +70,32 @@ impl Viewport {
         self.zoom_extents_pending = true;
     }
 
+    /// Camera > Previous and Next: back to the view before this one, and forward again. Not
+    /// undo -- the drawing is untouched -- which is why it is kept here and not in the
+    /// document's history.
+    pub fn previous_view(&mut self) -> bool {
+        self.history.previous(&mut self.camera)
+    }
+
+    pub fn next_view(&mut self) -> bool {
+        self.history.next(&mut self.camera)
+    }
+
+    pub fn can_go_back(&self) -> bool {
+        self.history.can_go_back()
+    }
+
+    pub fn can_go_forward(&self) -> bool {
+        self.history.can_go_forward()
+    }
+
     pub fn show(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame, doc: &mut Document, tools: &mut Tools) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
         let size = Vec2::new(rect.width(), rect.height());
         self.rect = rect;
 
         self.walk(ui.ctx(), rect, doc, tools);
+        self.place_the_eye(doc, tools);
         self.navigate(ui, &response, rect, size, doc);
         self.feed_tools(ui, &response, rect, size, doc, tools);
         // Right-click (not a right-drag, which pans): select what's there, then the menu.
@@ -93,6 +116,13 @@ impl Viewport {
             }
             self.zoom_extents_pending = false;
         }
+
+        // A view is written down when the camera settles, so one orbit is one step back
+        // however many frames the drag took. Anything holding the pointer down or turning the
+        // wheel counts as moving it -- a click that moves nothing leaves the camera where it
+        // was, so nothing is written down for it either.
+        let moving = ui.input(|i| i.pointer.any_down() || i.smooth_scroll_delta.y != 0.0) || self.walking;
+        self.history.settle(&self.camera, moving);
 
         let Some(render_state) = frame.wgpu_render_state() else { return };
         // The drawing is rebuilt when it, the open group or the grid changes; the selection
@@ -154,6 +184,26 @@ impl Viewport {
         {
             painter.text(pointer + egui::vec2(14.0, -14.0), egui::Align2::LEFT_BOTTOM, note, egui::FontId::proportional(12.0), gray(&painter, 40));
         }
+    }
+
+    /// The camera tools whose numbers go through the Measurements box, which has no camera of
+    /// its own to read or to apply them to: a typed field of view or eye height comes back
+    /// here, and what to show while they are in hand goes the other way.
+    fn place_the_eye(&mut self, doc: &Document, tools: &mut Tools) {
+        use woodsketch_tools::ToolId;
+        if !matches!(tools.active(), ToolId::FieldOfView | ToolId::PositionCamera | ToolId::LookAround) {
+            return;
+        }
+        if let Some(fov) = tools.take_field_of_view() {
+            self.camera.set_fov(fov);
+        }
+        if let Some(height) = tools.take_camera_eye() {
+            woodsketch_tools::camera::stand_at(&mut self.camera, doc, height);
+            // The same height Walk rides at, so stepping from one into the other doesn't
+            // change where your eyes are.
+            self.eye_height = height;
+        }
+        tools.set_field_of_view_shown(self.camera.fov_y);
     }
 
     /// Middle-drag orbits, Shift+middle-drag and right-drag pan, the wheel zooms at the cursor.
@@ -437,8 +487,10 @@ fn tooltip(painter: &egui::Painter, pos: egui::Pos2, label: &str) {
 /// tooltip, and the selection window.
 /// How fast Walk starts out, inches a second (a slow walk; Shift for three times that).
 const WALK_SPEED: f32 = 48.0;
-/// How high the eye rides above the floor: 5' 8", an average pair of eyes.
-const EYE_HEIGHT: f64 = 68.0;
+/// How high the eye rides above the floor: 5' 8", an average pair of eyes. Position Camera and
+/// Look Around stand at the same height, so the number is `tools::camera`'s to say and walking
+/// over to a spot and being put there give the same view.
+const EYE_HEIGHT: f64 = woodsketch_tools::camera::EYE_HEIGHT;
 
 impl Viewport {
     /// Walk (Camera > Walk), as in a game: the mouse looks around, W A S D or the arrow keys
@@ -540,19 +592,9 @@ impl Viewport {
     /// the ground holds, so stepping off the end of the drawing doesn't drop you forever.
     fn stand_on_floor(&mut self, doc: &Document) {
         let eye = self.camera.eye().as_dvec3();
-        let floor = floor_under(doc, eye).unwrap_or(0.0);
+        let floor = woodsketch_tools::pick::floor_under(doc, eye).unwrap_or(0.0);
         self.camera.raise((floor + self.eye_height - eye.z) as f32);
     }
-}
-
-/// The top of the nearest surface straight below `eye`, if there is one. One ray down is all
-/// the floor is: no gravity, no falling, nothing to tune.
-fn floor_under(doc: &Document, eye: DVec3) -> Option<f64> {
-    let to_world = doc.context_transform();
-    let to_local = to_world.inverse();
-    let ray = woodsketch_tools::pick::Ray { origin: to_local.transform_point3(eye), dir: to_local.transform_vector3(-DVec3::Z).normalize() };
-    let (_, hit) = woodsketch_tools::pick::hit_face(doc.view().model(), &ray)?;
-    Some(to_world.transform_point3(hit).z)
 }
 
 /// View > Wood Movement: a double arrow across each solid-wood part's width with how much it
@@ -794,6 +836,8 @@ impl Viewport {
         if let Some(saved) = doc.camera() {
             self.camera = saved.clone();
             self.zoom_extents_pending = false;
+            // Previous belongs to the drawing you are looking at, not to the one before it.
+            self.history.restart(&self.camera);
             return;
         }
         // No saved view (a drawing from before they were kept, a SketchUp or OBJ model, a
@@ -803,6 +847,7 @@ impl Viewport {
         // followed you into the next one, which is how this was noticed.
         self.camera = OrbitCamera::default();
         self.zoom_extents_pending = doc.bounds().is_some();
+        self.history.restart(&self.camera);
     }
 }
 

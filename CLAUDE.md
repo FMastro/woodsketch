@@ -13,6 +13,9 @@ reading (`doc::skp`) was worked out from `.skp` files only, without the SDK; kee
 - `crates/view`: camera/view math. `glam` and `serde`, no GPU/UI deps, unit-tested.
   `OrbitCamera` is serializable because it is what a drawing saves as the view it was left
   at, written as itself rather than copied into a parallel record that could drift from it.
+  `History` is Camera > Previous and Next: the views the camera has **rested** at, written down
+  by `settle(camera, moving)` each frame, so one orbit is one step back however many frames the
+  drag took. It is not undo and holds no drawing; the viewport owns one and nothing else does.
 - `crates/doc`: `Model` (vertices/edges/faces with holes, f64 inches), `Scene` (groups and
   components: definitions + instances), `View` (whole drawing flattened for picking/drawing),
   `Document` (scene + editing path, selection, snapshot undo/redo, version counters), `units` (Measurements-box parsing and
@@ -21,6 +24,14 @@ reading (`doc::skp`) was worked out from `.skp` files only, without the SDK; kee
 - `crates/tools`: toolkit-independent tools (`Tools`, `ToolId` with SketchUp shortcuts),
   picking, snapping and axis inference (`pick`), and one state machine per tool. The UI sends
   `PointerEvent`s and keystrokes; tools return an `Overlay` to draw.
+  Orbit, Pan and Zoom take a drag and nothing else, so they are three lines of `Tools::pointer`;
+  the camera tools that are more than a drag are `tools::camera` -- Zoom Window (a box, drawn
+  with the selection window), Field of View (a drag, or an angle or a lens typed: `35mm` is a
+  vertical field of view because 35mm film is 24mm tall), Position Camera and Look Around
+  (`EYE_HEIGHT`, shared with Walk, and `pick::floor_under`, so being put somewhere and walking
+  there give the same view). A typed value reaches the camera through the viewport
+  (`take_field_of_view`, `take_camera_eye`), since the Measurements box has no camera, which is
+  how Walk's eye height already worked.
 - `crates/render`: wgpu renderer. Draws into an offscreen MSAA texture that the UI shows as
   an egui image (own depth buffer, independent of egui's pass). The drawing is instanced: each container's
   geometry is meshed once per paint it shows (`Scene::add_drawing`), in its own coordinates, and

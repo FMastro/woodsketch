@@ -3728,6 +3728,117 @@ fn view_theme_switches_to_dark_and_back() {
     assert_eq!(harness.ctx.theme(), egui::Theme::Light);
 }
 
+/// Zoom Window and Camera > Previous: a box dragged in the viewport becomes the viewport, and
+/// Previous is the way back when a zoom lands somewhere nobody meant.
+#[test]
+fn zoom_window_fills_the_view_and_previous_goes_back() {
+    use egui_kittest::kittest::Queryable;
+    let mut harness = app();
+    {
+        let doc = harness.state_mut().document_mut();
+        add_board(doc, glam::DVec3::ZERO, 48.0, 12.0, 1.5);
+    }
+    harness.run_steps(2);
+    let start = harness.state().camera().clone();
+
+    harness.get_by_label("Camera").click();
+    harness.run();
+    harness.get_by_label_contains("Zoom Window").click();
+    harness.run();
+    assert_eq!(harness.state().tools().active(), ToolId::ZoomWindow);
+
+    // A box around a spot on the board, a fifth of the viewport across.
+    let spot = glam::DVec3::new(10.0, 3.0, 1.5);
+    let nearby = glam::DVec3::new(16.0, 3.0, 1.5);
+    let middle = harness.state().to_window(spot).expect("the board is on screen");
+    let before = harness.state().to_window(nearby).unwrap().distance(middle);
+    // Where the middle of the viewport is on screen, whatever the toolbars and the tray have
+    // left of the window: whatever the camera looks at is drawn there.
+    let eyeline = harness.state().to_window(harness.state().camera().target.as_dvec3()).expect("the orbit centre");
+    drag(&mut harness, middle - egui::vec2(100.0, 70.0), middle + egui::vec2(100.0, 70.0));
+    let zoomed = harness.state().camera().clone();
+    assert!(zoomed.distance < start.distance * 0.3, "closed right in: {} from {}", zoomed.distance, start.distance);
+    // What was in the middle of the box is in the middle of the view, and everything that was
+    // in the box with it has spread out around it.
+    let now = harness.state().to_window(spot).expect("still in front of the camera");
+    assert!(now.distance(eyeline) < 12.0, "what was in the middle of the box is in the middle of the view: {now} vs {eyeline}");
+    let after = harness.state().to_window(nearby).unwrap().distance(middle);
+    assert!(after > before * 2.0, "six inches covers {after} points now, {before} before");
+
+    // Previous goes back to the view before the zoom, and the drawing is untouched by it.
+    let version = harness.state().document().version();
+    harness.get_by_label("Camera").click();
+    harness.run();
+    harness.get_by_label_contains("Previous").click();
+    harness.run_steps(2);
+    assert_eq!(harness.state().camera().distance, start.distance, "back where it was");
+    assert_eq!(harness.state().document().version(), version, "the drawing never moved");
+
+    // And Next forward again.
+    harness.get_by_label("Camera").click();
+    harness.run();
+    harness.get_by_label_contains("Next").click();
+    harness.run_steps(2);
+    assert_eq!(harness.state().camera().distance, zoomed.distance, "forward to the zoomed view");
+}
+
+/// Field of View, Position Camera and Look Around: the same camera placed by hand, for a
+/// photograph of the finished piece rather than a walk through it.
+#[test]
+fn the_camera_is_widened_stood_somewhere_and_turned_in_place() {
+    use egui_kittest::kittest::Queryable;
+    let mut harness = app();
+    {
+        // A floor to stand on, 10' square and 1 1/2" thick, its top at zero.
+        let doc = harness.state_mut().document_mut();
+        add_board(doc, glam::DVec3::new(-60.0, -60.0, -1.5), 1.5, 120.0, 120.0);
+    }
+    harness.run_steps(2);
+
+    // Field of View: an angle, or a lens, in the Measurements box.
+    harness.get_by_label("Camera").click();
+    harness.run();
+    harness.get_by_label_contains("Field of View").click();
+    harness.run();
+    assert_eq!(harness.state().tools().measurement_label(), "Field of View");
+    type_text(&mut harness, "60");
+    harness.key_press(Key::Enter);
+    harness.run_steps(2);
+    assert!((harness.state().camera().fov_y.to_degrees() - 60.0).abs() < 0.01, "{}", harness.state().camera().fov_y);
+    assert_eq!(harness.state().tools().measurement(), "60.0°");
+    type_text(&mut harness, "35mm");
+    harness.key_press(Key::Enter);
+    harness.run_steps(2);
+    let lens = harness.state().camera().fov_y.to_degrees();
+    assert!((lens - 37.8).abs() < 0.2, "a 35mm lens sees about 37.8 degrees up and down: {lens}");
+
+    // Position Camera: click the floor to stand on it, at eye height.
+    harness.get_by_label("Camera").click();
+    harness.run();
+    harness.get_by_label_contains("Position Camera").click();
+    harness.run();
+    let on = harness.state().to_window(glam::DVec3::new(-20.0, -20.0, 0.0)).expect("the floor is on screen");
+    click(&mut harness, on);
+    harness.run_steps(2);
+    let eye = harness.state().camera().eye();
+    assert!((f64::from(eye.z) - 68.0).abs() < 1.0, "a pair of eyes above the floor: {eye}");
+    assert!(harness.state().camera().forward().z.abs() < 0.01, "level, as a person looks");
+    assert_eq!(harness.state().tools().active(), ToolId::LookAround, "Look Around takes over once you are there");
+
+    // Look Around turns in place: the view swings, the eye doesn't move.
+    let yaw = harness.state().camera().yaw;
+    drag(&mut harness, egui::pos2(620.0, 400.0), egui::pos2(760.0, 400.0));
+    assert_ne!(harness.state().camera().yaw, yaw, "turned");
+    assert!(harness.state().camera().eye().abs_diff_eq(eye, 1e-2), "from where it stands: {}", harness.state().camera().eye());
+
+    // A typed eye height, sitting down to look at the piece from a chair.
+    type_text(&mut harness, "40");
+    harness.key_press(Key::Enter);
+    harness.run_steps(2);
+    assert!((f64::from(harness.state().camera().eye().z) - 40.0).abs() < 0.01, "{}", harness.state().camera().eye());
+    assert_eq!(harness.state().tools().measurement(), woodsketch_doc::units::format_length(40.0));
+}
+
 #[test]
 fn walk_looks_with_the_mouse_and_walks_with_the_keys() {
     use egui_kittest::kittest::Queryable;

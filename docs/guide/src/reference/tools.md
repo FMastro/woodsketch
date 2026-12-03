@@ -66,6 +66,10 @@ is in hand, which between them get you out of anything.
 | <span class="ws-icon ws-icon-arrows-clockwise"></span> | <span id="tool-orbit"></span>**Orbit** | `O` | Turn the view around the drawing. |
 | <span class="ws-icon ws-icon-hand"></span> | <span id="tool-pan"></span>**Pan** | `H` | Slide the view. |
 | <span class="ws-icon ws-icon-magnifying-glass"></span> | <span id="tool-zoom"></span>**Zoom** | `Z` | Zoom in and out. Shift+Z zooms to fit everything. |
+| <span class="ws-icon ws-icon-crop"></span> | <span id="tool-zoom-window"></span>**Zoom Window** | -- | Drag a box, and what was inside it fills the viewport. Camera > Previous is the way back when a zoom goes wrong. |
+| <span class="ws-icon ws-icon-perspective"></span> | <span id="tool-field-of-view"></span>**Field of View** | -- | How wide the view is. Drag up to narrow it, down to widen it, or type an angle (`60`) or a lens (`35mm`). |
+| <span class="ws-icon ws-icon-video-camera"></span> | <span id="tool-position-camera"></span>**Position Camera** | -- | Stand the eye somewhere: click a spot to stand on it at eye height, or drag from it to what to look at. Type an eye height. Look Around takes over once you are there. |
+| <span class="ws-icon ws-icon-binoculars"></span> | <span id="tool-look-around"></span>**Look Around** | -- | Turn in place from where the eye stands, the way a camera on a tripod does. Type an eye height. |
 | <span class="ws-icon ws-icon-person-simple-walk"></span> | <span id="tool-walk"></span>**Walk** | -- | Walk through the drawing like a game: the mouse looks, W A S D or the arrows walk, Shift is faster, E and Q go up and down, F flies, the wheel sets the speed. Type a length to change eye height. |
 
 ## Keys that aren't tools

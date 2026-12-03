@@ -104,6 +104,10 @@ camera-view-right = Right
 # The toolbar's view buttons, whose tooltip names the view: "Top view".
 camera-view-hint = { $view } view
 camera-zoom-extents = Zoom Extents
+camera-previous = Previous
+camera-previous-hint = Back to the view before this one. The drawing is untouched; only where it is looked at from changes.
+camera-next = Next
+camera-next-hint = Forward again, after Previous.
 
 ## Tools
 
@@ -194,6 +198,10 @@ tool-name-text = Text
 tool-name-orbit = Orbit
 tool-name-pan = Pan
 tool-name-zoom = Zoom
+tool-name-zoom-window = Zoom Window
+tool-name-field-of-view = Field of View
+tool-name-position-camera = Position Camera
+tool-name-look-around = Look Around
 tool-name-walk = Walk
 
 # A toolbar button's tooltip: the tool's name and the key that picks it. $key is the same on
@@ -906,6 +914,10 @@ status-select = Select objects. Ctrl adds, Shift toggles, Ctrl+Shift removes. Dr
 status-orbit = Drag to orbit.
 status-pan = Drag to pan.
 status-zoom = Drag up to zoom in, down to zoom out.
+status-zoom-window = Drag a box around what you want to see.
+status-field-of-view = Drag up to narrow the view, down to widen it; or type an angle (`60`) or a lens (`35mm`).
+status-position-camera = Click where to stand, or drag from there to what to look at; type an eye height.
+status-look-around = Drag to turn in place, as a camera on a tripod; type an eye height. Esc stops.
 status-walk = Walking: move the mouse to look; W A S D or the arrows walk (Shift: faster), E and Q go up and down, F flies, the wheel sets the speed; type an eye height. Walls don't stop you; the floor holds you up. Esc stops.
 
 # What the Measurements box at the bottom right is asking for.
@@ -918,6 +930,7 @@ measure-scale = Scale
 measure-distance = Distance
 measure-text = Text
 measure-eye-height = Eye height
+measure-field-of-view = Field of View
 measure-measurements = Measurements
 
 # Inference: which axis the cursor has lined up with. The colors are the drawing's own -- red is
@@ -1115,6 +1128,9 @@ tool-rotate-pick-center-dir = Pick a center and a starting direction, then type 
 tool-rotate-select = Select something to rotate, or start on it
 tool-rotate-turn-away = Turn away from the starting direction first
 tool-rotate-invalid-angle = Invalid angle: "{ $typed }"
+tool-fov-invalid = Not a field of view: "{ $typed }". Type an angle like 60, or a lens like 35mm.
+tool-fov-range = A field of view is between 1° and 120°.
+tools-camera-placed = Standing there. Drag to look around; type an eye height.
 
 # The Board tool. $stock is the material and size picked in the Board panel ("Pine Lumber 2x4").
 tool-board-no-material = Board: add a wood material (Materials panel, +) to draw boards from its stock.

@@ -34,7 +34,7 @@ const TOOL_SET: &[&[ToolId]] = &[
     ],
     &[ToolId::PushPull, ToolId::Move, ToolId::Rotate, ToolId::Scale, ToolId::Offset],
     &[ToolId::TapeMeasure, ToolId::Protractor, ToolId::Dimension, ToolId::Text],
-    &[ToolId::Orbit, ToolId::Pan, ToolId::Zoom, ToolId::Walk],
+    &[ToolId::Orbit, ToolId::Pan, ToolId::Zoom, ToolId::ZoomWindow, ToolId::FieldOfView, ToolId::PositionCamera, ToolId::LookAround, ToolId::Walk],
 ];
 
 const VIEWS: [StandardView; 4] = [StandardView::Iso, StandardView::Top, StandardView::Front, StandardView::Right];
@@ -530,8 +530,24 @@ impl WoodSketchApp {
         });
     }
 
+    /// Camera, in SketchUp's own order: where you have been, then the fixed views, then the
+    /// tools that move the view, then the ones that stand you in the drawing.
     fn camera_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(t!("menu-camera"), |ui| {
+            // Greyed rather than hidden at the ends of the line, as Undo and Redo are: a
+            // reflex reaches for where the item was, and an item that moves is worse than one
+            // that is there and says it can do nothing.
+            let back = egui::Button::new(t!("camera-previous"));
+            if ui.add_enabled(self.viewport.can_go_back(), back).on_hover_text(t!("camera-previous-hint")).clicked() {
+                ui.close();
+                self.viewport.previous_view();
+            }
+            let forward = egui::Button::new(t!("camera-next"));
+            if ui.add_enabled(self.viewport.can_go_forward(), forward).on_hover_text(t!("camera-next-hint")).clicked() {
+                ui.close();
+                self.viewport.next_view();
+            }
+            ui.separator();
             ui.menu_button(t!("camera-standard-views"), |ui| {
                 for view in VIEWS {
                     if ui.button(view_name(view)).clicked() {
@@ -541,12 +557,16 @@ impl WoodSketchApp {
                 }
             });
             ui.separator();
-            for tool in [ToolId::Orbit, ToolId::Pan, ToolId::Zoom, ToolId::Walk] {
+            for tool in [ToolId::Orbit, ToolId::Pan, ToolId::Zoom, ToolId::FieldOfView, ToolId::ZoomWindow] {
                 tool_item(ui, &mut self.tools, tool);
             }
             if ui.add(egui::Button::new(t!("camera-zoom-extents")).shortcut_text("Shift+Z")).clicked() {
                 ui.close();
                 self.viewport.request_zoom_extents();
+            }
+            ui.separator();
+            for tool in [ToolId::PositionCamera, ToolId::Walk, ToolId::LookAround] {
+                tool_item(ui, &mut self.tools, tool);
             }
         });
     }
