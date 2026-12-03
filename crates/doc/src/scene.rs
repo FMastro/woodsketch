@@ -210,6 +210,14 @@ pub struct Tag {
     /// A folder: holds tags, but isn't put on anything itself.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub folder: bool,
+    /// A folder folded shut in the Tags panel. Saved with the drawing, so the tree is the shape
+    /// it was left in: SketchUp opens every folder collapsed each time, and its own users ask
+    /// for a way to stop it, so this is deliberately not parity. Only meaningful on a folder.
+    ///
+    /// Folding is not an edit -- no undo step, no `*` in the title -- for the same reason the
+    /// camera isn't: it is how the drawing is being looked at, not part of what it is made of.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub closed: bool,
 }
 
 /// Loose geometry plus placed instances.
@@ -374,12 +382,12 @@ impl Scene {
     }
 
     pub fn add_tag(&mut self, name: impl Into<String>) -> TagId {
-        TagId(self.tags.insert(Tag { name: name.into(), visible: true, parent: None, folder: false }))
+        TagId(self.tags.insert(Tag { name: name.into(), visible: true, parent: None, folder: false, closed: false }))
     }
 
     /// Add a tag folder, in `parent` (`None`: at the top).
     pub fn add_tag_folder(&mut self, name: impl Into<String>, parent: Option<TagId>) -> TagId {
-        TagId(self.tags.insert(Tag { name: name.into(), visible: true, parent, folder: true }))
+        TagId(self.tags.insert(Tag { name: name.into(), visible: true, parent, folder: true, closed: false }))
     }
 
     /// Put `tag` in `folder` (`None`: at the top). Refused unless `folder` is a folder that isn't

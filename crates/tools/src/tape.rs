@@ -363,6 +363,62 @@ mod tests {
         doc
     }
 
+    /// The Tape reaches every object, not just the one in hand: reported from the app as
+    /// snapping "only to the object I have selected", with clicking into the air to deselect as
+    /// the thing that made it work again. All three states are checked here -- nothing selected,
+    /// another group selected, and inside a group looking out -- because the editing context is
+    /// what deselecting changes, and it is the one that could plausibly narrow what is snappable.
+    ///
+    /// `View::build` is what makes the third case work: it brings everything outside the open
+    /// container into that container's coordinates, so the snap is found in the frame the tool
+    /// is working in. A selection is not part of that reckoning at all.
+    #[test]
+    fn the_tape_snaps_to_other_objects_selected_or_not_and_from_inside_a_group() {
+        use woodsketch_doc::DefinitionKind;
+        let mut doc = Document::default();
+        let f = doc.edit(|m| m.add_rectangle(DVec3::ZERO, DVec3::X * 10.0, DVec3::Y * 10.0, DVec3::Z)).unwrap();
+        doc.push_pull(f, 2.0, false).unwrap();
+        doc.select_all();
+        let a = doc.group_selection(DefinitionKind::Group).unwrap();
+        doc.selection_mut().clear();
+        // A second board well away from the first, left loose so it is "outside" group A.
+        let f = doc.edit(|m| m.add_rectangle(DVec3::new(30.0, 0.0, 0.0), DVec3::X * 10.0, DVec3::Y * 10.0, DVec3::Z)).unwrap();
+        doc.push_pull(f, 2.0, false).unwrap();
+
+        let mut camera = camera();
+        camera.distance = 200.0;
+        camera.target = glam::Vec3::new(20.0, 5.0, 1.0);
+        // A corner of the far board, in world coordinates.
+        let corner = DVec3::new(30.0, 0.0, 2.0);
+        let found = |doc: &Document| {
+            let screen = Screen::in_context(&camera, SIZE, doc.context_transform());
+            let local = doc.context_transform().inverse().transform_point3(corner);
+            snap(doc.view().model(), screen, screen.project(local).unwrap(), None).map(|s| (s.kind, doc.context_transform().transform_point3(s.point)))
+        };
+        let reached = |doc: &Document, label: &str| {
+            let (kind, point) = found(doc).unwrap_or_else(|| panic!("{label}: nothing to snap to"));
+            assert_eq!(kind, SnapKind::Endpoint, "{label}");
+            assert!(point.distance(corner) < 1e-6, "{label}: snapped to {point}, not {corner}");
+        };
+
+        reached(&doc, "top level, nothing selected");
+        doc.selection_mut().extend([woodsketch_doc::Entity::Instance(a)]);
+        reached(&doc, "top level, another group selected");
+        doc.selection_mut().clear();
+        assert!(doc.enter(a), "into board A");
+        assert_eq!(doc.container().model.faces().count(), 6, "A's own six faces");
+        assert_eq!(doc.view().model().faces().count(), 12, "and the board outside, brought in");
+        reached(&doc, "inside group A, snapping at the board outside it");
+
+        // And the tool itself, not just the snap: hovering there finds the same corner.
+        let mut tool = TapeTool::default();
+        let screen = Screen::in_context(&camera, SIZE, doc.context_transform());
+        let local = doc.context_transform().inverse().transform_point3(corner);
+        tool.hover(&doc, screen, screen.project(local).unwrap());
+        let hover = tool.hover.as_ref().expect("the tape found it too");
+        assert_eq!(hover.kind, SnapKind::Endpoint);
+    }
+
     #[test]
     fn a_typed_start_point() {
         let mut doc = Document::default();

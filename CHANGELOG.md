@@ -15,6 +15,15 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.1.99
 
+- **Model Info** - `Window > Model Info` counts what the drawing is made of and has `Purge Unused`,
+  which takes out components, materials and tags nothing is using. One undo step.
+- **Push/Pull says why it won't go** - pushing a face past the other side of a piece would leave
+  nothing, so it is refused with a sentence that names the way out instead of ignoring the click.
+  Where stopping is a real landing, such as a pocket floor pushed back flush, the face stops there.
+- **Shift gathers tags** - `Select All Tagged` with Shift held adds that tag to what is already
+  selected, so several tags can be collected one at a time.
+- **The tag tree keeps its shape** - which folders were folded is saved with the drawing, so
+  reopening a file no longer collapses every folder.
 - **Hide one group or component** - `Edit > Hide`, which turns into `Unhide` once what you picked
   is hidden, plus `Unhide All`. A hidden part is out of the cut list, the export, the build sheets
   and the movement check with it.

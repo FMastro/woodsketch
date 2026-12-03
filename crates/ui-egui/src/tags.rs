@@ -16,8 +16,6 @@ pub struct TagsPanel {
     renaming: Option<(TagId, String)>,
     /// Whether the rename box got its initial focus.
     focused: bool,
-    /// Folders folded shut.
-    closed: std::collections::HashSet<TagId>,
     /// What is typed in the filter box, while there is one.
     filter: String,
 }
@@ -41,6 +39,8 @@ enum Change {
     /// Select everything carrying these tags; the `bool` is Shift, which adds to the selection
     /// instead of replacing it, so several tags can be gathered one at a time.
     Select(Vec<Option<TagId>>, String, bool),
+    /// Fold a folder shut, or open it.
+    Fold(TagId, bool),
 }
 
 impl TagsPanel {
@@ -66,10 +66,10 @@ impl TagsPanel {
                 // right-to-left row they sit to their left, reading as collapse then expand.
                 if !folders.is_empty() {
                     if ui.button(ph::CARET_DOUBLE_DOWN).on_hover_text(t!("tags-expand-all")).clicked() {
-                        self.closed.clear();
+                        doc.fold_all_tags(false);
                     }
                     if ui.button(ph::CARET_DOUBLE_UP).on_hover_text(t!("tags-collapse-all")).clicked() {
-                        self.closed = folders.iter().copied().collect();
+                        doc.fold_all_tags(true);
                     }
                 }
             });
@@ -132,9 +132,10 @@ impl TagsPanel {
                 Change::Move(tag, folder) => {
                     doc.move_tag(tag, folder);
                     if let Some(f) = folder {
-                        self.closed.remove(&f);
+                        doc.set_tag_closed(f, false);
                     }
                 }
+                Change::Fold(tag, closed) => doc.set_tag_closed(tag, closed),
             }
         }
     }
@@ -170,17 +171,17 @@ impl TagsPanel {
                 ui.add_space(16.0 * depth as f32);
                 if is_folder {
                     // A folded folder would hide a match, so filtering opens every one of them.
-                    let open = !self.closed.contains(&id) || keep.is_some();
+                    let folded = scene.tag(id).is_some_and(|t| t.closed);
+                    let open = !folded || keep.is_some();
                     let caret = if open { ph::CARET_DOWN } else { ph::CARET_RIGHT };
                     let fold = ui.add(egui::Button::new(caret).frame(false));
                     on_button |= fold.hovered();
                     buttons.push(fold.rect);
                     if fold.on_hover_text(if open { t!("tags-fold") } else { t!("tags-unfold") }).clicked() {
-                        if open {
-                            self.closed.insert(id);
-                        } else {
-                            self.closed.remove(&id);
-                        }
+                        // What is folded lives in the drawing, so the tree keeps its shape when
+                        // the file is opened again. Filtering opens a folder without folding it
+                        // back, so `open` isn't what gets written: `folded` is.
+                        changes.push(Change::Fold(id, !folded));
                     }
                 }
                 let eye = if visible { ph::EYE } else { ph::EYE_SLASH };
@@ -277,7 +278,7 @@ impl TagsPanel {
             }
             // Dropped on a folder: into it. On a tag: beside it, in its folder.
             drop_target(ui, &row.response, if is_folder { Some(id) } else { folder }, changes);
-            if is_folder && (!self.closed.contains(&id) || keep.is_some()) {
+            if is_folder && (!scene.tag(id).is_some_and(|t| t.closed) || keep.is_some()) {
                 self.rows(ui, tree, Some(id), depth + 1, shown && visible, changes);
             }
         }

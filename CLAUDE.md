@@ -48,6 +48,14 @@ reading (`doc::skp`) was worked out from `.skp` files only, without the SDK; kee
   Windows, having no open-hand cursor, draws `Grab` as the four-way move arrows, which made a
   list of buttons read as a drag surface. The hint is set on the name alone; the whole row still
   drags. Two buttons in its header fold or open every folder at once.
+  **Which folders are folded lives in the drawing** (`Tag::closed`), not in the panel, so a file
+  opens with its tag tree the shape it was left in -- SketchUp collapses every folder on every
+  open and its own users ask for a way to stop it. The panel keeps no copy of its own: it reads
+  the scene and queues a `Change::Fold`, so a different file can't arrive wearing the last one's
+  folds. `Document::set_tag_closed` is deliberately **not an edit**, as `set_camera` isn't: it
+  leaves no undo step and no `*` in the title, because the shape of the tree is how the drawing is
+  being looked at rather than part of what it is made of. Filtering opens every folder without
+  folding it back, so what is written down is the folder's own state, not what is on screen.
   Entity Info's **Tag and Material pickers** are `chrome::picker`, one widget for the same reason:
   past `chrome::FEW` choices the drop-down opens with a `filter_bar` that has already taken the
   keyboard, so you type instead of scrolling, and Enter takes the first match. It has to be

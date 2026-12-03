@@ -161,6 +161,31 @@ mod tests {
         assert_eq!(reopened.scene().tags().filter(|(_, t)| !t.visible).count(), 1);
     }
 
+    /// The tag tree is the shape it was left in: which folders were folded is saved with the
+    /// drawing, not kept in the window, so reopening a file doesn't collapse everything the way
+    /// SketchUp does. Asked for from the app. Folding is not an edit, so it leaves no undo step
+    /// and no unsaved-changes mark -- it still has to reach the file, which is what this checks.
+    #[test]
+    fn which_tag_folders_were_folded_is_kept_with_the_drawing() {
+        let mut doc = workshop();
+        let shell = doc.add_tag_folder();
+        let roof = doc.add_tag_folder();
+        let before = doc.version();
+        doc.set_tag_closed(shell, true);
+        assert_eq!(doc.version(), before, "folding a folder is not an edit, so it leaves no * in the title");
+
+        let reopened = Document::from_scene(from_str(&to_string(doc.scene())).unwrap());
+        assert!(reopened.scene().tag(shell).unwrap().closed, "folded, as it was left");
+        assert!(!reopened.scene().tag(roof).unwrap().closed, "and this one open, as it was left");
+
+        // Collapse All and Expand All reach every folder.
+        let mut doc = doc;
+        doc.fold_all_tags(true);
+        assert_eq!(doc.scene().tags().filter(|(_, t)| t.folder && t.closed).count(), 2);
+        doc.fold_all_tags(false);
+        assert_eq!(doc.scene().tags().filter(|(_, t)| t.closed).count(), 0);
+    }
+
     #[test]
     fn a_reopened_drawing_can_be_edited_and_undone() {
         let doc = workshop();

@@ -45,6 +45,15 @@ object with `Edit > Hide` is the other thing, and stays separate: a tag puts a w
 thing away, `Hide` is for the one part standing in your way right now, and `View > Hidden
 Objects` shows only the second kind.
 
+**Your tag folders stay the way you left them.** SketchUp opens every tag folder collapsed each
+time you open a file, however you left it. WoodSketch saves which folders were folded with the
+drawing, so the tree is the shape you left it in. Folding a folder isn't an edit — it starts no
+undo step and puts no `*` in the title — any more than orbiting the view is.
+
+**Shift gathers tags.** `Select All Tagged` replaces the selection, as you would expect. Hold
+Shift and it adds instead, so you can collect several tags into one selection a tag at a time:
+right-click Rafters and select, then Shift and right-click Joists and select, and you have both.
+
 **A comma is a decimal point.** Half the world writes `38,5`, so `38,5` is thirty-eight and a
 half. Which means a comma can't quietly be a separator: to type a list of lengths, use a
 semicolon — `5,5';6'` is five and a half feet by six feet. Type a semicolon anywhere in the

@@ -864,6 +864,23 @@ impl Document {
     }
 
     /// Show or hide everything with this tag.
+    /// Fold or unfold a tag folder. Deliberately not an edit, as [`Document::set_camera`] isn't:
+    /// the shape of the tree is how the drawing is being looked at. It is still written into the
+    /// drawing, so it is there the next time the file is opened.
+    pub fn set_tag_closed(&mut self, tag: TagId, closed: bool) {
+        if let Some(t) = self.state.scene.tag_mut(tag) {
+            t.closed = closed;
+        }
+    }
+
+    /// Every folder at once (the Tags panel's Expand All and Collapse All).
+    pub fn fold_all_tags(&mut self, closed: bool) {
+        let folders: Vec<TagId> = self.state.scene.tags().filter(|(_, t)| t.folder).map(|(id, _)| id).collect();
+        for folder in folders {
+            self.set_tag_closed(folder, closed);
+        }
+    }
+
     pub fn set_tag_visible(&mut self, tag: TagId, visible: bool) {
         if self.state.scene.tag(tag).is_some_and(|t| t.visible != visible) {
             self.edit_scene(|scene, _| {

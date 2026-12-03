@@ -550,6 +550,13 @@ that shows the most).
 - Faces drawn on the ground face up, where SketchUp shows the blue back face.
 - Only groups and components can be tagged; loose geometry is always Untagged.
 - Toggling a tag's visibility is an undo step (SketchUp does the same).
+- Which tag folders are folded is saved with the drawing, so the tree is the shape it was left in.
+  SketchUp opens every folder collapsed each time and its own users ask for a way to stop it
+  (forums.sketchup.com/t/open-all-files-with-tag-folders-expanded/211715). Folding is not an edit,
+  so it leaves no undo step and no unsaved-changes mark, the way the camera doesn't.
+- `Select All Tagged` with Shift adds to the selection instead of replacing it, so several tags can
+  be gathered one at a time. SketchUp's panel multi-selects tags but nothing published says what
+  Select All Tagged then does, so this follows the Shift that already adds in the drawing.
 - A pasted piece is held by a corner of the geometry itself, where SketchUp holds it by a corner
   of the bounding box -- which for anything not square to the axes is a point in mid-air beside
   the piece, as SketchUp's own users ask about. Still always the same corner, as SketchUp's is:
