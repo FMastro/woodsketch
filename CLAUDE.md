@@ -48,6 +48,13 @@ reading (`doc::skp`) was worked out from `.skp` files only, without the SDK; kee
   Windows, having no open-hand cursor, draws `Grab` as the four-way move arrows, which made a
   list of buttons read as a drag surface. The hint is set on the name alone; the whole row still
   drags. Two buttons in its header fold or open every folder at once.
+  Entity Info's **Tag and Material pickers** are `chrome::picker`, one widget for the same reason:
+  past `chrome::FEW` choices the drop-down opens with a `filter_bar` that has already taken the
+  keyboard, so you type instead of scrolling, and Enter takes the first match. It has to be
+  `PopupCloseBehavior::CloseOnClickOutside` -- by default a click anywhere inside a combo closes
+  it, so clicking into the filter box would count as choosing something -- and picking therefore
+  closes it by hand; what was typed is dropped as soon as the list shuts (`show_ui` answers
+  `inner: None` when closed, which is the signal), so it never opens still filtered.
   Both the Tags and Materials panels narrow a long list with `chrome::filter_bar`, one widget so
   the two can't drift apart: a magnifier, the text and a ✕ inside a framed field on the input
   colour, because a bare `TextEdit` above a list reads as the first row of it. Tags filters a
@@ -838,8 +845,13 @@ points); keep general modeling working alongside it.
 29. Copy and paste: `doc::clipboard` (`Clip` = the source scene with only the copies at the top, in
    world coordinates; pasting into the same drawing reuses definitions, into another imports
    definitions, materials by name, tags, joints and profiles). `Tools::copy / cut / paste /
-   paste_in_place / duplicate`; Paste is carried by Move (`MoveTool::carry`) until a click, joined
-   into one undo step, Esc takes it out. Ctrl+C/X/V arrive as egui `Copy`/`Cut`/`Paste` events (a
+   paste_in_place / duplicate`; Paste is carried by Move (`MoveTool::carry`) **by a corner of the
+   geometry itself** (`move_tool::grab_points`: the eight corners of its box, each pulled onto the
+   nearest real vertex; Tab steps round them, keeping what is under the cursor put and swinging the
+   piece to meet it). It used to be held by the box's own lowest corner, which for anything not
+   square to the axes is a point in mid-air beside the piece, so it could not be lined up with
+   anything. A square board's lowest corner is a real one, so nothing moved for the common case.
+   Paste is joined into one undo step, Esc takes it out. Ctrl+C/X/V arrive as egui `Copy`/`Cut`/`Paste` events (a
    note goes on the system clipboard so Ctrl+V is reported); Ctrl+D duplicates.
 OBJ (`doc::obj`, contributed in #26): File > Import OBJ Model reads one in beside the
    drawing, a group per `o`/`g`, `usemtl` colours from the `.mtl` matched to the library by name,

@@ -96,6 +96,10 @@ impl Keyboard {
                             tools.cancel();
                             doc.erase_selection();
                         }
+                        // Carrying a paste: hold it by its next corner.
+                        egui::Key::Tab => {
+                            tools.next_grab_point();
+                        }
                         // SketchUp's axis-lock keys.
                         egui::Key::ArrowRight => tools.lock_axis(Axis::X),
                         egui::Key::ArrowLeft => tools.lock_axis(Axis::Y),

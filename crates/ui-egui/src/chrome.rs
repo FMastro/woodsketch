@@ -102,6 +102,76 @@ pub fn panel_header_fill(visuals: &egui::Visuals) -> egui::Color32 {
 /// of their own.
 ///
 /// Shared by the Tags and Materials panels so the two can't drift apart.
+/// How many choices before a drop-down is worth a box to narrow it. The same number the Tags
+/// and Materials panels use to earn their own filter bars.
+pub const FEW: usize = 6;
+
+/// What a [`picker`] says: the filter box's hint and its tooltip, and what to say when nothing
+/// matches. One thing rather than three arguments, since they are one voice.
+pub struct Words<'a> {
+    pub hint: &'a str,
+    pub tip: &'a str,
+    pub nothing: &'a dyn Fn(&str) -> String,
+}
+
+/// A drop-down narrowed by typing. Past [`FEW`] choices, scrolling to find the one you want is
+/// the slow way round (reported from the app for tags, and the materials list has the same
+/// problem), so the list opens with a filter box at the top that already holds the keyboard:
+/// type a few letters and only what matches is left, and `Enter` takes the first of them.
+/// Returns what was picked, if anything.
+///
+/// Two things the shape forces. The popup must be [`egui::PopupCloseBehavior::CloseOnClickOutside`],
+/// since by default a click anywhere inside closes it and clicking into the filter box would
+/// count as choosing something; so picking closes it by hand. And what was typed is thrown away
+/// as soon as the list shuts -- `show_ui` answers `inner: None` once it is closed, which is the
+/// signal -- so it never opens still filtered from last time.
+pub fn picker<T: Clone + PartialEq>(
+    ui: &mut egui::Ui,
+    salt: &'static str,
+    shown: String,
+    current: Option<&T>,
+    choices: &[(T, String)],
+    says: &Words<'_>,
+) -> Option<T> {
+    let typed = egui::Id::new(("picker_filter", salt));
+    let narrow = choices.len() > FEW;
+    let mut picked = None;
+    let list = egui::ComboBox::from_id_salt(salt).selected_text(shown).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
+        let (mut filter, held) = ui.data(|d| d.get_temp::<(String, bool)>(typed)).unwrap_or_default();
+        if narrow {
+            let field = filter_bar(ui, &mut filter, says.hint).on_hover_text(says.tip);
+            // Just type: the box takes the keyboard the moment the list opens.
+            if !held {
+                field.request_focus();
+            }
+            ui.data_mut(|d| d.insert_temp(typed, (filter.clone(), true)));
+        }
+        let wanted = filter.trim().to_lowercase();
+        let matching: Vec<&(T, String)> = choices.iter().filter(|(_, name)| name.to_lowercase().contains(&wanted)).collect();
+        // Enter takes the first one left standing, so a choice can be made without the mouse.
+        if !wanted.is_empty()
+            && ui.input(|i| i.key_pressed(egui::Key::Enter))
+            && let Some((value, _)) = matching.first()
+        {
+            picked = Some(value.clone());
+            ui.close();
+        }
+        for (value, name) in &matching {
+            if ui.selectable_label(current == Some(value), name).clicked() {
+                picked = Some(value.clone());
+                ui.close();
+            }
+        }
+        if matching.is_empty() {
+            ui.weak((says.nothing)(filter.trim()));
+        }
+    });
+    if list.inner.is_none() {
+        ui.data_mut(|d| d.remove::<(String, bool)>(typed));
+    }
+    picked
+}
+
 pub fn filter_bar(ui: &mut egui::Ui, text: &mut String, hint: &str) -> egui::Response {
     let visuals = ui.visuals();
     let field = egui::Frame::new()

@@ -2943,10 +2943,11 @@ fn everything_with_a_tag_can_be_selected_again_from_the_panel_or_the_right_click
     assert!(harness.state().tools().status().contains("hidden"), "{}", harness.state().tools().status());
 }
 
-/// Entity Info's tag picker: with more than a handful of tags, type a few letters to find the
-/// one you want instead of scrolling the list (asked for from the app), and Enter puts it on.
+/// Entity Info's tag and material pickers: with more than a handful of either, type a few
+/// letters to find the one you want instead of scrolling the list (asked for from the app), and
+/// Enter puts it on. They are one widget, and this holds both ends of it.
 #[test]
-fn the_tag_picker_is_narrowed_by_typing_and_enter_puts_the_tag_on() {
+fn the_tag_and_material_pickers_are_narrowed_by_typing_and_enter_picks() {
     use egui_kittest::kittest::Queryable;
     use glam::DVec3;
 
@@ -2993,6 +2994,36 @@ fn the_tag_picker_is_narrowed_by_typing_and_enter_puts_the_tag_on() {
     harness.get(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox).value("Rafter")).click();
     harness.run();
     assert!(listed(&harness, "Joist"), "what was typed last time is forgotten");
+    harness.key_press(Key::Escape);
+    harness.run();
+
+    // The material picker above it is the same widget and behaves the same way. (Esc above shut
+    // the list and let the board go, so pick it up again.)
+    {
+        let doc = harness.state_mut().document_mut();
+        for name in ["Walnut", "White Oak", "Red Oak", "Maple", "Birch", "Plywood", "Pine"] {
+            let id = doc.add_material(woodsketch_doc::MaterialKind::SolidWood);
+            doc.edit_material(id, |m| m.name = name.to_owned());
+        }
+        doc.selection_mut().extend([board]);
+    }
+    harness.run();
+    // The Materials panel names them too, so count instead: a name in the open list is one more
+    // than the same name with the list shut.
+    let times = |harness: &Harness<'_, WoodSketchApp>, name: &str| harness.query_all(egui_kittest::kittest::by().label(name)).count();
+    let (shut_maple, shut_walnut) = (times(&harness, "Maple"), times(&harness, "Walnut"));
+    harness.get(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox).value("Default")).click();
+    harness.run();
+    assert_eq!(times(&harness, "Maple"), shut_maple + 1, "the whole list to begin with");
+    type_text(&mut harness, "waln");
+    harness.run();
+    assert_eq!(times(&harness, "Maple"), shut_maple, "Maple is filtered out of the list");
+    assert_eq!(times(&harness, "Walnut"), shut_walnut + 1, "the walnut is what's left");
+    harness.key_press(Key::Enter);
+    harness.run();
+    let doc = harness.state().document();
+    let painted = doc.selection_material().expect("one material").expect("not the default");
+    assert_eq!(doc.scene().material(painted).unwrap().name, "Walnut");
 }
 
 #[test]

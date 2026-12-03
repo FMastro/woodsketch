@@ -398,13 +398,12 @@ pub fn entity_info_material(ui: &mut egui::Ui, doc: &mut Document, tools: &mut T
     let mut picked = None;
     ui.horizontal(|ui| {
         ui.label(format!("{} {}", ph::PAINT_BUCKET, t!("entity-material")));
-        egui::ComboBox::from_id_salt("entity_info_material").selected_text(shown).show_ui(ui, |ui| {
-            for (material, name) in &choices {
-                if ui.selectable_label(current == Some(*material), name).clicked() {
-                    picked = Some(*material);
-                }
-            }
-        });
+        let says = crate::chrome::Words {
+            hint: &t!("materials-picker-filter-hint"),
+            tip: &t!("materials-picker-filter-tip"),
+            nothing: &|text: &str| t!("materials-filter-nothing", "text" => text.to_owned()),
+        };
+        picked = crate::chrome::picker(ui, "entity_info_material", shown, current.as_ref(), &choices, &says);
     });
     if let Some(material) = picked {
         tools.cancel();

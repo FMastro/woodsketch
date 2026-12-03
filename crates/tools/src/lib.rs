@@ -1389,6 +1389,12 @@ impl Tools {
         }
     }
 
+    /// Tab: hold what is being carried by its next corner, so a paste can be lined up by the
+    /// corner that matters. Nothing to step to, nothing happens.
+    pub fn next_grab_point(&mut self) -> bool {
+        self.move_tool.next_grab_point()
+    }
+
     pub fn can_paste(&self) -> bool {
         self.clip.is_some()
     }

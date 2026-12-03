@@ -22,6 +22,39 @@ use crate::{Array, Axis, Guide, Overlay, Protractor, highlight_entity, parse_arr
 /// How close, in points, the cursor must be to a rotation grip.
 const GRIP_RADIUS: f32 = 9.0;
 
+/// Where a carried paste can be held: the eight corners of its bounding box, each pulled onto
+/// the nearest corner of the geometry itself. The box's own corners are what a paste used to be
+/// held by, and for anything that isn't a square board sitting square to the axes -- a leg
+/// turned to a corner, a drawer with its front proud, a whole carcass -- the lowest of them is a
+/// point in mid-air beside the piece, so lining the piece up with something was impossible
+/// (reported from the app). Pulling each onto real geometry means what is in hand is always a
+/// corner you can see. Nearest the box's lowest corner comes first, which is where a paste has
+/// always been held, so nothing moves for the boards where the old answer was already right.
+fn grab_points(model: &Model, vertices: &BTreeSet<VertexId>) -> Vec<DVec3> {
+    let points: Vec<DVec3> = vertices.iter().map(|&v| model.vertex(v)).collect();
+    let Some(&first) = points.first() else { return Vec::new() };
+    let (lo, hi) = points.iter().fold((first, first), |(lo, hi), p| (lo.min(*p), hi.max(*p)));
+    // Round the bottom, then round the top, so Tab steps in an order that can be followed.
+    let corners = [
+        DVec3::new(lo.x, lo.y, lo.z),
+        DVec3::new(hi.x, lo.y, lo.z),
+        DVec3::new(hi.x, hi.y, lo.z),
+        DVec3::new(lo.x, hi.y, lo.z),
+        DVec3::new(lo.x, lo.y, hi.z),
+        DVec3::new(hi.x, lo.y, hi.z),
+        DVec3::new(hi.x, hi.y, hi.z),
+        DVec3::new(lo.x, hi.y, hi.z),
+    ];
+    let mut grabs: Vec<DVec3> = Vec::new();
+    for corner in corners {
+        let Some(nearest) = points.iter().copied().min_by(|a, b| a.distance_squared(corner).total_cmp(&b.distance_squared(corner))) else { continue };
+        if !grabs.iter().any(|g| g.abs_diff_eq(nearest, EPS)) {
+            grabs.push(nearest);
+        }
+    }
+    grabs
+}
+
 /// SketchUp's rotation grips: red crosses on the faces of the bounding box of what Move would
 /// move. Clicking one rotates about that face's center line instead of moving.
 pub struct Grips {
@@ -72,6 +105,10 @@ struct Op {
     /// "From Point": the remembered point the move lines up with.
     from: Option<(DVec3, Axis)>,
     dragging: bool,
+    /// Where a carried paste can be held, and which of them is in hand (Tab steps round them).
+    /// Empty for an ordinary move, which is held by the point you clicked on.
+    grabs: Vec<DVec3>,
+    held: usize,
 }
 
 #[derive(Clone)]
@@ -97,13 +134,36 @@ impl MoveTool {
         self.pasting = false;
     }
 
-    /// Start carrying `entities` (just pasted) by `base`: they follow the cursor until a click
-    /// puts them down.
+    /// Start carrying `entities` (just pasted) by a corner of their own: they follow the cursor
+    /// until a click puts them down, and Tab holds them by the next corner round. `base` is the
+    /// fallback for something with no corners at all, like a guide.
     pub fn carry(&mut self, doc: &Document, entities: Vec<Entity>, base: DVec3) {
         self.cancel();
-        let vertices = doc.view().vertices_of(&entities);
-        self.op = Some(Op { entities, vertices, base, offset: DVec3::ZERO, direction: None, from: None, dragging: false });
+        let view = doc.view();
+        let vertices = view.vertices_of(&entities);
+        let grabs = grab_points(view.model(), &vertices);
+        let base = grabs.first().copied().unwrap_or(base);
+        self.op = Some(Op { entities, vertices, base, offset: DVec3::ZERO, direction: None, from: None, dragging: false, grabs, held: 0 });
         self.pasting = true;
+    }
+
+    /// Tab while carrying: hold the piece by its next corner, so it can be lined up by the one
+    /// that matters rather than by whichever happened to be nearest the origin. The point under
+    /// the cursor stays where it is and the piece swings round to meet it. `false` when there is
+    /// nothing to step to.
+    pub fn next_grab_point(&mut self) -> bool {
+        if !self.pasting {
+            return false;
+        }
+        let Some(op) = &mut self.op else { return false };
+        if op.grabs.len() < 2 {
+            return false;
+        }
+        op.held = (op.held + 1) % op.grabs.len();
+        let destination = op.base + op.offset;
+        op.base = op.grabs[op.held];
+        op.offset = destination - op.base;
+        true
     }
 
     /// Whether it's carrying what was just pasted.
@@ -241,7 +301,7 @@ impl MoveTool {
             let vertices = doc.view().vertices_of(&entities);
             self.last = None;
             self.hover = None;
-            self.op = Some(Op { entities, vertices, base, offset: DVec3::ZERO, direction: self.lock, from: None, dragging: false });
+            self.op = Some(Op { entities, vertices, base, offset: DVec3::ZERO, direction: self.lock, from: None, dragging: false, grabs: Vec::new(), held: 0 });
             return Ok(());
         }
         match self.last.take().filter(|l| l.model_version == doc.model_version()) {
@@ -255,7 +315,8 @@ impl MoveTool {
 
     pub fn status(&self) -> String {
         if self.is_pasting() {
-            return t!("tool-move-pasting");
+            let corners = self.op.as_ref().is_some_and(|op| op.grabs.len() > 1);
+            return if corners { t!("tool-move-pasting-corners") } else { t!("tool-move-pasting") };
         }
         if self.op.is_some() {
             if self.copy { t!("tool-move-destination-copying") } else { t!("tool-move-destination") }
@@ -334,7 +395,7 @@ impl MoveTool {
         let vertices = doc.view().vertices_of(&entities);
         self.last = None;
         self.hover = None;
-        self.op = Some(Op { entities, vertices, base, offset: DVec3::ZERO, direction: self.lock, from: None, dragging });
+        self.op = Some(Op { entities, vertices, base, offset: DVec3::ZERO, direction: self.lock, from: None, dragging, grabs: Vec::new(), held: 0 });
         Ok(())
     }
 
@@ -550,6 +611,64 @@ mod tests {
         assert_eq!(parse_offset("38.5", along, DVec3::ZERO).unwrap(), DVec3::X * 38.5);
         // Said with a semicolon, it is read as the vector it looks like.
         assert_eq!(parse_offset("38,5;0;0", along, DVec3::ZERO).unwrap(), DVec3::X * 38.5);
+    }
+
+    /// A paste used to be held by the lowest corner of its bounding box, which for anything not
+    /// sitting square to the axes is a point in mid-air beside the piece: you could not line the
+    /// piece up with anything, because what was under the cursor was not on it (reported from
+    /// the app). Every corner it can be held by is now a corner of the geometry itself.
+    #[test]
+    fn a_carried_paste_is_held_by_a_corner_of_itself_not_of_the_air_around_it() {
+        let mut doc = Document::default();
+        // A board turned 30 degrees about blue, so its box is bigger than it is and the box's
+        // own lowest corner stands off the wood.
+        doc.edit(|m| {
+            let face = m.add_rectangle(DVec3::ZERO, DVec3::X * 24.0, DVec3::Y * 6.0, DVec3::Z).unwrap();
+            m.push_pull(face, 1.5).unwrap();
+        });
+        doc.select_all();
+        let turn = DAffine3::from_rotation_z(std::f64::consts::FRAC_PI_6);
+        let all: Vec<Entity> = doc.selection().iter().collect();
+        doc.transform_entities(&all, &[turn], false).unwrap();
+
+        let entities: Vec<Entity> = doc.selection().iter().collect();
+        let corners: Vec<DVec3> = doc.view().vertices_of(&entities).iter().map(|&v| doc.view().model().vertex(v)).collect();
+        let box_corner = corners.iter().copied().fold(corners[0], DVec3::min);
+        assert!(corners.iter().all(|c| c.distance(box_corner) > 1.0), "the box's lowest corner really is off the wood");
+
+        let mut tool = MoveTool::default();
+        tool.carry(&doc, entities, box_corner);
+        let on_wood = |tool: &MoveTool| {
+            let held = tool.op.as_ref().expect("carrying").base;
+            corners.iter().any(|c| c.abs_diff_eq(held, EPS))
+        };
+        assert!(on_wood(&tool), "held by a corner of the board");
+
+        // Tab steps round the corners, and every one of them is on the wood. The piece swings so
+        // that the new corner meets the same point the old one was at.
+        let mut seen = vec![tool.op.as_ref().unwrap().base];
+        for _ in 0..7 {
+            let destination = tool.op.as_ref().map(|op| op.base + op.offset).unwrap();
+            assert!(tool.next_grab_point());
+            assert!(on_wood(&tool), "every corner Tab offers is on the board");
+            let op = tool.op.as_ref().unwrap();
+            assert!((op.base + op.offset).abs_diff_eq(destination, EPS), "what is under the cursor stays put");
+            seen.push(op.base);
+        }
+        assert!(tool.next_grab_point(), "and round again");
+        assert!(seen[0].abs_diff_eq(tool.op.as_ref().unwrap().base, EPS), "back to the first after eight");
+        assert_eq!(seen.len(), 8, "a board has eight corners to hold it by");
+    }
+
+    /// A board square to the axes was already held by a real corner, and still is: the fix is
+    /// for the turned case and must not move the common one.
+    #[test]
+    fn a_square_board_is_still_picked_up_where_it_always_was() {
+        let (doc, _) = setup();
+        let entities: Vec<Entity> = doc.selection().iter().collect();
+        let mut tool = MoveTool::default();
+        tool.carry(&doc, entities, DVec3::ZERO);
+        assert!(tool.op.as_ref().unwrap().base.abs_diff_eq(DVec3::ZERO, EPS), "its lowest corner, as before");
     }
 
     #[test]

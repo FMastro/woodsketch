@@ -340,54 +340,14 @@ pub fn entity_info(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
     choices.extend(tags);
 
     let mut picked = None;
-    // What is typed to narrow the list, and whether the box has taken the keyboard yet. It lives
-    // in egui's temporary store rather than in a panel, since Entity Info is drawn by a free
-    // function, and it is thrown away when the list shuts so it never opens still filtered.
-    let typed = egui::Id::new("entity_info_tag_filter");
     ui.horizontal(|ui| {
         ui.label(format!("{} {}", ph::TAG, t!("entity-tag")));
-        // Past a handful of tags, scrolling to find one is the slow way round (asked for from
-        // the app). The same count the Tags and Materials panels use to earn a filter box.
-        let narrow = choices.len() > FEW;
-        let list = egui::ComboBox::from_id_salt("entity_info_tag")
-            .selected_text(shown)
-            // Clicking into the filter box must not count as choosing something, which is what
-            // the default behaviour would make of it.
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show_ui(ui, |ui| {
-                let (mut filter, held) = ui.data(|d| d.get_temp::<(String, bool)>(typed)).unwrap_or_default();
-                if narrow {
-                    let field = crate::chrome::filter_bar(ui, &mut filter, &t!("tags-picker-filter-hint")).on_hover_text(t!("tags-picker-filter-tip"));
-                    // Just type: the box takes the keyboard the moment the list opens.
-                    if !held {
-                        field.request_focus();
-                    }
-                    ui.data_mut(|d| d.insert_temp(typed, (filter.clone(), true)));
-                }
-                let wanted = filter.trim().to_lowercase();
-                let matching: Vec<&(Option<TagId>, String)> = choices.iter().filter(|(_, name)| name.to_lowercase().contains(&wanted)).collect();
-                // Enter takes the first one left standing, so a tag can be put on without
-                // reaching for the mouse at all.
-                if !wanted.is_empty()
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                    && let Some((tag, _)) = matching.first()
-                {
-                    picked = Some(*tag);
-                    ui.close();
-                }
-                for (tag, name) in &matching {
-                    if ui.selectable_label(current == Some(*tag), name).clicked() {
-                        picked = Some(*tag);
-                        ui.close();
-                    }
-                }
-                if matching.is_empty() {
-                    ui.weak(t!("tags-filter-nothing", "text" => filter.trim().to_owned()));
-                }
-            });
-        if list.inner.is_none() {
-            ui.data_mut(|d| d.remove::<(String, bool)>(typed));
-        }
+        let says = crate::chrome::Words {
+            hint: &t!("tags-picker-filter-hint"),
+            tip: &t!("tags-picker-filter-tip"),
+            nothing: &|text: &str| t!("tags-filter-nothing", "text" => text.to_owned()),
+        };
+        picked = crate::chrome::picker(ui, "entity_info_tag", shown, current.as_ref(), &choices, &says);
     });
     if let Some(tag) = picked {
         tools.cancel();

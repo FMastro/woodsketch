@@ -15,8 +15,11 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.1.98
 
-- **Find a tag by typing instead of scrolling for it** - past a handful of tags, Entity Info's tag
-  picker opens with a box ready for you to type in, and Enter puts the first match on the part.
+- **A pasted piece is held by one of its own corners** - so it lines up with what is already in
+  the drawing. Tab while carrying it holds it by the next corner round. It used to hang off the
+  lowest corner of its bounding box, which for anything turned at an angle is a point in mid-air.
+- **Find a tag or material by typing instead of scrolling for it** - past a handful of either,
+  Entity Info's pickers open with a box ready for you to type in, and Enter takes the first match.
 - **Select everything with a tag** - right-click a tag in the Tags panel for Select All Tagged, or
   a selected part in the drawing for Select All with Same Tag, and every rafter or door carrying it
   comes back as one selection. Right-click Untagged to find what you have not tagged yet.
