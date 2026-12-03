@@ -427,6 +427,22 @@ impl WoodSketchApp {
                 self.doc.selection_mut().clear();
             }
             ui.separator();
+            // SketchUp's Hide turns into Unhide when what is selected is already hidden, rather
+            // than offering both: one object is either in the way or it isn't.
+            if self.doc.selection_hidden() {
+                if ui.button(t!("edit-unhide")).on_hover_text(t!("edit-unhide-hint")).clicked() {
+                    ui.close();
+                    self.tools.unhide_selection(&mut self.doc);
+                }
+            } else if ui.add_enabled(selected, egui::Button::new(t!("edit-hide"))).on_hover_text(t!("edit-hide-hint")).clicked() {
+                ui.close();
+                self.tools.hide_selection(&mut self.doc);
+            }
+            if ui.add_enabled(self.doc.anything_hidden(), egui::Button::new(t!("edit-unhide-all"))).on_hover_text(t!("edit-unhide-all-hint")).clicked() {
+                ui.close();
+                self.tools.unhide_all(&mut self.doc);
+            }
+            ui.separator();
             if ui.add(egui::Button::new(t!("edit-make-group")).shortcut_text("Ctrl+G")).clicked() {
                 ui.close();
                 self.tools.make_group(&mut self.doc, DefinitionKind::Group);
@@ -478,6 +494,10 @@ impl WoodSketchApp {
                     }
                 }
             });
+            let mut ghosts = self.doc.hidden_objects_shown();
+            if ui.checkbox(&mut ghosts, t!("view-hidden-objects")).on_hover_text(t!("view-hidden-objects-hint")).changed() {
+                self.doc.show_hidden_objects(ghosts);
+            }
             let mut guides = !self.doc.scene().guides_hidden;
             if ui.checkbox(&mut guides, t!("view-guides")).on_hover_text(t!("view-guides-hint")).changed() {
                 self.doc.set_guides_hidden(!guides);

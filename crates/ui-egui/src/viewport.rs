@@ -877,6 +877,19 @@ fn context_menu(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) -> boo
         tools.select_tagged(doc, &[tag], &name);
         ui.close();
     }
+    // Hide, which is where a SketchUp user reaches for it as often as the Edit menu. Unhide
+    // instead when what was right-clicked is a ghost, as the Edit menu's item does.
+    if instances > 0 {
+        if doc.selection_hidden() {
+            if ui.button(t!("viewport-unhide")).clicked() {
+                tools.unhide_selection(doc);
+                ui.close();
+            }
+        } else if ui.button(t!("viewport-hide")).on_hover_text(t!("viewport-hide-hint")).clicked() {
+            tools.hide_selection(doc);
+            ui.close();
+        }
+    }
     if faces > 0 && ui.button(t!("viewport-reverse-faces")).on_hover_text(t!("viewport-reverse-faces-hint")).clicked() {
         doc.reverse_selected_faces();
         ui.close();

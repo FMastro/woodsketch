@@ -31,6 +31,12 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
             tools.cancel();
             doc.enter(id);
         }
+        Some(Action::Unhide { at, id }) => {
+            go_to(doc, tools, &at);
+            doc.selection_mut().clear();
+            doc.selection_mut().extend([Entity::Instance(id)]);
+            tools.unhide_selection(doc);
+        }
         None => {}
     }
 
@@ -71,8 +77,22 @@ fn breadcrumb(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
 
 /// What a click in the tree asks for: select a part (opening the groups it's in), or open it.
 enum Action {
-    Select { at: Vec<InstanceId>, id: InstanceId, additive: bool },
-    Open { at: Vec<InstanceId>, id: InstanceId },
+    Select {
+        at: Vec<InstanceId>,
+        id: InstanceId,
+        additive: bool,
+    },
+    Open {
+        at: Vec<InstanceId>,
+        id: InstanceId,
+    },
+    /// Unhide one object from its own row. This is the route that needs nothing turned on first:
+    /// with View > Hidden Objects off there is nothing in the drawing to click, and the Outliner
+    /// is where SketchUp lists a hidden object too, greyed, to be put back from.
+    Unhide {
+        at: Vec<InstanceId>,
+        id: InstanceId,
+    },
 }
 
 /// The groups and components in the container at `at`, each with its own inside it (folded
@@ -93,16 +113,28 @@ fn rows(ui: &mut egui::Ui, doc: &Document, at: &[InstanceId], inherited: Option<
             DefinitionKind::Component => ph::PUZZLE_PIECE,
         };
         let visible = scene.is_visible(inst);
+        // Hidden on its own, as against hidden because its tag is off: that one is the Tags
+        // panel's to put back, this one is undone right here.
+        let hidden_alone = inst.hidden && inst.tag.is_none_or(|t| scene.tag_shown(t));
         let editing = doc.path() == here.as_slice();
         let selected = doc.path() == at && doc.selection().contains(Entity::Instance(id));
-        let row = |ui: &mut egui::Ui| -> Option<egui::Response> {
+        let mut row = |ui: &mut egui::Ui| -> Option<egui::Response> {
             let mut text = egui::RichText::new(format!("{icon}  {}", def.name));
             if editing {
                 text = text.strong();
             }
             if !visible {
-                // Its tag is hidden: listed, but it can't be picked until shown again.
-                ui.weak(format!("{icon}  {}  {}", def.name, t!("outliner-hidden")));
+                let note = if hidden_alone { t!("outliner-hidden-alone") } else { t!("outliner-hidden") };
+                let label = ui.weak(format!("{icon}  {}  {}", def.name, note));
+                if hidden_alone {
+                    // Right-click to put it back, which is how SketchUp's Outliner does it too.
+                    label.on_hover_text(t!("outliner-unhide-hint")).context_menu(|ui| {
+                        if ui.button(t!("outliner-unhide")).clicked() {
+                            *action = Some(Action::Unhide { at: at.to_vec(), id });
+                            ui.close();
+                        }
+                    });
+                }
                 return None;
             }
             let response = ui.selectable_label(selected, text);

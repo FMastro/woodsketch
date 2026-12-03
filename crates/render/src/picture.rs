@@ -43,7 +43,7 @@ fn named(scene: &woodsketch_doc::Scene, container: &Container, world: DAffine3, 
         let placed = world * instance.transform;
         let paint = instance.material.or(paint);
         if def.name.trim().eq_ignore_ascii_case(name.trim()) {
-            found.push(Instance { definition: instance.definition, transform: placed, tag: None, material: paint });
+            found.push(Instance { definition: instance.definition, transform: placed, tag: None, material: paint, hidden: false });
         } else {
             named(scene, &def.container, placed, paint, name, found);
         }

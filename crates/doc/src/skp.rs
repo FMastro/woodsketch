@@ -9,7 +9,7 @@
 //! What's read: component definitions (name, geometry, nested instances), the top-level
 //! geometry, vertices, edges, faces with holes and their material, instances (definition,
 //! placement, material, layer), groups (listed apart from component instances), objects hidden
-//! in SketchUp (onto a hidden "Hidden in SketchUp" tag), guide lines and construction lines,
+//! in SketchUp (`Instance::hidden`, keeping their own layer), guide lines and construction lines,
 //! hidden and softened edges (not drawn), materials (name and color) and layers (as tags). Not
 //! yet: dimensions, text, images, textures, scenes, and files from SketchUp 2020 and older (a
 //! different format).
@@ -81,7 +81,6 @@ pub fn read(bytes: &[u8]) -> Result<Imported, SkpError> {
         tags: HashMap::new(),
         definitions: HashMap::new(),
         skipped_faces: 0,
-        hidden_tag: None,
         places: Places::default(),
     };
     reader.places = Places::of(top);
@@ -170,8 +169,6 @@ struct Reader {
     materials: HashMap<u64, MaterialId>,
     tags: HashMap<u64, TagId>,
     definitions: HashMap<u64, DefinitionId>,
-    /// The tag hidden objects go on ("Hidden in SketchUp", itself hidden), made when one turns up.
-    hidden_tag: Option<TagId>,
     /// Every vertex and instance by id, for the points dimensions and text hang on.
     places: Places,
     skipped_faces: usize,
@@ -411,31 +408,22 @@ impl Reader {
             }
             let transform = instance.child(0x1966).map(Record::floats).and_then(|m| placement(&m)).unwrap_or(DAffine3::IDENTITY);
             // Hidden in SketchUp (Edit > Hide): the low bit of the flags (`07d3`, normally 6).
-            let hidden = instance.common(0x07d3).is_some_and(|f| f & 1 == 1);
+            // It is hidden on its own and keeps its own layer, which is what SketchUp means by it.
+            // This used to go onto a made-up hidden "Hidden in SketchUp" tag for want of a flag of
+            // our own, which threw the object's real layer away to say it (`docs/BACKLOG.md` 8.14).
             container.add_instance(Instance {
                 definition,
                 transform,
-                tag: if hidden { Some(self.hidden_tag()) } else { instance.common(0x07d2).and_then(|l| self.tags.get(&l).copied()) },
+                tag: instance.common(0x07d2).and_then(|l| self.tags.get(&l).copied()),
                 material: instance.common(0x07d1).and_then(|m| self.materials.get(&m).copied()),
+                hidden: instance.common(0x07d3).is_some_and(|f| f & 1 == 1),
             });
         }
         container
     }
 }
 
-impl Reader {
-    fn hidden_tag(&mut self) -> TagId {
-        if let Some(tag) = self.hidden_tag {
-            return tag;
-        }
-        let tag = self.scene.add_tag("Hidden in SketchUp");
-        if let Some(t) = self.scene.tag_mut(tag) {
-            t.visible = false;
-        }
-        self.hidden_tag = Some(tag);
-        tag
-    }
-}
+impl Reader {}
 
 /// Where things are, by their ids: every vertex (in its own entity list's coordinates) and every
 /// instance (its definition and placement), for resolving what dimensions and text are attached to.
@@ -805,17 +793,27 @@ mod tests {
     }
 
     #[test]
-    fn hidden_objects_go_on_a_hidden_tag() {
+    fn an_object_hidden_on_its_own_is_hidden_and_keeps_its_layer() {
         let definitions = rec(0x01f9, &rec(0x1770, &rec(0x1771, &rec(0x157c, &[rectangle_entities(50), rec(0x157e, b"Board")].concat()))));
         let m = floats(&[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
-        let instance =
-            |flags: u8| rec(0x1964, &[rec(0x07d0, &[id(60), rec(0x07d3, &[flags])].concat()), rec(0x1966, &m), rec(0x1967, &50u16.to_le_bytes())].concat());
+        // Both instances are on layer 9 ("Framing"); the second is hidden on its own.
+        let layers = rec(0x01f8, &rec(0x3a98, &rec(0x3a99, &rec(0x3c8c, &[id(9), rec(0x3c8d, b"Framing")].concat()))));
+        let instance = |flags: u8| {
+            rec(
+                0x1964,
+                &[rec(0x07d0, &[id(60), rec(0x07d2, &9u32.to_le_bytes()), rec(0x07d3, &[flags])].concat()), rec(0x1966, &m), rec(0x1967, &50u16.to_le_bytes())]
+                    .concat(),
+            )
+        };
         let root = rec(0x01f6, &rec(0x1388, &[rec(0x07d0, &id(1)), rec(0x138c, &[instance(6), instance(7)].concat())].concat()));
-        let scene = read(&file(&rec(0x01f4, &[definitions, root].concat()), "")).unwrap().scene;
-        let tags: Vec<Option<TagId>> = scene.root.instances().map(|(_, i)| i.tag).collect();
-        assert_eq!(tags[0], None, "shown");
-        let hidden = scene.tag(tags[1].expect("hidden one tagged")).unwrap();
-        assert_eq!((hidden.name.as_str(), hidden.visible), ("Hidden in SketchUp", false));
+        let scene = read(&file(&rec(0x01f4, &[definitions, layers, root].concat()), "")).unwrap().scene;
+        let instances: Vec<(bool, Option<&str>)> =
+            scene.root.instances().map(|(_, i)| (i.hidden, i.tag.and_then(|t| scene.tag(t)).map(|t| t.name.as_str()))).collect();
+
+        // The hidden one keeps Framing. It used to be moved onto a made-up "Hidden in SketchUp"
+        // tag for want of a hidden flag of our own, which threw its real layer away to say it.
+        assert_eq!(instances, vec![(false, Some("Framing")), (true, Some("Framing"))]);
+        assert!(scene.tags().all(|(_, t)| t.name != "Hidden in SketchUp"), "no made-up tag any more");
     }
 
     #[test]

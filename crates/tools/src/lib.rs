@@ -1205,6 +1205,38 @@ impl Tools {
     /// Select everything in the container being edited carrying one of `tags` (`None` in the list
     /// is Untagged): SketchUp's Select All with Same Tag, and Select All Tagged in its Tags panel.
     /// `name` is what to call them in the status bar -- a tag's path, a folder's, or Untagged.
+    /// Edit > Hide: put the selected groups out of the way, and out of the cut list, the export
+    /// and the build sheets with them.
+    pub fn hide_selection(&mut self, doc: &mut Document) {
+        self.cancel();
+        let hidden = doc.hide_selection();
+        self.message = Some(if hidden == 0 {
+            t!("tools-hide-nothing")
+        } else if doc.hidden_objects_shown() {
+            t!("tools-hidden", "count" => hidden)
+        } else {
+            // Worth saying once: with Hidden Objects off there is nothing on screen to click, so
+            // somebody who hides the wrong thing needs to be told where it went.
+            t!("tools-hidden-and-where-to-find-it", "count" => hidden)
+        });
+    }
+
+    /// Edit > Unhide > Selected, reachable only with View > Hidden Objects on.
+    pub fn unhide_selection(&mut self, doc: &mut Document) {
+        self.cancel();
+        let shown = doc.unhide_selection();
+        self.message = Some(if shown == 0 { t!("tools-unhide-nothing") } else { t!("tools-unhidden", "count" => shown) });
+    }
+
+    /// Edit > Unhide > All, which in SketchUp reaches only the container being edited, and here
+    /// too -- so it says when it has left something hidden inside a group rather than implying
+    /// that "all" meant all.
+    pub fn unhide_all(&mut self, doc: &mut Document) {
+        self.cancel();
+        let shown = doc.unhide_all();
+        self.message = Some(if shown == 0 { t!("tools-unhide-nothing") } else { t!("tools-unhidden", "count" => shown) });
+    }
+
     pub fn select_tagged(&mut self, doc: &mut Document, tags: &[Option<woodsketch_doc::TagId>], name: &str) {
         self.cancel();
         // A hidden tag has nothing to take, and "nothing has that tag" would be the wrong reason.

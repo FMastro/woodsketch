@@ -67,6 +67,11 @@ pub struct Instance {
     pub tag: Option<TagId>,
     /// Painted material, shown on every face inside that has none of its own.
     pub material: Option<MaterialId>,
+    /// Hidden on its own (Edit > Hide), as against hidden because its tag is off. SketchUp keeps
+    /// the two apart and so do we: a tag is turned off to put a whole class of thing away, this
+    /// is for the one object in the way right now, and View > Hidden Objects shows only these.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -259,6 +264,11 @@ pub struct Scene {
     /// Edge profiles made on parts, for listing them.
     #[serde(default)]
     pub profiles: Vec<crate::profile::ProfileRecord>,
+    /// Hidden objects drawn ghosted (View > Hidden Objects), so they can be picked and unhidden.
+    /// Not saved: it is a way of looking at the drawing while you work, not part of the drawing,
+    /// and a file that opened with it on would look broken.
+    #[serde(skip)]
+    pub hidden_objects_shown: bool,
     /// Guides hidden (View > Guides): not drawn, picked or snapped to.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub guides_hidden: bool,
@@ -438,9 +448,19 @@ impl Scene {
         Some(material)
     }
 
-    /// Whether an instance is shown: Untagged, or its tag and its folders are visible.
+    /// Whether an instance is shown: not hidden on its own, and Untagged or its tag and its
+    /// folders are visible. This is the one question everything downstream asks -- the cut list,
+    /// the export, the build sheets, the movement check, the renderer and picking -- so hiding
+    /// something takes it out of all of them at once, which is what hiding means.
     pub fn is_visible(&self, instance: &Instance) -> bool {
-        instance.tag.is_none_or(|t| self.tag_shown(t))
+        !instance.hidden && instance.tag.is_none_or(|t| self.tag_shown(t))
+    }
+
+    /// Whether an instance is drawn: shown, or hidden on its own with View > Hidden Objects on,
+    /// which is how something hidden is got at again. A tag that is off stays off -- in SketchUp
+    /// too, tag visibility is the Tags panel's business and this toggle does not reach it.
+    pub fn is_drawn(&self, instance: &Instance) -> bool {
+        self.is_visible(instance) || (instance.hidden && self.hidden_objects_shown && instance.tag.is_none_or(|t| self.tag_shown(t)))
     }
 
     /// How many instances of `definition` exist anywhere.
@@ -504,7 +524,7 @@ impl Scene {
             hardware: None,
             moves: false,
         }));
-        Some(self.container_mut(path)?.add_instance(Instance { definition, transform, tag: None, material }))
+        Some(self.container_mut(path)?.add_instance(Instance { definition, transform, tag: None, material, hidden: false }))
     }
 
     /// Group (or componentize) `entities` of the container at `path`: their geometry and
@@ -581,7 +601,7 @@ impl Scene {
         for &id in &instances {
             container.remove_instance(id);
         }
-        Some(container.add_instance(Instance { definition, transform: DAffine3::from_translation(origin), tag: None, material: None }))
+        Some(container.add_instance(Instance { definition, transform: DAffine3::from_translation(origin), tag: None, material: None, hidden: false }))
     }
 
     /// Replace `instance` (in the container at `path`) with its definition's contents, placed
@@ -775,9 +795,11 @@ impl View {
         self.model.append(model, transform);
     }
 
-    /// Hidden instances (tag turned off) are left out entirely: not drawn, picked or snapped to.
+    /// Hidden instances are left out entirely: not drawn, picked or snapped to. Except one hidden
+    /// on its own with View > Hidden Objects on, which is in so that it can be clicked and
+    /// unhidden -- the renderer draws it faded from the scene, so it reads as a ghost.
     fn append_instance(&mut self, scene: &Scene, instance: &Instance, parent: &DAffine3, owner: Owner, inherited: Option<MaterialId>) {
-        if !scene.is_visible(instance) {
+        if !scene.is_drawn(instance) {
             return;
         }
         let Some(definition) = scene.definition(instance.definition) else { return };
@@ -952,7 +974,7 @@ mod tag_folder_tests {
         let joist = scene.add_tag("Joist");
         assert!(scene.move_tag(joist, Some(framing)));
         assert_eq!(scene.tag_path(joist), "Deck / Framing / Joist");
-        let instance = Instance { definition: DefinitionId(0), transform: DAffine3::IDENTITY, tag: Some(joist), material: None };
+        let instance = Instance { definition: DefinitionId(0), transform: DAffine3::IDENTITY, tag: Some(joist), material: None, hidden: false };
         assert!(scene.is_visible(&instance));
         scene.tag_mut(deck).unwrap().visible = false;
         assert!(!scene.is_visible(&instance), "hidden two folders up");

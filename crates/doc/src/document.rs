@@ -525,6 +525,97 @@ impl Document {
         self.transform_entities(&all, &[DAffine3::from_scale(DVec3::splat(factor))], false).map(|_| ())
     }
 
+    /// Hide every group and component in the selection (SketchUp's Edit > Hide), so it is out of
+    /// the way and out of the cut list, the export and the build sheets with it. Returns how many.
+    /// Nothing else can be hidden: in SketchUp a loose face or edge can be, but tags and hiding
+    /// here are both about whole objects, and `docs/BACKLOG.md` keeps the rest.
+    pub fn hide_selection(&mut self) -> usize {
+        let hiding: Vec<InstanceId> = self.selected_instances();
+        if hiding.is_empty() {
+            return 0;
+        }
+        self.edit_scene(|scene, path| {
+            if let Some(container) = scene.container_mut(path) {
+                for id in &hiding {
+                    if let Some(inst) = container.instance_mut(*id) {
+                        inst.hidden = true;
+                    }
+                }
+            }
+        });
+        // A hidden thing can't stay selected with nothing on screen to show it is: `changed()`
+        // would drop it at the next edit anyway, and leaving it in means Delete hits what the
+        // person can no longer see.
+        self.selection_mut().clear();
+        hiding.len()
+    }
+
+    /// Unhide what is selected (SketchUp's Edit > Unhide > Selected). Only reachable with
+    /// View > Hidden Objects on, which is the only way to get hold of a hidden thing to select.
+    pub fn unhide_selection(&mut self) -> usize {
+        let showing: Vec<InstanceId> = self.selected_instances();
+        self.unhide(&showing)
+    }
+
+    /// Unhide everything in the container being edited (SketchUp's Edit > Unhide > All), which is
+    /// its scope there too: what is hidden inside a group stays hidden until that group is opened.
+    pub fn unhide_all(&mut self) -> usize {
+        let Some(container) = self.state.scene.container(&self.state.path) else { return 0 };
+        let all: Vec<InstanceId> = container.instances().filter(|(_, i)| i.hidden).map(|(id, _)| id).collect();
+        self.unhide(&all)
+    }
+
+    fn unhide(&mut self, ids: &[InstanceId]) -> usize {
+        let showing: Vec<InstanceId> = ids.to_vec();
+        if showing.is_empty() {
+            return 0;
+        }
+        self.edit_scene(|scene, path| {
+            if let Some(container) = scene.container_mut(path) {
+                for id in &showing {
+                    if let Some(inst) = container.instance_mut(*id) {
+                        inst.hidden = false;
+                    }
+                }
+            }
+        });
+        showing.len()
+    }
+
+    /// The instances in the selection, which is all that hiding and locking act on.
+    fn selected_instances(&self) -> Vec<InstanceId> {
+        self.selection().iter().filter_map(|e| if let Entity::Instance(id) = e { Some(id) } else { None }).collect()
+    }
+
+    /// View > Hidden Objects. Deliberately not an edit: it is a way of looking at the drawing
+    /// while you work, like the camera, so it starts no undo step and puts no `*` in the title.
+    pub fn show_hidden_objects(&mut self, shown: bool) {
+        if self.state.scene.hidden_objects_shown == shown {
+            return;
+        }
+        self.state.scene.hidden_objects_shown = shown;
+        // The view is what holds the ghosts, so it has to be rebuilt; `changed` does that and
+        // drops a now-invisible thing from the selection, which is right when turning it off.
+        self.changed();
+    }
+
+    pub fn hidden_objects_shown(&self) -> bool {
+        self.state.scene.hidden_objects_shown
+    }
+
+    /// Whether everything selected is hidden, which is when Edit > Hide reads Unhide instead.
+    pub fn selection_hidden(&self) -> bool {
+        let container = self.container();
+        let mut instances = self.selected_instances().into_iter().peekable();
+        instances.peek().is_some() && instances.all(|id| container.instance(id).is_some_and(|i| i.hidden))
+    }
+
+    /// Whether anything in the container being edited is hidden, which is when Unhide All has
+    /// something to do.
+    pub fn anything_hidden(&self) -> bool {
+        self.container().instances().any(|(_, i)| i.hidden)
+    }
+
     /// Select every visible group and component of the container being edited that carries one of
     /// `tags` (a `None` in the list means Untagged) -- SketchUp's Select All with Same Tag, and
     /// Select All Tagged in its Tags panel. Returns how many were selected. Hidden ones are left
@@ -1064,9 +1155,10 @@ impl Document {
         }
         let scene = &self.state.scene;
         let container = scene.container(&self.state.path).expect("the root always exists");
-        // Hidden groups (tag turned off) can't stay selected.
+        // What can no longer be seen can't stay selected: a tag turned off, or something hidden
+        // on its own once View > Hidden Objects goes off again.
         self.selection.0.retain(|&e| match e {
-            Entity::Instance(id) => container.instance(id).is_some_and(|i| scene.is_visible(i)),
+            Entity::Instance(id) => container.instance(id).is_some_and(|i| scene.is_drawn(i)),
             _ => container.contains(e),
         });
         self.context_changed();
@@ -1215,6 +1307,61 @@ mod tests {
 
         doc.undo();
         assert_eq!(doc.view().model().faces().count(), 12);
+    }
+
+    #[test]
+    fn hiding_a_group_takes_it_out_of_everything_the_drawing_is_asked_for() {
+        let mut doc = Document::default();
+        let (a, _b) = two_groups(&mut doc);
+        doc.selection_mut().extend([Entity::Instance(a)]);
+
+        assert_eq!(doc.hide_selection(), 1);
+        assert!(doc.selection().is_empty(), "not left selected with nothing on screen to show it");
+        let shown = |doc: &Document| doc.scene().root.instances().filter(|(_, i)| doc.scene().is_visible(i)).count();
+        assert_eq!(shown(&doc), 1, "one of the two is out of the drawing");
+        assert_eq!(crate::cutlist::cut_list(doc.scene()).materials.iter().map(|m| m.part_count()).sum::<usize>(), 1, "and out of the cut list with it");
+        assert!(doc.view().vertices_of(&[Entity::Instance(a)]).is_empty(), "nothing of it in the view to pick");
+
+        // View > Hidden Objects puts it back as a ghost, which is how it is got hold of again.
+        doc.show_hidden_objects(true);
+        assert!(!doc.view().vertices_of(&[Entity::Instance(a)]).is_empty(), "back in the view to be clicked");
+        assert_eq!(shown(&doc), 1, "still not really there: not drawn for real, not a cut-list part");
+        assert_eq!(crate::cutlist::cut_list(doc.scene()).materials.iter().map(|m| m.part_count()).sum::<usize>(), 1);
+
+        doc.selection_mut().extend([Entity::Instance(a)]);
+        assert!(doc.selection_hidden(), "so Edit > Hide reads Unhide");
+        assert_eq!(doc.unhide_selection(), 1);
+        assert_eq!(shown(&doc), 2, "both back");
+        assert!(!doc.selection_hidden());
+    }
+
+    #[test]
+    fn unhide_all_reaches_only_the_container_being_edited() {
+        let mut doc = Document::default();
+        let (outer, _) = two_groups(&mut doc);
+        // A board inside `outer`, hidden in there.
+        assert!(doc.enter(outer));
+        let face = doc.edit(|m| m.add_rectangle(DVec3::ZERO, DVec3::X * 4.0, DVec3::Y * 4.0, DVec3::Z)).unwrap();
+        doc.push_pull(face, 1.0, false).unwrap();
+        doc.select_all();
+        let inner = doc.group_selection(crate::DefinitionKind::Group).expect("a group inside the group");
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([Entity::Instance(inner)]);
+        assert_eq!(doc.hide_selection(), 1);
+        doc.exit();
+
+        // Out here, the other group is hidden too.
+        doc.selection_mut().extend([Entity::Instance(outer)]);
+        assert_eq!(doc.hide_selection(), 1);
+
+        // Unhide All out here takes this container's and leaves the one buried in the group --
+        // SketchUp's scope for it too, and the reason it has a reputation for not working.
+        assert!(doc.anything_hidden());
+        assert_eq!(doc.unhide_all(), 1);
+        assert!(!doc.anything_hidden(), "nothing hidden out here now");
+        assert!(doc.enter(outer));
+        assert!(doc.anything_hidden(), "the one inside is still hidden, until you open the group");
+        assert_eq!(doc.unhide_all(), 1);
     }
 
     #[test]

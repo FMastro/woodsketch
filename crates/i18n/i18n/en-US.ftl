@@ -1147,3 +1147,33 @@ viewport-reverse-faces = Reverse Faces
 viewport-reverse-faces-hint = Turn the selected faces over, front to back
 viewport-select-same-tag = Select All with Same Tag
 viewport-select-same-tag-hint = Select everything carrying the same tag as this
+
+## Hiding and unhiding one object (Edit > Hide, View > Hidden Objects)
+tools-hidden = { $count ->
+    [one] Hidden. View > Hidden Objects shows it again.
+   *[other] { $count } hidden. View > Hidden Objects shows them again.
+}
+tools-hidden-and-where-to-find-it = { $count ->
+    [one] Hidden. Turn on View > Hidden Objects to get it back.
+   *[other] { $count } hidden. Turn on View > Hidden Objects to get them back.
+}
+tools-unhidden = { $count ->
+    [one] Unhidden.
+   *[other] { $count } unhidden.
+}
+tools-hide-nothing = Select a group or component to hide.
+tools-unhide-nothing = Nothing here is hidden.
+edit-hide = Hide
+edit-hide-hint = Put the selection out of the way, and out of the cut list with it.
+edit-unhide = Unhide
+edit-unhide-hint = Show the selected hidden objects again.
+edit-unhide-all = Unhide All
+edit-unhide-all-hint = Show everything hidden in the group you have open.
+view-hidden-objects = Hidden Objects
+view-hidden-objects-hint = Draw hidden objects as ghosts, so they can be clicked and unhidden.
+outliner-hidden-alone = (hidden)
+outliner-unhide = Unhide
+outliner-unhide-hint = Hidden with Edit > Hide. Right-click to show it again.
+viewport-hide = Hide
+viewport-hide-hint = Put the selection out of the way, and out of the cut list with it.
+viewport-unhide = Unhide

@@ -13,6 +13,16 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.1.99
+
+- **Hide one group or component** - `Edit > Hide`, which turns into `Unhide` once what you picked
+  is hidden, plus `Unhide All`. A hidden part is out of the cut list, the export, the build sheets
+  and the movement check with it.
+- **See what is hidden** - `View > Hidden Objects` draws hidden objects as ghosts you can click,
+  and the Outliner lists one greyed with `Unhide` on its right-click menu.
+- **A SketchUp object hidden on its own keeps its tag** - it used to be moved onto a made-up
+  "Hidden in SketchUp" tag on import, which threw away the layer it was really on.
+
 ## 0.1.98
 
 - **A pasted piece is held by one of its own corners** - always the same one, so it lines up with

@@ -483,8 +483,24 @@ add it there; when you finish an item, remove it.
    Push/Pull auto-groups a board pulled from a free face (setting, on by default). Tools work
    in the edited container's coordinates via `Screen::in_context`; picking/snapping/drawing use
    the flattened `View` (edited geometry keeps its ids; picks resolve to instances).
-8. Tags (done): on groups/components only (SketchUp best practice); hidden tags drop their
-   instances from the `View` (not drawn, picked or snapped). Tags panel (add, rename,
+8. Tags and hiding (done): tags on groups/components only (SketchUp best practice); hidden tags drop their
+   instances from the `View` (not drawn, picked or snapped).
+   **Hiding one object is a separate thing from hiding a tag**, as in SketchUp, and the two must
+   not be merged: a tag puts a whole class of thing away, `Instance::hidden` (Edit > Hide) is for
+   the one part in the way right now. `Scene::is_visible` answers both and is the single question
+   everything downstream asks -- cut list, export, build sheets, movement, renderer, picking -- so
+   hiding something takes it out of all of them at once. `is_drawn` is the second question, for
+   View > Hidden Objects (`Scene::hidden_objects_shown`, `#[serde(skip)]` because it is a way of
+   looking rather than part of the drawing): a hidden instance comes back into the `View` so it
+   can be clicked, and the renderer's existing per-instance `faded` flag draws it as a ghost. A
+   tag that is off stays off through it, since tag visibility is the Tags panel's business.
+   `Document::unhide_all` reaches only the container being edited, which is SketchUp's scope and
+   the reason its Unhide All has a reputation for not working. There is no Unhide Last: SketchUp's
+   is one step deep and Ctrl+Z is that. Two ways back to a hidden thing, because with Hidden
+   Objects off there is nothing in the drawing to click: that toggle, or its greyed Outliner row's
+   right-click (`outliner::Action::Unhide`). The `.skp` importer reads SketchUp's own hidden flag
+   into it and the object **keeps its layer** -- it used to be moved onto a made-up "Hidden in
+   SketchUp" tag for want of a flag of our own, which threw the real layer away to say it. Tags panel (add, rename,
    show/hide, delete → Untagged) and Entity Info tag picker in the left sidebar.
    **Everything with a tag selects again** (`Document::select_tagged`, SketchUp's Select All
    Tagged on a Tags panel row and Select All with Same Tag on the drawing's right-click menu;

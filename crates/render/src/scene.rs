@@ -180,14 +180,17 @@ impl Scene {
             self.guides.push(SceneGuide { guide: guide.transformed(&world), color });
         }
         for (id, instance) in container.instances() {
-            if !scene.is_visible(instance) {
+            if !scene.is_drawn(instance) {
                 continue;
             }
             let Some(inner) = scene.definition(instance.definition) else { continue };
+            // Hidden on its own, drawn only because View > Hidden Objects is on: faded, which is
+            // what makes it a ghost rather than something that looks like it is really there.
+            let ghost = instance.hidden;
             // Into the group being edited (or one on the way to it), or just past it.
             let (rest, faded) = match rest {
-                Some([first, deeper @ ..]) if *first == id => (Some(deeper), !deeper.is_empty()),
-                _ => (None, faded),
+                Some([first, deeper @ ..]) if *first == id => (Some(deeper), !deeper.is_empty() || ghost),
+                _ => (None, faded || ghost),
             };
             self.walk(scene, Some(instance.definition), &inner.container, world * instance.transform, instance.material.or(paint), faded, rest, uses);
         }

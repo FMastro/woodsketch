@@ -28,12 +28,12 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
 | 12 | Parts and boards | 11 | Small drawing conveniences |
 | 13 | Modeling tools | 129 | SketchUp parity for general modeling |
-| 14 | Groups, components and tags | 79 | Organizing bigger projects |
+| 14 | Groups, components and tags | 76 | Organizing bigger projects |
 | 15 | UI | 108 | Comfort and polish |
 | 16 | Rendering and performance | 79 | Only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1435** | |
+| | **All** | **1432** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -426,7 +426,8 @@ circle or polygon's rim goes through a point passed over.
 Done: tags on groups and components, folders of tags, hidden tags dropped out of the drawing
 altogether, the Outliner, and selecting everything that carries a tag -- from the Tags panel's own
 menu or the drawing's right-click menu, Untagged included, so what you tagged as rafters comes back
-as one selection.
+as one selection. Hiding one object on its own (Edit > Hide, Unhide, Unhide All), ghosted by
+View > Hidden Objects and unhideable from its greyed Outliner row.
 1. [1] Opening one copy of a shared group gives it its own definition; make that an undo step by itself.
 2. [2] Hidden groups can be selected in the Outliner (listed, dimmed, now).
 3. [3] Rename in the Outliner (Entity Info renames now).
@@ -446,10 +447,9 @@ as one selection.
     panel selects everything with a tag. "Select all the walnut" is the same question as "select
     all the rafters".
 15. [3] The rest of SketchUp's Select submenu: All Connected, Bounding Edges, Connected Faces.
-16. [5] Hide and unhide one group or component (Edit > Hide, Unhide All, View > Hidden Geometry).
-    Tags are the only way to hide anything now, which means hiding one board needs a tag of its
-    own; it is also what 8.14 needs, since a SketchUp object hidden on its own loses its tag on
-    the way in.
+16. [2] Hide a loose face or edge, not only a whole group (SketchUp's Hide takes either, and its
+    View > Hidden Geometry is the toggle for that kind, separate from Hidden Objects). Whole
+    objects are what hiding is for here, so this waits until somebody wants it.
 17. [3] Lock and unlock a group or component (SketchUp's Edit > Lock), so a finished carcass isn't
     dragged out of place while the doors are being fitted.
 18. [3] Purge what nothing uses: definitions with no instances, materials on nothing, tags on

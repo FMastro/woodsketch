@@ -23,13 +23,22 @@ first afternoon if nobody tells you.
 - **Entity Info** and the tray of panels down the right-hand side.
 - **Push/Pull**, including double-click to repeat the last distance.
 - **Orbit, pan, zoom** on the same mouse buttons and the wheel. `Shift+Z` zooms to extents.
+- **Edit > Hide**, which turns into `Unhide` once what you picked is hidden, and `Unhide All`.
+  `View > Hidden Objects` draws what is hidden as a ghost you can click, and the Outliner lists
+  a hidden object greyed with `Unhide` on its right-click menu — so you can get something back
+  without turning anything on first. As in SketchUp, `Unhide All` reaches only the group you
+  have open: something hidden inside a group stays hidden until you open that group.
+  There is no `Unhide Last`; `Ctrl+Z` is the same thing one step deep.
 
 ## Different
 
 **Tags go on groups and components only.** In SketchUp you *can* put a layer on raw geometry,
 and every SketchUp guide published in the last decade tells you not to. WoodSketch simply
 doesn't let you, so the advice is the behaviour. Hiding a tag drops its instances out of the
-drawing entirely — not drawn, not picked, not snapped to, not in the cut list.
+drawing entirely — not drawn, not picked, not snapped to, not in the cut list. Hiding one
+object with `Edit > Hide` is the other thing, and stays separate: a tag puts a whole class of
+thing away, `Hide` is for the one part standing in your way right now, and `View > Hidden
+Objects` shows only the second kind.
 
 **A comma is a decimal point.** Half the world writes `38,5`, so `38,5` is thirty-eight and a
 half. Which means a comma can't quietly be a separator: to type a list of lengths, use a

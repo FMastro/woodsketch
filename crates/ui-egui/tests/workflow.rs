@@ -4208,3 +4208,73 @@ fn quitting_properly_leaves_nothing_for_the_next_start_to_report() {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&gone);
 }
+
+/// Edit > Hide takes one object out of the drawing; View > Hidden Objects brings it back as a
+/// ghost to be clicked; the Outliner can put it back with nothing turned on at all. Driven
+/// through the real menus, because that is where a SketchUp user goes looking for all three.
+#[test]
+fn one_object_can_be_hidden_and_got_back_from_the_menu_or_the_outliner() {
+    use egui_kittest::kittest::Queryable;
+    use glam::DVec3;
+
+    let mut harness = app();
+    let (a, b) = {
+        let doc = harness.state_mut().document_mut();
+        let a = add_board(doc, DVec3::ZERO, 96.0, 5.5, 1.5);
+        let b = add_board(doc, DVec3::X * 16.0, 96.0, 5.5, 1.5);
+        doc.selection_mut().extend([a]);
+        (a, b)
+    };
+    harness.run();
+
+    // Edit > Hide.
+    harness.get_by_label("Edit").click();
+    harness.run();
+    harness.get_by_label("Hide").click();
+    harness.run();
+    let shown = |h: &Harness<'_, WoodSketchApp>| {
+        let doc = h.state().document();
+        doc.scene().root.instances().filter(|(_, i)| doc.scene().is_visible(i)).count()
+    };
+    assert_eq!(shown(&harness), 1, "one board left in the drawing");
+    assert!(harness.state().document().selection().is_empty(), "not still selected with nothing to show it");
+    assert!(harness.state().tools().status().contains("Hidden"), "{}", harness.state().tools().status());
+    snapshot(&mut harness, "one_object_hidden");
+
+    // View > Hidden Objects: it is drawn again, faded, and can be picked.
+    harness.get_by_label("View").click();
+    harness.run();
+    harness.get_by_label("Hidden Objects").click();
+    harness.run();
+    assert!(harness.state().document().hidden_objects_shown());
+    assert!(!harness.state().document().view().vertices_of(&[a]).is_empty(), "back in the view to be clicked");
+    assert_eq!(shown(&harness), 1, "but still not really in the drawing");
+    snapshot(&mut harness, "one_object_ghosted");
+
+    // Select the ghost and Edit > Unhide, which is what Hide turns into.
+    harness.state_mut().document_mut().selection_mut().extend([a]);
+    harness.run();
+    harness.get_by_label("Edit").click();
+    harness.run();
+    harness.get_by_label("Unhide").click();
+    harness.run();
+    assert_eq!(shown(&harness), 2, "both back");
+
+    // And the other route, which needs nothing turned on: hide it again, turn the ghosts off,
+    // and put it back by right-clicking its greyed row in the Outliner.
+    {
+        let doc = harness.state_mut().document_mut();
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([a]);
+        assert_eq!(doc.hide_selection(), 1);
+        doc.show_hidden_objects(false);
+    }
+    harness.run();
+    let row = harness.get_by_label_contains("(hidden)").rect().center();
+    secondary_click(&mut harness, row);
+    harness.run();
+    harness.get_by_label("Unhide").click();
+    harness.run();
+    assert_eq!(shown(&harness), 2, "put back from the Outliner, with no ghosts turned on");
+    let _ = b;
+}
