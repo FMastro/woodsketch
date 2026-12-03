@@ -2943,6 +2943,58 @@ fn everything_with_a_tag_can_be_selected_again_from_the_panel_or_the_right_click
     assert!(harness.state().tools().status().contains("hidden"), "{}", harness.state().tools().status());
 }
 
+/// Entity Info's tag picker: with more than a handful of tags, type a few letters to find the
+/// one you want instead of scrolling the list (asked for from the app), and Enter puts it on.
+#[test]
+fn the_tag_picker_is_narrowed_by_typing_and_enter_puts_the_tag_on() {
+    use egui_kittest::kittest::Queryable;
+    use glam::DVec3;
+
+    let mut harness = app();
+    let board = {
+        let doc = harness.state_mut().document_mut();
+        let board = add_board(doc, DVec3::ZERO, 96.0, 5.5, 1.5);
+        // Enough tags for the list to be worth narrowing, and two that start alike.
+        for name in ["Shelf", "Stile", "Rail", "Ridge", "Rafter", "Rafter tail", "Joist"] {
+            let tag = doc.add_tag();
+            doc.rename_tag(tag, name);
+        }
+        doc.selection_mut().extend([board]);
+        board
+    };
+    harness.run();
+
+    harness.get(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox).value("Untagged")).click();
+    harness.run();
+    // A row of the open list, told from the Tags panel's own row of the same name by its role.
+    let listed = |harness: &Harness<'_, WoodSketchApp>, name: &str| {
+        harness.query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::Button).label(name)).count() > 0
+    };
+    assert!(listed(&harness, "Joist"), "the whole list, unfiltered");
+    snapshot(&mut harness, "tag_picker_open");
+
+    // The box has the keyboard the moment the list opens: just type.
+    type_text(&mut harness, "raf");
+    harness.run();
+    assert!(!listed(&harness, "Joist"), "filtered out");
+    assert!(listed(&harness, "Rafter") && listed(&harness, "Rafter tail"), "both matches stay");
+    snapshot(&mut harness, "tag_picker_filtered");
+
+    // Enter takes the first one left standing.
+    harness.key_press(Key::Enter);
+    harness.run();
+    let doc = harness.state().document();
+    let tag = doc.selection_tag().expect("one tag").expect("not Untagged");
+    assert_eq!(doc.scene().tag(tag).unwrap().name, "Rafter");
+    let woodsketch_doc::Entity::Instance(id) = board else { panic!("a group") };
+    assert_eq!(doc.container().instance(id).unwrap().tag, Some(tag));
+
+    // Opening it again starts clean rather than still filtered.
+    harness.get(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox).value("Rafter")).click();
+    harness.run();
+    assert!(listed(&harness, "Joist"), "what was typed last time is forgotten");
+}
+
 #[test]
 fn a_cabinet_with_drawers_and_doors() {
     use egui_kittest::kittest::Queryable;

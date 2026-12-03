@@ -15,6 +15,8 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.1.98
 
+- **Find a tag by typing instead of scrolling for it** - past a handful of tags, Entity Info's tag
+  picker opens with a box ready for you to type in, and Enter puts the first match on the part.
 - **Select everything with a tag** - right-click a tag in the Tags panel for Select All Tagged, or
   a selected part in the drawing for Select All with Same Tag, and every rafter or door carrying it
   comes back as one selection. Right-click Untagged to find what you have not tagged yet.

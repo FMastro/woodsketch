@@ -102,9 +102,9 @@ pub fn panel_header_fill(visuals: &egui::Visuals) -> egui::Color32 {
 /// of their own.
 ///
 /// Shared by the Tags and Materials panels so the two can't drift apart.
-pub fn filter_bar(ui: &mut egui::Ui, text: &mut String, hint: &str) {
+pub fn filter_bar(ui: &mut egui::Ui, text: &mut String, hint: &str) -> egui::Response {
     let visuals = ui.visuals();
-    egui::Frame::new()
+    let field = egui::Frame::new()
         .fill(visuals.extreme_bg_color)
         .stroke(visuals.widgets.noninteractive.bg_stroke)
         .corner_radius(egui::CornerRadius::same(4))
@@ -116,7 +116,7 @@ pub fn filter_bar(ui: &mut egui::Ui, text: &mut String, hint: &str) {
                 // The ✕ keeps its room whether or not it is there, so the field doesn't resize
                 // under the cursor as the first letter is typed.
                 let room = (ui.available_width() - 20.0).max(40.0);
-                ui.add(egui::TextEdit::singleline(text).hint_text(hint).desired_width(room).frame(egui::Frame::NONE));
+                let field = ui.add(egui::TextEdit::singleline(text).hint_text(hint).desired_width(room).frame(egui::Frame::NONE));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if text.is_empty() {
                         ui.add_space(14.0);
@@ -124,9 +124,13 @@ pub fn filter_bar(ui: &mut egui::Ui, text: &mut String, hint: &str) {
                         text.clear();
                     }
                 });
-            });
-        });
+                field
+            })
+            .inner
+        })
+        .inner;
     ui.add_space(2.0);
+    field
 }
 
 /// View > Theme's choices: the preference, its name, and how it's saved.
