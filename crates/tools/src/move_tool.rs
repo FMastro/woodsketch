@@ -147,19 +147,24 @@ impl MoveTool {
         self.pasting = true;
     }
 
-    /// Tab while carrying: hold the piece by its next corner, so it can be lined up by the one
-    /// that matters rather than by whichever happened to be nearest the origin. The point under
-    /// the cursor stays where it is and the piece swings round to meet it. `false` when there is
-    /// nothing to step to.
-    pub fn next_grab_point(&mut self) -> bool {
+    /// Page Down (`forward`) and Page Up while carrying: hold the piece by the next corner round,
+    /// so it can be lined up by the one that matters rather than by whichever happened to be
+    /// nearest the origin. The point under the cursor stays where it is and the piece swings to
+    /// meet it. `false` when there is nothing to step to.
+    ///
+    /// Not Tab, which was the first answer: SketchUp refuses to let Tab be bound to a tool at all,
+    /// because the window system wants it for moving the focus, and this app has the same plan for
+    /// it (`docs/BACKLOG.md` 15.14). Page Up and Page Down are wanted by nothing else outside Walk.
+    pub fn step_grab_point(&mut self, forward: bool) -> bool {
         if !self.pasting {
             return false;
         }
         let Some(op) = &mut self.op else { return false };
-        if op.grabs.len() < 2 {
+        let corners = op.grabs.len();
+        if corners < 2 {
             return false;
         }
-        op.held = (op.held + 1) % op.grabs.len();
+        op.held = if forward { op.held + 1 } else { op.held + corners - 1 } % corners;
         let destination = op.base + op.offset;
         op.base = op.grabs[op.held];
         op.offset = destination - op.base;
@@ -644,20 +649,26 @@ mod tests {
         };
         assert!(on_wood(&tool), "held by a corner of the board");
 
-        // Tab steps round the corners, and every one of them is on the wood. The piece swings so
-        // that the new corner meets the same point the old one was at.
+        // Page Down steps round the corners, and every one of them is on the wood. The piece
+        // swings so that the new corner meets the same point the old one was at.
         let mut seen = vec![tool.op.as_ref().unwrap().base];
         for _ in 0..7 {
             let destination = tool.op.as_ref().map(|op| op.base + op.offset).unwrap();
-            assert!(tool.next_grab_point());
-            assert!(on_wood(&tool), "every corner Tab offers is on the board");
+            assert!(tool.step_grab_point(true));
+            assert!(on_wood(&tool), "every corner it offers is on the board");
             let op = tool.op.as_ref().unwrap();
             assert!((op.base + op.offset).abs_diff_eq(destination, EPS), "what is under the cursor stays put");
             seen.push(op.base);
         }
-        assert!(tool.next_grab_point(), "and round again");
-        assert!(seen[0].abs_diff_eq(tool.op.as_ref().unwrap().base, EPS), "back to the first after eight");
         assert_eq!(seen.len(), 8, "a board has eight corners to hold it by");
+        assert!(tool.step_grab_point(true), "and round again");
+        assert!(seen[0].abs_diff_eq(tool.op.as_ref().unwrap().base, EPS), "back to the first after eight");
+
+        // Page Up goes back the way it came, for overshooting by one.
+        assert!(tool.step_grab_point(false));
+        assert!(seen[7].abs_diff_eq(tool.op.as_ref().unwrap().base, EPS), "the last one, not the second");
+        assert!(tool.step_grab_point(false));
+        assert!(seen[6].abs_diff_eq(tool.op.as_ref().unwrap().base, EPS));
     }
 
     /// A board square to the axes was already held by a real corner, and still is: the fix is

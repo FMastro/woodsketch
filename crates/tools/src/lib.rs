@@ -1389,10 +1389,10 @@ impl Tools {
         }
     }
 
-    /// Tab: hold what is being carried by its next corner, so a paste can be lined up by the
-    /// corner that matters. Nothing to step to, nothing happens.
-    pub fn next_grab_point(&mut self) -> bool {
-        self.move_tool.next_grab_point()
+    /// Page Down and Page Up: hold what is being carried by the next corner round, so a paste can
+    /// be lined up by the corner that matters. Nothing to step to, nothing happens.
+    pub fn step_grab_point(&mut self, forward: bool) -> bool {
+        self.move_tool.step_grab_point(forward)
     }
 
     pub fn can_paste(&self) -> bool {

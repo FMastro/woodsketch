@@ -847,10 +847,13 @@ points); keep general modeling working alongside it.
    definitions, materials by name, tags, joints and profiles). `Tools::copy / cut / paste /
    paste_in_place / duplicate`; Paste is carried by Move (`MoveTool::carry`) **by a corner of the
    geometry itself** (`move_tool::grab_points`: the eight corners of its box, each pulled onto the
-   nearest real vertex; Tab steps round them, keeping what is under the cursor put and swinging the
-   piece to meet it). It used to be held by the box's own lowest corner, which for anything not
+   nearest real vertex; Page Down and Page Up step round them, keeping what is under the cursor put
+   and swinging the piece to meet it -- **not Tab**, which SketchUp refuses to let a tool bind at
+   all because the window system wants it for the focus, as does `docs/BACKLOG.md` 15.14). It used to be held by the box's own lowest corner, which for anything not
    square to the axes is a point in mid-air beside the piece, so it could not be lined up with
-   anything. A square board's lowest corner is a real one, so nothing moved for the common case.
+   anything -- which is what SketchUp does too, and what its own users ask about, so this is a
+   deliberate difference rather than parity. A square board's lowest corner is a real one, so
+   nothing moved for the common case.
    Paste is joined into one undo step, Esc takes it out. Ctrl+C/X/V arrive as egui `Copy`/`Cut`/`Paste` events (a
    note goes on the system clipboard so Ctrl+V is reported); Ctrl+D duplicates.
 OBJ (`doc::obj`, contributed in #26): File > Import OBJ Model reads one in beside the
