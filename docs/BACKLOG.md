@@ -28,12 +28,12 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
 | 12 | Parts and boards | 11 | Small drawing conveniences |
 | 13 | Modeling tools | 129 | SketchUp parity for general modeling |
-| 14 | Groups, components and tags | 82 | Organizing bigger projects |
+| 14 | Groups, components and tags | 79 | Organizing bigger projects |
 | 15 | UI | 108 | Comfort and polish |
 | 16 | Rendering and performance | 79 | Only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1438** | |
+| | **All** | **1435** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -436,24 +436,23 @@ as one selection.
 7. [8] Drag to re-parent in the Outliner.
 8. [8] Move stretching reaches into groups from outside (Move moves the whole group now).
 9. [3] Copy and paste: guides are copied too.
-10. [3] Paste: pick a grab point (carried by its box's lowest corner now).
-11. [3] Duplicate repeats (always 2" to the right now; Move with Ctrl and `3x` does arrays).
-12. [8] Copy to the system clipboard, so a paste reaches a second WoodSketch or another app (the
+10. [3] Duplicate repeats (always 2" to the right now; Move with Ctrl and `3x` does arrays).
+11. [8] Copy to the system clipboard, so a paste reaches a second WoodSketch or another app (the
     clipboard only gets a note now).
-13. [13] Component browser (copy and paste or Move with Ctrl place more instances now).
-14. [2] Invert Selection (SketchUp's Edit > Invert Selection): the other half of selecting by tag,
+12. [13] Component browser (copy and paste or Move with Ctrl place more instances now).
+13. [2] Invert Selection (SketchUp's Edit > Invert Selection): the other half of selecting by tag,
     and the quickest way to "everything but this".
-15. [3] Select everything painted with one material, from the Materials panel, the way the Tags
+14. [3] Select everything painted with one material, from the Materials panel, the way the Tags
     panel selects everything with a tag. "Select all the walnut" is the same question as "select
     all the rafters".
-16. [3] The rest of SketchUp's Select submenu: All Connected, Bounding Edges, Connected Faces.
-17. [5] Hide and unhide one group or component (Edit > Hide, Unhide All, View > Hidden Geometry).
+15. [3] The rest of SketchUp's Select submenu: All Connected, Bounding Edges, Connected Faces.
+16. [5] Hide and unhide one group or component (Edit > Hide, Unhide All, View > Hidden Geometry).
     Tags are the only way to hide anything now, which means hiding one board needs a tag of its
     own; it is also what 8.14 needs, since a SketchUp object hidden on its own loses its tag on
     the way in.
-18. [3] Lock and unlock a group or component (SketchUp's Edit > Lock), so a finished carcass isn't
+17. [3] Lock and unlock a group or component (SketchUp's Edit > Lock), so a finished carcass isn't
     dragged out of place while the doors are being fitted.
-19. [3] Purge what nothing uses: definitions with no instances, materials on nothing, tags on
+18. [3] Purge what nothing uses: definitions with no instances, materials on nothing, tags on
     nothing (SketchUp's Purge Unused). An imported model brings in hundreds.
 
 ## 15. UI
