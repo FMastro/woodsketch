@@ -1335,6 +1335,24 @@ impl Tools {
         });
     }
 
+    /// SketchUp's Select > All with same Material, and the Select on a row of the Materials
+    /// panel. `select_tagged`'s twin, down to Shift gathering instead of replacing, because
+    /// "select all the walnut" is the same question as "select all the rafters".
+    pub fn select_painted(&mut self, doc: &mut Document, material: woodsketch_doc::MaterialId, adding: bool) {
+        self.cancel();
+        let name = doc.scene().material(material).map(|m| m.name.clone()).unwrap_or_default();
+        let found = doc.select_painted(material, adding);
+        let total = doc.selection().len();
+        self.message = Some(match (found, doc.painted_elsewhere(material)) {
+            (0, false) => t!("tools-painted-none", "material" => name),
+            (0, true) => t!("tools-painted-only-elsewhere", "material" => name),
+            (count, false) if adding => t!("tools-painted-added", "count" => count, "material" => name, "total" => total),
+            (count, true) if adding => t!("tools-painted-added-and-more", "count" => count, "material" => name, "total" => total),
+            (count, false) => t!("tools-painted-selected", "count" => count, "material" => name),
+            (count, true) => t!("tools-painted-selected-and-more", "count" => count, "material" => name),
+        });
+    }
+
     /// Explode the selected groups and components back into loose geometry.
     pub fn explode(&mut self, doc: &mut Document) {
         self.cancel();

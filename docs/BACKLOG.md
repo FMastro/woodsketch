@@ -28,12 +28,12 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
 | 12 | Parts and boards | 11 | Small drawing conveniences |
 | 13 | Modeling tools | 129 | SketchUp parity for general modeling |
-| 14 | Groups, components and tags | 65 | Organizing bigger projects |
+| 14 | Groups, components and tags | 62 | Organizing bigger projects |
 | 15 | UI | 108 | Comfort and polish |
 | 16 | Rendering and performance | 79 | Only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1421** | |
+| | **All** | **1418** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -431,8 +431,9 @@ as one selection. Hiding one object on its own (Edit > Hide, Unhide, Unhide All)
 View > Hidden Objects and unhideable from its greyed Outliner row. Locking one (Edit > Lock):
 still seen and snapped to, not moved, opened, deleted or edited, red when selected. Purge Unused
 and the drawing's counts (Window > Model Info). Invert Selection and SketchUp's whole Select
-submenu -- All Connected, Bounding Edges, Connected Faces -- each growing the selection rather
-than replacing it.
+submenu -- All Connected, Bounding Edges, Connected Faces, All with same Material -- each growing
+the selection rather than replacing it; everything painted with one material also selects from a
+row of the Materials panel, as a tag's things do from the Tags panel.
 1. [1] Opening one copy of a shared group gives it its own definition; make that an undo step by itself.
 2. [2] Hidden groups can be selected in the Outliner (listed, dimmed, now).
 3. [3] Rename in the Outliner (Entity Info renames now).
@@ -446,10 +447,7 @@ than replacing it.
 11. [8] Copy to the system clipboard, so a paste reaches a second WoodSketch or another app (the
     clipboard only gets a note now).
 12. [13] Component browser (copy and paste or Move with Ctrl place more instances now).
-13. [3] Select everything painted with one material, from the Materials panel, the way the Tags
-    panel selects everything with a tag. "Select all the walnut" is the same question as "select
-    all the rafters".
-14. [2] Hide a loose face or edge, not only a whole group (SketchUp's Hide takes either, and its
+13. [2] Hide a loose face or edge, not only a whole group (SketchUp's Hide takes either, and its
     View > Hidden Geometry is the toggle for that kind, separate from Hidden Objects). Whole
     objects are what hiding is for here, so this waits until somebody wants it.
 
@@ -560,6 +558,16 @@ that shows the most).
   the piece, as SketchUp's own users ask about. Still always the same corner, as SketchUp's is:
   which corner is in hand is deliberately not a choice, since a grab point you have to look up is
   no better than one you cannot see.
+- `Select All with Same Tag` sits in the drawing's right-click menu itself, where SketchUp keeps
+  its `All on same Layer` inside the `Select` submenu with the rest. Ours was there before the
+  submenu existed and is where hands have learnt it; it is one line to move if the extra click is
+  worth the tidier menu.
+- `select`, which is what a program has instead of a selection (`woodsketch-cli select`, the MCP
+  tool), reaches the whole drawing at any depth, where the app's Select holds one container's
+  things like SketchUp's does. There is no container open to scope it to, and the shortfall the
+  window has to report -- "more is inside groups" -- is not one a program need have. Bounding
+  Edges, Connected Faces and All Connected have no `select` of their own: a recipe's drawing is
+  parts, each a group, so there is no loose geometry out there for them to walk.
 - Rotate grips also appear around loose connected geometry (SketchUp shows them only on groups
   and components). Kept since it helps; revisit if it gets in the way.
 

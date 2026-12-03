@@ -530,6 +530,17 @@ add it there; when you finish an item, remove it.
    quietly come up short the way SketchUp does, `Document::tagged_elsewhere` says the rest are
    inside groups. Hidden tags select nothing and say that instead of "nothing has that tag",
    since `changed()` drops what can't be seen from the selection at the next edit anyway.
+   **Everything painted with one material selects again** the same way
+   (`Document::select_painted`, `painted_elsewhere`, SketchUp's Select > All with same Material
+   and the Select on a row of its Materials panel): the twin of `select_tagged` down to Shift
+   gathering, because "select all the walnut" is the same question as "select all the rafters".
+   Painted *with* means painted directly, which is what the Paint Bucket set -- a face left
+   unpainted inside a walnut group shows walnut but belongs to the group.
+   **A program has no selection, so it asks instead**: `Scene::placed` walks the whole drawing
+   and `Scene::select(tag, material, invert)` answers either question of all of it at any depth
+   (`woodsketch-cli select`, the MCP `select` tool, `main::select_text`). Deliberately *not*
+   scoped to one container, there being none open: the shortfall the window has to report is not
+   one a program need have.
 9. Materials (done): `Material` (name, color, kind, grained, thickness) on instances and faces;
    faces show their own paint, else the nearest painted group's (`View::face_material`). Paint
    Bucket (B, Alt samples), Materials panel (clicking one activates the Paint Bucket), Entity
@@ -985,7 +996,8 @@ OBJ (`doc::obj`, contributed in #26): File > Import OBJ Model reads one in besid
    first stage of parametric components, #9, the rest in `docs/BACKLOG.md`); `build` lists every
    problem by item; `summary`), `woodsketch-cli` (build, summary, cutlist, cutsheet, buildsheets,
    movement, export, render) packed beside the app by `release.yml`, `woodsketch-cli mcp` (tools:
-   guide, build, open, save, summary, cut_list, movement, render, cut_sheet, build_sheets, export),
+   guide, build, open, save, summary, select, cut_list, movement, render, cut_sheet, build_sheets,
+   export),
    `docs/AGENTS.md`, llms.txt on the site. Dark mode: View > Theme (`chrome::visuals(dark)`,
    `render::Sky`, viewport `gray`/`paper`).
    Recipes also take copies, turns, grain, cut, reference faces, `profiles`, angled joints and a

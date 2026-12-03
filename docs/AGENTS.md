@@ -9,7 +9,7 @@ Two ways in:
 
 - **MCP** (Claude and other agents): `woodsketch-cli mcp` serves tools over stdin/stdout. A build sends
   progress (each part, joint and group) to a client that asks for it. Call
-  `guide` (this text), `build` with a recipe, check with `summary`, `movement` and `render`, then
+  `guide` (this text), `build` with a recipe, check with `summary`, `select`, `movement` and `render`, then
   change it a piece at a time (`add_part`, `change_part`, `remove`, `add_joint`, `remove_joint`,
   `add_profile`, `add_group`; `recipe` shows the whole recipe now), and `save` (a `.woodsketch` file; call it
   early, and every later edit is written there too, so the app shows your work as you go) and
@@ -18,7 +18,7 @@ Two ways in:
   recipe's JSON Schema are resources (`woodsketch://guide`, `woodsketch://recipe-schema`), and the
   prompt `design` starts a project.
 - **Command line**: `woodsketch-cli build recipe.json -o piece.woodsketch`, then `summary`,
-  `cutlist`, `movement`, `render -o view.png --view iso`, `cutsheet -o cut.html`,
+  `select --material Walnut`, `cutlist`, `movement`, `render -o view.png --view iso`, `cutsheet -o cut.html`,
   `buildsheets -o build.html`, `export -o piece.obj` (or `.stl`; `.dxf` or `.svg` lay each part
   out flat for CNC: outline, through holes, pockets on layers by depth); `recipe piece.woodsketch`
   writes a drawing as a recipe, `schema` the recipe's JSON Schema. Run `woodsketch-cli help` for
@@ -324,6 +324,10 @@ to hang on something else or to price on its own.
   Leg): Apron doesn't touch Leg (move one so they meet...)`. Fix those items and build again.
 - `summary` gives the overall size, every part with its finished size and the joints. Check the
   overall size is what was asked for and the parts make sense.
+- `select` answers "which parts are walnut?" and "what is tagged Carcass?" with the names the
+  other tools take (`--tag Rafters`, `--material Walnut`, `--invert` for everything else;
+  `Untagged` and `Default` find what was missed). It reaches the whole drawing at any depth,
+  which the app's own Select can't: a selection there holds one container's things.
 - `movement`: solid wood moves across its grain with the seasons (a 16" cherry top about 3/16").
   A warning means a part is held where it needs to move: let a panel float in grooves (`let_in`
   into a frame's grooves), mark a top `free_to_move` (fastened with buttons), or turn a part.

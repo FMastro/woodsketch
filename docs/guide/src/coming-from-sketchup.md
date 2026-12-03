@@ -36,8 +36,10 @@ first afternoon if nobody tells you.
   in the Outliner says `(locked)`, and selecting it highlights it in red instead of blue.
 
 **Invert Selection** (`Edit > Invert Selection`, `Ctrl+Shift+I`) and the right-click
-**Select** submenu — Bounding Edges, Connected Faces, All Connected — work as they do in
-SketchUp: each of the three adds to what you already have rather than replacing it.
+**Select** submenu — Bounding Edges, Connected Faces, All Connected, All with same Material —
+work as they do in SketchUp: each of them adds to what you already have rather than replacing
+it. **Select all the walnut** is also one right-click on its row in the Materials panel, the way
+a tag's things come back from a row of the Tags panel.
 
 ## Different
 
@@ -54,9 +56,10 @@ time you open a file, however you left it. WoodSketch saves which folders were f
 drawing, so the tree is the shape you left it in. Folding a folder isn't an edit — it starts no
 undo step and puts no `*` in the title — any more than orbiting the view is.
 
-**Shift gathers tags.** `Select All Tagged` replaces the selection, as you would expect. Hold
-Shift and it adds instead, so you can collect several tags into one selection a tag at a time:
-right-click Rafters and select, then Shift and right-click Joists and select, and you have both.
+**Shift gathers tags and materials.** `Select All Tagged` replaces the selection, as you would
+expect. Hold Shift and it adds instead, so you can collect several tags into one selection a tag
+at a time: right-click Rafters and select, then Shift and right-click Joists and select, and you
+have both. The Materials panel's `Select All with This Material` works the same way.
 
 **A comma is a decimal point.** Half the world writes `38,5`, so `38,5` is thirty-eight and a
 half. Which means a comma can't quietly be a separator: to type a list of lengths, use a

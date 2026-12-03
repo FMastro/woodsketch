@@ -2891,12 +2891,16 @@ fn the_select_submenu_grows_the_selection_from_the_right_click_menu() {
 }
 
 /// Open the right-click menu's `Select` submenu. Its label alone can't find it: the toolbar's
-/// Select *tool* is called that too, so the one in the menu is picked out by being near where
-/// the menu was opened.
+/// Select *tool* is called that too, and so is the item above it in the menu, so the submenu is
+/// the nearest to where the menu was opened once that item is out of the way.
 fn open_select_submenu(harness: &mut Harness<'_, WoodSketchApp>, near: egui::Pos2) {
+    // `Select All with Same Tag` sits just above it in the menu and answers the same query, so
+    // it is taken out by rect -- there being no way to read a node's label back.
+    let longer: Vec<egui::Rect> = harness.query_all_by_label_contains("Select All with Same Tag").map(|n| n.rect()).collect();
     let item = harness
         .get_all_by_label_contains("Select")
         .map(|n| n.rect())
+        .filter(|rect| !longer.contains(rect))
         .min_by(|a, b| a.center().distance(near).total_cmp(&b.center().distance(near)))
         .expect("a Select item somewhere");
     harness.get_all_by_label_contains("Select").find(|n| n.rect() == item).expect("still there").click();
@@ -3082,6 +3086,76 @@ fn everything_with_a_tag_can_be_selected_again_from_the_panel_or_the_right_click
     harness.run();
     assert!(harness.state().document().selection().is_empty());
     assert!(harness.state().tools().status().contains("hidden"), "{}", harness.state().tools().status());
+}
+
+/// "Select all the walnut" is the same question as "select all the rafters", and it is asked the
+/// same two ways: from the Materials panel's own row, and from the drawing's right-click Select
+/// submenu. Shift gathers there too.
+#[test]
+fn everything_painted_with_one_material_can_be_selected_again_from_the_panel_or_the_right_click_menu() {
+    use egui_kittest::kittest::Queryable;
+    use glam::DVec3;
+
+    let mut harness = app();
+    let (a, b, c) = {
+        let doc = harness.state_mut().document_mut();
+        let a = add_board(doc, DVec3::ZERO, 96.0, 5.5, 1.5);
+        let b = add_board(doc, DVec3::X * 16.0, 96.0, 5.5, 1.5);
+        let c = add_board(doc, DVec3::X * 32.0, 96.0, 5.5, 1.5);
+        let walnut = doc.add_material(woodsketch_doc::MaterialKind::SolidWood);
+        doc.edit_material(walnut, |m| m.name = "Walnut".to_owned());
+        let maple = doc.add_material(woodsketch_doc::MaterialKind::SolidWood);
+        doc.edit_material(maple, |m| m.name = "Maple".to_owned());
+        assert_eq!(doc.paint(&[a, b], Some(walnut)), 2);
+        assert_eq!(doc.paint(&[c], Some(maple)), 1);
+        doc.selection_mut().clear();
+        (a, b, c)
+    };
+    harness.run();
+
+    // The Materials panel: right-click the material's name, then Select All with This Material.
+    let row = harness.get_by_label("Walnut").rect().center();
+    secondary_click(&mut harness, row);
+    harness.run();
+    harness.get_by_label("Select All with This Material").click();
+    harness.run();
+    assert_eq!(harness.state().document().selection().iter().collect::<Vec<_>>(), vec![a, b], "both walnut boards, not the maple one");
+    assert!(harness.state().tools().status().contains("Selected 2 things painted Walnut"), "{}", harness.state().tools().status());
+
+    // Shift and Select on another material gathers the two into one selection, as it does for
+    // tags. Shift is read when the item is clicked, so it is held down across the menu.
+    let row = harness.get_by_label("Maple").rect().center();
+    secondary_click(&mut harness, row);
+    harness.run();
+    let item = harness.get_by_label("Select All with This Material").rect().center();
+    harness.event(Event::ModifiersChanged(Modifiers::SHIFT));
+    harness.event(Event::PointerButton { pos: item, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::SHIFT });
+    harness.event(Event::PointerButton { pos: item, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::SHIFT });
+    harness.run();
+    harness.event(Event::ModifiersChanged(Modifiers::NONE));
+    harness.run();
+    let mut held: Vec<_> = harness.state().document().selection().iter().collect();
+    held.sort_by_key(|e| format!("{e:?}"));
+    let mut wanted = vec![a, b, c];
+    wanted.sort_by_key(|e| format!("{e:?}"));
+    assert_eq!(held, wanted, "walnut and maple, gathered a material at a time");
+    assert!(harness.state().tools().status().contains("3 selected"), "{}", harness.state().tools().status());
+
+    // The drawing's own right-click menu, with one walnut board selected: take its mates with it.
+    {
+        let doc = harness.state_mut().document_mut();
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([b]);
+    }
+    harness.run();
+    // Over the sky, so the right-click opens the menu without picking something else.
+    let middle = egui::pos2(360.0, 120.0);
+    secondary_click(&mut harness, middle);
+    assert_eq!(harness.state().document().selection().iter().collect::<Vec<_>>(), vec![b], "nothing up there to re-pick");
+    open_select_submenu(&mut harness, middle);
+    harness.get_by_label("All with same Material").click();
+    harness.run();
+    assert_eq!(harness.state().document().selection().iter().collect::<Vec<_>>(), vec![a, b], "both walnut boards");
 }
 
 /// Entity Info's tag and material pickers: with more than a handful of either, type a few

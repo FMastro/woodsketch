@@ -361,7 +361,7 @@ materials-add-hint = Add a material
 materials-none = No material (default)
 materials-none-hint = The plain default look. Painting with it removes paint. It isn't a material you can edit: add one with +.
 # $kind is the sort of material (Solid wood, Sheet good); $pencil is the pencil icon.
-materials-paint-hint = { $kind }. Click to paint with it; { $pencil } to edit it.
+materials-paint-hint = { $kind }. Click to paint with it; right-click to select everything painted with it; { $pencil } to edit it.
 materials-edit-hint = Edit this material
 materials-filter-hint = Filter
 filter-clear = Clear the filter
@@ -1252,3 +1252,25 @@ viewport-select-connected-faces-hint = Also select the faces touching the select
 viewport-select-connected = All Connected
 viewport-select-connected-hint = Select everything joined to what is selected, as far as it goes.
 viewport-select-submenu = Select
+viewport-select-same-material = All with same Material
+viewport-select-same-material-hint = Select everything painted with the same material as this.
+materials-select-painted = Select All with This Material
+materials-select-painted-hint = Everything painted with it in whatever you have open. Hold Shift to add it to what is already selected.
+tools-painted-selected = { $count ->
+    [one] Selected the one thing painted { $material }.
+   *[other] Selected { $count } things painted { $material }.
+}
+tools-painted-selected-and-more = { $count ->
+    [one] Selected the one thing painted { $material } out here. More is painted it inside groups: open one to select those.
+   *[other] Selected { $count } things painted { $material } out here. More is painted it inside groups: open one to select those.
+}
+tools-painted-added = { $count ->
+    [one] Added one thing painted { $material }. { $total } selected.
+   *[other] Added { $count } things painted { $material }. { $total } selected.
+}
+tools-painted-added-and-more = { $count ->
+    [one] Added one thing painted { $material }. { $total } selected; more is inside groups.
+   *[other] Added { $count } things painted { $material }. { $total } selected; more is inside groups.
+}
+tools-painted-none = Nothing out here is painted { $material }.
+tools-painted-only-elsewhere = Nothing out here is painted { $material }, but things inside groups are: open one to select those.

@@ -45,7 +45,7 @@ pub use model::{EPS, Edge, EdgeId, Entity, Face, FaceEntry, FaceId, Guide, Guide
 pub use offset::OffsetError;
 pub use push_pull::PushPullError;
 pub use scene::{
-    Container, Definition, DefinitionId, DefinitionKind, Instance, InstanceId, Material, MaterialId, MaterialKind, Owner, Purged, Scene, Statistics, Tag,
-    TagId, View,
+    Container, DEFAULT_PAINT, Definition, DefinitionId, DefinitionKind, Instance, InstanceId, Material, MaterialId, MaterialKind, Owner, Placed, Purged, Scene,
+    Statistics, Tag, TagId, UNTAGGED, View,
 };
 pub use transform::{MoveError, mirroring, rotation, scaling};

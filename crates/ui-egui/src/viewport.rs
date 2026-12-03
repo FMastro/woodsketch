@@ -885,7 +885,11 @@ fn context_menu(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) -> boo
     // SketchUp's Select submenu, offered on geometry and gated the way SketchUp gates it:
     // Bounding Edges where a face is selected, Connected Faces where an edge is, All Connected
     // for either. Each grows the selection rather than replacing it.
-    if faces > 0 || edges > 0 {
+    // All with same Material joins them, which is where SketchUp keeps it too. It is offered
+    // wherever the selection agrees on a material, groups included, so it shows for a painted
+    // board as well as for a painted face.
+    let painted = doc.selection_material().flatten();
+    if faces > 0 || edges > 0 || painted.is_some() {
         ui.menu_button(t!("viewport-select-submenu"), |ui| {
             if faces > 0 && ui.button(t!("viewport-select-bounding-edges")).on_hover_text(t!("viewport-select-bounding-edges-hint")).clicked() {
                 tools.select_bounding_edges(doc);
@@ -895,8 +899,14 @@ fn context_menu(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) -> boo
                 tools.select_connected_faces(doc);
                 ui.close();
             }
-            if ui.button(t!("viewport-select-connected")).on_hover_text(t!("viewport-select-connected-hint")).clicked() {
+            if (faces > 0 || edges > 0) && ui.button(t!("viewport-select-connected")).on_hover_text(t!("viewport-select-connected-hint")).clicked() {
                 tools.select_connected(doc);
+                ui.close();
+            }
+            if let Some(material) = painted
+                && ui.button(t!("viewport-select-same-material")).on_hover_text(t!("viewport-select-same-material-hint")).clicked()
+            {
+                tools.select_painted(doc, material, ui.input(|i| i.modifiers.shift));
                 ui.close();
             }
         });

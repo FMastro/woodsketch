@@ -17,6 +17,8 @@ const USAGE: &str = "woodsketch-cli: WoodSketch from the command line.
 
   build <recipe.json> [-o drawing.woodsketch]   build a drawing from a project recipe
   summary <drawing>                             size, parts, joints, movement warnings
+  select <drawing> [--tag Rafters] [--material Walnut] [--invert]
+                                                which groups carry a tag or are painted with a material
   cutlist <drawing> [--csv]                     the cut list (text or CSV)
   cutsheet <drawing> -o sheet.html              printable cut sheet: parts, what to buy, diagrams
   buildsheets <drawing> -o sheets.html          a page per part, then how it goes together
@@ -55,6 +57,12 @@ struct Args<'a> {
     /// Fit the drawing to this much of the frame, instead of where Zoom Extents puts it.
     fit: Option<f32>,
     highlight: Vec<String>,
+    /// `select`: the tag to ask for (`Untagged` for no tag; a folder means every tag in it).
+    tag: Option<&'a str>,
+    /// `select`: the material to ask for (`Default` for no paint).
+    material: Option<&'a str>,
+    /// `select`: everything that *doesn't* match, which is Invert Selection.
+    invert: bool,
 }
 
 fn options(rest: &[String]) -> Result<Args<'_>, String> {
@@ -70,6 +78,9 @@ fn options(rest: &[String]) -> Result<Args<'_>, String> {
         no_axes: false,
         fit: None,
         highlight: Vec::new(),
+        tag: None,
+        material: None,
+        invert: false,
     };
     let mut i = 0;
     while i < rest.len() {
@@ -106,6 +117,15 @@ fn options(rest: &[String]) -> Result<Args<'_>, String> {
                 args.fit = Some(fit);
                 i += 1;
             }
+            "--tag" => {
+                args.tag = Some(value()?);
+                i += 1;
+            }
+            "--material" => {
+                args.material = Some(value()?);
+                i += 1;
+            }
+            "--invert" => args.invert = true,
             "--dark" => args.dark = true,
             "--no-axes" => args.no_axes = true,
             "--csv" => args.csv = true,
@@ -137,6 +157,7 @@ fn run(args: &[String]) -> Result<(), String> {
             print!("{}", recipe::summary(&doc));
         }
         "summary" => print!("{}", recipe::summary(&load(Path::new(input()?))?)),
+        "select" => print!("{}", select_text(&load(Path::new(input()?))?, a.tag, a.material, a.invert)),
         "cutlist" => {
             let doc = load(Path::new(input()?))?;
             let list = cutlist::cut_list(doc.scene());
@@ -287,6 +308,47 @@ pub fn cut_list_text(list: &cutlist::CutList, scene: &woodsketch_doc::Scene) -> 
     if out.is_empty() {
         out.push_str("No parts yet.\n");
     }
+    out
+}
+
+/// What a selection is without a window: the groups and components an agent asked for, by the
+/// names the other commands and tools take. Identical placements are counted together, as the cut
+/// list counts parts, so four legs read as four rather than as four lines.
+pub fn select_text(doc: &Document, tag: Option<&str>, material: Option<&str>, invert: bool) -> String {
+    use woodsketch_doc::{DEFAULT_PAINT, Placed, UNTAGGED};
+    let found = doc.scene().select(tag, material, invert);
+    let total = doc.scene().placed().len();
+    let mut rows: Vec<(Placed, usize)> = Vec::new();
+    for thing in found {
+        match rows.iter_mut().find(|(seen, _)| *seen == thing) {
+            Some((_, count)) => *count += 1,
+            None => rows.push((thing, 1)),
+        }
+    }
+    let mut out = String::new();
+    for (thing, count) in &rows {
+        let times = if *count > 1 { format!(" x{count}") } else { String::new() };
+        let inside = if thing.inside.is_empty() { String::new() } else { format!(" in {}", thing.inside.join(" / ")) };
+        let hidden = if thing.hidden { ", hidden" } else { "" };
+        out.push_str(&format!(
+            "{}{times}{inside}: tagged {}, painted {}{hidden}
+",
+            thing.name,
+            thing.tag.as_deref().unwrap_or(UNTAGGED),
+            thing.material.as_deref().unwrap_or(DEFAULT_PAINT)
+        ));
+    }
+    let things: usize = rows.iter().map(|(_, count)| count).sum();
+    if things == 0 {
+        out.push_str(
+            "Nothing matches.
+",
+        );
+    }
+    out.push_str(&format!(
+        "{things} of {total} groups and components in the drawing.
+"
+    ));
     out
 }
 

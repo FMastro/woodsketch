@@ -257,6 +257,32 @@ impl Container {
 }
 
 /// What a drawing is made of (Model Info > Statistics).
+/// The word for carrying no tag, as the Tags panel shows it.
+pub const UNTAGGED: &str = "Untagged";
+/// The word for wearing no paint, as Entity Info shows it.
+pub const DEFAULT_PAINT: &str = "Default";
+/// What `tag_path` puts between a folder and the tag inside it.
+const TAG_SEPARATOR: &str = " / ";
+
+/// One group or component as it stands in the drawing: what it is called, what it is inside,
+/// and what it carries. A placement, not a definition, so a component placed four times is here
+/// four times -- which is what "select all the walnut" is counting.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placed {
+    /// The definition's name: the part name the cut list and every tool takes.
+    pub name: String,
+    /// The groups it sits inside, outermost first, so two parts of one name are told apart.
+    pub inside: Vec<String>,
+    /// The tag it carries as `Folder / Tag`; `None` is Untagged.
+    pub tag: Option<String>,
+    /// What it is painted: its own paint, else the nearest group's. `None` is the default.
+    pub material: Option<String>,
+    /// Not in the drawing as it stands -- hidden itself, inside something hidden, or carrying a
+    /// tag that is off. Said rather than left out, since a program asking what is walnut wants
+    /// the lot.
+    pub hidden: bool,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Statistics {
     pub edges: usize,
@@ -448,6 +474,69 @@ impl Scene {
 
     /// What the drawing is made of, for Model Info > Statistics -- the same place SketchUp keeps
     /// the count beside the Purge Unused button, so you can see what the purge took.
+    /// Every group and component in the whole drawing, at any depth, with what it carries.
+    pub fn placed(&self) -> Vec<Placed> {
+        let mut found = Vec::new();
+        self.place_into(&self.root, &[], None, false, &mut found);
+        found
+    }
+
+    fn place_into(&self, container: &Container, inside: &[String], paint: Option<MaterialId>, hidden: bool, found: &mut Vec<Placed>) {
+        for (_, instance) in container.instances() {
+            let Some(def) = self.definition(instance.definition) else { continue };
+            // A group's paint shows on everything inside it that has none of its own, so that is
+            // what the thing is painted, and it is carried down.
+            let paint = instance.material.or(paint);
+            let hidden = hidden || !self.is_visible(instance);
+            found.push(Placed {
+                name: def.name.clone(),
+                inside: inside.to_vec(),
+                tag: instance.tag.map(|t| self.tag_path(t)),
+                material: paint.and_then(|m| self.material(m)).map(|m| m.name.clone()),
+                hidden,
+            });
+            let mut deeper = inside.to_vec();
+            deeper.push(def.name.clone());
+            self.place_into(&def.container, &deeper, paint, hidden, found);
+        }
+    }
+
+    /// "Select all the walnut", "select all the rafters", for a program rather than a window:
+    /// every group and component carrying `tag` and painted with `material` (`None` either way
+    /// means any), or everything else when `invert` -- which is Invert Selection.
+    ///
+    /// It reaches the whole drawing at any depth, which no selection in the window can: a
+    /// selection holds entities of one container, so a tag or a material used both at the top
+    /// level and inside a group is only ever half caught there (SketchUp's own shortfall, which
+    /// the window says out loud). A program has no container open, so there is nothing to scope
+    /// it to and nothing left behind.
+    ///
+    /// Both are names, matched whole with case ignored: a tag by its own name, its
+    /// `Folder / Tag` path, or the name of a folder it is under (as the Tags panel's own Select
+    /// takes a folder to mean every tag in it). `Untagged` and `Default` are the words for
+    /// carrying no tag and wearing no paint, which is how you find what you forgot.
+    pub fn select(&self, tag: Option<&str>, material: Option<&str>, invert: bool) -> Vec<Placed> {
+        let wanted = |thing: &Placed| {
+            let tag_fits = match (tag, thing.tag.as_deref()) {
+                (None, _) => true,
+                (Some(want), None) => want.eq_ignore_ascii_case(UNTAGGED),
+                (Some(want), Some(path)) => {
+                    let leaf = path.rsplit(TAG_SEPARATOR).next().unwrap_or(path);
+                    path.eq_ignore_ascii_case(want)
+                        || leaf.eq_ignore_ascii_case(want)
+                        || path.to_lowercase().starts_with(&format!("{}{TAG_SEPARATOR}", want.to_lowercase()))
+                }
+            };
+            let paint_fits = match (material, thing.material.as_deref()) {
+                (None, _) => true,
+                (Some(want), None) => want.eq_ignore_ascii_case(DEFAULT_PAINT),
+                (Some(want), Some(name)) => name.eq_ignore_ascii_case(want),
+            };
+            tag_fits && paint_fits
+        };
+        self.placed().into_iter().filter(|thing| wanted(thing) != invert).collect()
+    }
+
     pub fn statistics(&self) -> Statistics {
         let containers = || std::iter::once(&self.root).chain(self.definitions.iter().map(|(_, d)| &d.container));
         let (mut groups, mut components) = (0, 0);
@@ -1008,6 +1097,67 @@ mod tests {
         let face = container.model.add_rectangle(at, DVec3::X * 1.5, DVec3::Y * 3.5, DVec3::Z).unwrap();
         container.model.push_pull(face, 96.0).unwrap();
         container.model.connected(Entity::Face(face)).into_iter().collect()
+    }
+
+    /// What stands in for a selection outside the window: the same two questions -- which things
+    /// carry this tag, which are painted this -- asked of the whole drawing at once, because a
+    /// program has no container open to scope them to.
+    #[test]
+    fn a_program_asks_the_whole_drawing_what_is_walnut_and_what_is_tagged() {
+        let mut scene = Scene::default();
+        let walnut = scene.add_material(Material::new("Walnut", [110, 74, 46], MaterialKind::SolidWood, true));
+        let maple = scene.add_material(Material::new("Maple", [235, 210, 160], MaterialKind::SolidWood, true));
+        let roof = scene.add_tag_folder("Roof", None);
+        let rafters = scene.add_tag("Rafters");
+        assert!(scene.move_tag(rafters, Some(roof)));
+
+        // A walnut rafter out at the top level, and a case holding a maple one inside it, so a
+        // tag and a material are each used in two containers -- where the window can only ever
+        // catch half.
+        let out = board(&mut scene.root, DVec3::ZERO);
+        let out = scene.group(&[], &out, DefinitionKind::Group).unwrap();
+        scene.root.instance_mut(out).unwrap().tag = Some(rafters);
+        scene.root.instance_mut(out).unwrap().material = Some(walnut);
+        scene.definition_mut(scene.root.instance(out).unwrap().definition).unwrap().name = "Rafter".to_owned();
+
+        let inner = board(&mut scene.root, DVec3::X * 20.0);
+        let inner = scene.group(&[], &inner, DefinitionKind::Group).unwrap();
+        scene.definition_mut(scene.root.instance(inner).unwrap().definition).unwrap().name = "Rafter".to_owned();
+        let case = scene.group(&[], &[Entity::Instance(inner)], DefinitionKind::Group).unwrap();
+        scene.definition_mut(scene.root.instance(case).unwrap().definition).unwrap().name = "Case".to_owned();
+        let within = scene.definition(scene.root.instance(case).unwrap().definition).unwrap().container.instances().next().unwrap().0;
+        let def = scene.root.instance(case).unwrap().definition;
+        let held = scene.definition_mut(def).unwrap().container.instance_mut(within).unwrap();
+        held.tag = Some(rafters);
+        held.material = Some(maple);
+
+        let names = |found: &[Placed]| found.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&scene.placed()), vec!["Rafter", "Case", "Rafter"], "every placement, the nested one included");
+
+        let walnut_things = scene.select(None, Some("walnut"), false);
+        assert_eq!(names(&walnut_things), vec!["Rafter"], "case ignored");
+        assert_eq!(walnut_things[0].tag.as_deref(), Some("Roof / Rafters"), "the tag said with the folder it lives in");
+
+        let tagged = scene.select(Some("Rafters"), None, false);
+        assert_eq!(names(&tagged), vec!["Rafter", "Rafter"], "both, in two containers: no selection could hold these at once");
+        assert_eq!(tagged[1].inside, vec!["Case"], "where the second one lives");
+        assert_eq!(tagged[1].material.as_deref(), Some("Maple"));
+        assert_eq!(names(&scene.select(Some("Roof"), None, false)), vec!["Rafter", "Rafter"], "a folder means every tag in it");
+        assert_eq!(names(&scene.select(Some("Roof / Rafters"), None, false)), vec!["Rafter", "Rafter"], "or its whole path");
+
+        // Both at once, and the two words for carrying nothing.
+        assert_eq!(names(&scene.select(Some("Rafters"), Some("Maple"), false)), vec!["Rafter"]);
+        assert_eq!(names(&scene.select(Some(UNTAGGED), None, false)), vec!["Case"], "what you forgot to tag");
+        assert_eq!(names(&scene.select(None, Some(DEFAULT_PAINT), false)), vec!["Case"], "what you forgot to paint");
+
+        // Inverted: everything else, which is Invert Selection.
+        assert_eq!(names(&scene.select(None, Some("Walnut"), true)), vec!["Case", "Rafter"]);
+
+        // A hidden thing is listed and marked, not left out: a program asking what is walnut
+        // wants the lot, and the window's own Select leaves hidden things be.
+        scene.tag_mut(rafters).unwrap().visible = false;
+        let all = scene.select(Some("Rafters"), None, false);
+        assert!(all.iter().all(|p| p.hidden), "the tag is off, so neither is in the drawing as it stands");
     }
 
     #[test]

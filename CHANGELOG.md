@@ -17,9 +17,13 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 - **Invert Selection** - `Edit > Invert Selection`, or `Ctrl+Shift+I` as in SketchUp: everything
   that isn't selected becomes the selection. The other half of selecting by tag.
-- **The Select submenu** - right-click geometry for `Bounding Edges` (the edges around the faces
-  you have), `Connected Faces` (the faces touching the edges you have) and `All Connected` (the
-  whole shell). Each adds to the selection rather than replacing it.
+- **The Select submenu** - right-click for `Bounding Edges` (the edges around the faces you have),
+  `Connected Faces` (the faces touching the edges you have), `All Connected` (the whole shell) and
+  `All with same Material`. Each adds to the selection rather than replacing it.
+- **Select all the walnut** - right-click a material in the Materials panel to select everything
+  painted with it, the way a tag's things come back from the Tags panel. Shift gathers two.
+- **Agents can ask what is what** - `woodsketch-cli select --tag Rafters --material Walnut` and the
+  MCP tool of the same name answer with the part names the other tools take.
 
 ## 0.1.99
 

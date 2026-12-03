@@ -90,7 +90,7 @@ impl MaterialsPanel {
             }
             for (id, material) in mine {
                 // Indented under the heading, so the group reads as one thing.
-                self.row(ui, tools, *id, material, if headings { 12.0 } else { 0.0 });
+                self.row(ui, doc, tools, *id, material, if headings { 12.0 } else { 0.0 });
             }
         }
 
@@ -126,7 +126,7 @@ impl MaterialsPanel {
     }
 
     /// One material: its colour, its name to paint with, and the pencil that opens the editor.
-    fn row(&mut self, ui: &mut egui::Ui, tools: &mut Tools, id: MaterialId, material: &Material, indent: f32) {
+    fn row(&mut self, ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools, id: MaterialId, material: &Material, indent: f32) {
         ui.horizontal(|ui| {
             ui.add_space(indent);
             swatch(ui, material.color);
@@ -134,6 +134,15 @@ impl MaterialsPanel {
             let response = ui
                 .selectable_label(active, &material.name)
                 .on_hover_text(t!("materials-paint-hint", "kind" => material.kind.name(), "pencil" => ph::PENCIL_SIMPLE));
+            // SketchUp's own Materials panel selects from this same right-click, and the Tags
+            // panel beside this one selects a tag's things from its row, so this is where a hand
+            // already goes. Shift gathers, exactly as it does there.
+            response.context_menu(|ui| {
+                if ui.button(t!("materials-select-painted")).on_hover_text(t!("materials-select-painted-hint")).clicked() {
+                    tools.select_painted(doc, id, ui.input(|i| i.modifiers.shift));
+                    ui.close();
+                }
+            });
             if response.clicked() {
                 activate(tools, Some(id));
                 self.editing = Some(id);

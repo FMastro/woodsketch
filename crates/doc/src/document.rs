@@ -710,6 +710,44 @@ impl Document {
         (edited.is_some() && used(&scene.root)) || scene.definitions().any(|(id, d)| Some(id) != edited && used(&d.container))
     }
 
+    /// Select everything in the container being edited that is painted with `material`: the faces
+    /// painted with it and the groups and components painted with it -- SketchUp's Select > All
+    /// with same Material, and the Select on a row of its Materials panel. "Select all the walnut"
+    /// is the same question as "select all the rafters", so this is [`Document::select_tagged`]'s
+    /// twin and behaves as it does: `adding` gathers instead of replacing, hidden things are left
+    /// out, and the count is how many this material put in.
+    ///
+    /// Painted *with* means painted directly, which is what the Paint Bucket set: a face left
+    /// unpainted inside a walnut group shows walnut but belongs to the group, and taking it on its
+    /// own would be a selection nobody asked for.
+    pub fn select_painted(&mut self, material: MaterialId, adding: bool) -> usize {
+        let scene = &self.state.scene;
+        let container = scene.container(&self.state.path).expect("the editing path stays valid");
+        let faces = container.model.faces().filter(|(_, f)| f.material == Some(material)).map(|(id, _)| Entity::Face(id));
+        let instances = container.instances().filter(|(_, inst)| inst.material == Some(material) && scene.is_visible(inst)).map(|(id, _)| Entity::Instance(id));
+        let found: Vec<Entity> = faces.chain(instances).collect();
+        let count = found.len();
+        let selection = self.selection_mut();
+        if !adding {
+            selection.clear();
+        }
+        selection.extend(found);
+        count
+    }
+
+    /// Whether anything painted with `material` sits in a container other than the one being
+    /// edited, where one selection can't reach it. The same shortfall tags have, said out loud
+    /// for the same reason -- and the one SketchUp's own users report as "it only works within
+    /// the same group".
+    pub fn painted_elsewhere(&self, material: MaterialId) -> bool {
+        let scene = &self.state.scene;
+        let edited = self.edited_definition();
+        let used = |container: &Container| {
+            container.model.faces().any(|(_, f)| f.material == Some(material)) || container.instances().any(|(_, i)| i.material == Some(material))
+        };
+        (edited.is_some() && used(&scene.root)) || scene.definitions().any(|(id, d)| Some(id) != edited && used(&d.container))
+    }
+
     /// The definition whose container is being edited; `None` at the top level.
     fn edited_definition(&self) -> Option<DefinitionId> {
         let scene = &self.state.scene;
@@ -1767,6 +1805,62 @@ mod tests {
         // Adding the same tag twice doesn't double-count it.
         assert_eq!(doc.select_tagged(&[Some(joists)], true), 1);
         assert_eq!(doc.selection().len(), 1, "already in the selection");
+    }
+
+    #[test]
+    fn everything_painted_with_one_material_selects_again_and_shift_gathers_two() {
+        let mut doc = Document::default();
+        let (a, b) = two_groups(&mut doc);
+        let walnut = doc.add_material(MaterialKind::SolidWood);
+        let maple = doc.add_material(MaterialKind::SolidWood);
+        doc.paint(&[Entity::Instance(a), Entity::Instance(b)], Some(walnut));
+        // A loose face painted too, since faces carry their own paint as well as groups do.
+        let loose = doc.edit(|m| m.add_rectangle(DVec3::X * 40.0, DVec3::X * 6.0, DVec3::Y * 6.0, DVec3::Z)).unwrap();
+        doc.paint(&[Entity::Face(loose)], Some(maple));
+        doc.selection_mut().clear();
+
+        assert_eq!(doc.select_painted(walnut, false), 2, "both walnut boards");
+        assert_eq!(doc.selection().len(), 2);
+        assert!(!doc.painted_elsewhere(walnut), "nothing walnut inside a group");
+
+        // Shift: the maple face joins them rather than replacing them, as a second tag does.
+        assert_eq!(doc.select_painted(maple, true), 1, "what this material put in, not the total");
+        assert_eq!(doc.selection().len(), 3, "both materials held at once");
+
+        // Without Shift it replaces.
+        assert_eq!(doc.select_painted(maple, false), 1);
+        assert_eq!(doc.selection(), &{
+            let mut only = Selection::default();
+            only.extend([Entity::Face(loose)]);
+            only
+        });
+
+        // Asking twice doesn't double-count.
+        assert_eq!(doc.select_painted(maple, true), 1);
+        assert_eq!(doc.selection().len(), 1, "already in the selection");
+    }
+
+    #[test]
+    fn walnut_inside_a_group_is_reported_rather_than_half_selected() {
+        let mut doc = Document::default();
+        let (a, b) = two_groups(&mut doc);
+        let walnut = doc.add_material(MaterialKind::SolidWood);
+        doc.paint(&[Entity::Instance(a)], Some(walnut));
+        // The second board painted walnut inside a group of its own, where no one selection
+        // reaches both -- SketchUp's own shortfall, which we say instead of coming up short.
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([Entity::Instance(b)]);
+        let outer = doc.group_selection(DefinitionKind::Group).unwrap();
+        assert!(doc.enter(outer), "into the group");
+        let inner: Vec<InstanceId> = doc.container().instances().map(|(id, _)| id).collect();
+        doc.paint(&inner.iter().copied().map(Entity::Instance).collect::<Vec<_>>(), Some(walnut));
+
+        assert_eq!(doc.select_painted(walnut, false), 1, "the one in here");
+        assert!(doc.painted_elsewhere(walnut), "the one out at the top level");
+
+        doc.exit();
+        assert_eq!(doc.select_painted(walnut, false), 1, "the one out here");
+        assert!(doc.painted_elsewhere(walnut), "the one inside the group");
     }
 
     #[test]

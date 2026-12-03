@@ -228,6 +228,16 @@ fn tools() -> Vec<Value> {
         tool("save", "Save the current drawing as a .woodsketch file (the WoodSketch app opens it).", json!({ "path": path }), &["path"]),
         tool("summary", "The current drawing's overall size, parts by material with sizes, joints and wood movement warnings.", json!({}), &[]),
         tool(
+            "select",
+            "Which groups and components carry a tag or are painted with a material, by the names the other tools take: the whole drawing, at any depth. With neither, everything in it. \"Untagged\" and \"Default\" are the words for carrying no tag and wearing no paint, which is how to find what was missed.",
+            json!({
+                "tag": { "type": "string", "description": "A tag's name or Folder / Tag path (a folder means every tag in it), or \"Untagged\"" },
+                "material": { "type": "string", "description": "A material's name, or \"Default\" for unpainted" },
+                "invert": { "type": "boolean", "description": "Everything that doesn't match instead" }
+            }),
+            &[],
+        ),
+        tool(
             "cut_list",
             "The current drawing's cut list: each material's parts (label, name, count, length x width x thickness), and hardware.",
             json!({ "format": { "type": "string", "enum": ["text", "csv"] } }),
@@ -431,6 +441,9 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
                 Ok(text(format!("Saved {}.{following}{over}", to.display()), false))
             }
             "summary" => Ok(text(recipe::summary(current()?), false)),
+            "select" => {
+                Ok(text(crate::select_text(current()?, args["tag"].as_str(), args["material"].as_str(), args["invert"].as_bool().unwrap_or(false)), false))
+            }
             "cut_list" => {
                 let doc = current()?;
                 let list = cutlist::cut_list(doc.scene());
@@ -510,6 +523,45 @@ mod tests {
 
     fn said(result: &Value) -> &str {
         result["content"][0]["text"].as_str().unwrap_or("")
+    }
+
+    /// An agent has no selection to make, so "select all the walnut" is a question answered with
+    /// names -- the names its other tools take. The whole drawing, at any depth, since there is
+    /// no container open to scope it to.
+    #[test]
+    fn an_agent_asks_what_carries_a_tag_and_what_is_painted_with_a_material() {
+        let mut session = Session::default();
+        let recipe = json!({
+            "materials": [{ "id": "walnut", "library": "Walnut" }, { "id": "ply", "library": "Baltic Birch Plywood" }],
+            "tags": [{ "name": "Carcass" }, { "name": "Shelves" }],
+            "parts": [
+                { "name": "Side", "material": "walnut", "size": [30, 11.25, 0.75], "at": [0, 0, 0], "copies": [{ "name": "Side 2", "at": [20, 0, 0] }], "tag": "Carcass" },
+                { "name": "Shelf", "material": "walnut", "size": [20, 11.25, 0.75], "at": [0.75, 0, 12], "tag": "Shelves" },
+                { "name": "Back", "material": "ply", "size": [20, 30, 0.25], "at": [0.75, 11, 0], "tag": "Carcass" }
+            ]
+        });
+        let built = call_tool(&mut session, 1, "build", json!({ "recipe": recipe }));
+        assert_eq!(built["isError"], false, "{built}");
+
+        let walnut = said(&call_tool(&mut session, 2, "select", json!({ "material": "Walnut" }))).to_owned();
+        assert!(walnut.contains("Side x2"), "both copies counted: {walnut}");
+        assert!(walnut.contains("Shelf"), "{walnut}");
+        assert!(!walnut.contains("Back"), "the plywood one is not walnut: {walnut}");
+        assert!(walnut.contains("3 of 4"), "{walnut}");
+
+        let carcass = said(&call_tool(&mut session, 3, "select", json!({ "tag": "carcass" }))).to_owned();
+        assert!(carcass.contains("Side x2") && carcass.contains("Back"), "case ignored: {carcass}");
+        assert!(!carcass.contains("Shelf"), "{carcass}");
+
+        // Both at once, and everything else.
+        let both = said(&call_tool(&mut session, 4, "select", json!({ "tag": "Carcass", "material": "Walnut" }))).to_owned();
+        assert!(both.contains("Side x2") && !both.contains("Back"), "{both}");
+        let rest = said(&call_tool(&mut session, 5, "select", json!({ "material": "Walnut", "invert": true }))).to_owned();
+        assert!(rest.contains("Back") && !rest.contains("Side"), "{rest}");
+
+        // Nothing matching says so rather than answering with an empty list.
+        let none = said(&call_tool(&mut session, 6, "select", json!({ "material": "Teak" }))).to_owned();
+        assert!(none.contains("Nothing matches"), "{none}");
     }
 
     #[test]

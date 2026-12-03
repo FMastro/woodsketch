@@ -90,7 +90,7 @@ Choose the kind, set its sizes and joints, and the piece is **carried on the cur
 
 The drawing's materials, and the library to add from.
 
-Click one to paint with it. The **+** adds from the library or makes a new one. The editor below sets the name and colour, and the things cut lists need: the **type** (solid wood, sheet good, lumber, hardware or other), whether it has **grain**, and the **stock sizes** it is sold in, which override the drawing's defaults for that material. Solid wood and lumber also carry how far the species moves, which *Moves like* can borrow from a species you name.
+Click one to paint with it. The **+** adds from the library or makes a new one. The editor below sets the name and colour, and the things cut lists need: the **type** (solid wood, sheet good, lumber, hardware or other), whether it has **grain**, and the **stock sizes** it is sold in, which override the drawing's defaults for that material. Solid wood and lumber also carry how far the species moves, which *Moves like* can borrow from a species you name. Right-click a row for **Select All with This Material**, which picks up everything painted with it -- all the walnut -- in whatever you have open; hold Shift and it adds to the selection instead, so two materials can be gathered one at a time.
 
 ## <span id="panel-tags"></span>Tags
 
