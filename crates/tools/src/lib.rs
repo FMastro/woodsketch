@@ -1202,6 +1202,25 @@ impl Tools {
         }
     }
 
+    /// Select everything in the container being edited carrying one of `tags` (`None` in the list
+    /// is Untagged): SketchUp's Select All with Same Tag, and Select All Tagged in its Tags panel.
+    /// `name` is what to call them in the status bar -- a tag's path, a folder's, or Untagged.
+    pub fn select_tagged(&mut self, doc: &mut Document, tags: &[Option<woodsketch_doc::TagId>], name: &str) {
+        self.cancel();
+        // A hidden tag has nothing to take, and "nothing has that tag" would be the wrong reason.
+        if !tags.is_empty() && tags.iter().all(|t| matches!(t, Some(id) if !doc.scene().tag_shown(*id))) {
+            self.message = Some(t!("tools-tagged-hidden", "tag" => name.to_owned()));
+            return;
+        }
+        let found = doc.select_tagged(tags);
+        self.message = Some(match (found, doc.tagged_elsewhere(tags)) {
+            (0, false) => t!("tools-tagged-none", "tag" => name.to_owned()),
+            (0, true) => t!("tools-tagged-only-elsewhere", "tag" => name.to_owned()),
+            (count, false) => t!("tools-tagged-selected", "count" => count, "tag" => name.to_owned()),
+            (count, true) => t!("tools-tagged-selected-and-more", "count" => count, "tag" => name.to_owned()),
+        });
+    }
+
     /// Explode the selected groups and components back into loose geometry.
     pub fn explode(&mut self, doc: &mut Document) {
         self.cancel();

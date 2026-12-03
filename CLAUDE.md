@@ -479,6 +479,14 @@ add it there; when you finish an item, remove it.
 8. Tags (done): on groups/components only (SketchUp best practice); hidden tags drop their
    instances from the `View` (not drawn, picked or snapped). Tags panel (add, rename,
    show/hide, delete → Untagged) and Entity Info tag picker in the left sidebar.
+   **Everything with a tag selects again** (`Document::select_tagged`, SketchUp's Select All
+   Tagged on a Tags panel row and Select All with Same Tag on the drawing's right-click menu;
+   Untagged is a tag to ask for, which is how you find what you forgot to tag; a folder means
+   every tag under it, `Scene::tags_under`). A selection holds entities of **one container**, so
+   a tag used both at the top level and inside a group can only ever be half caught: rather than
+   quietly come up short the way SketchUp does, `Document::tagged_elsewhere` says the rest are
+   inside groups. Hidden tags select nothing and say that instead of "nothing has that tag",
+   since `changed()` drops what can't be seen from the selection at the next edit anyway.
 9. Materials (done): `Material` (name, color, kind, grained, thickness) on instances and faces;
    faces show their own paint, else the nearest painted group's (`View::face_material`). Paint
    Bucket (B, Alt samples), Materials panel (clicking one activates the Paint Bucket), Entity

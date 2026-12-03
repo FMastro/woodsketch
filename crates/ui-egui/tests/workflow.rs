@@ -2811,6 +2811,16 @@ fn tags_go_in_folders_and_a_hidden_folder_hides_them() {
     assert_eq!(harness.state().document().view().model().faces().count(), 0);
 }
 
+/// Right-click at `at`, leaving the menu it opens on screen.
+fn secondary_click(harness: &mut Harness<'_, WoodSketchApp>, at: egui::Pos2) {
+    harness.hover_at(at);
+    harness.run_steps(2);
+    for pressed in [true, false] {
+        harness.event(Event::PointerButton { pos: at, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+        harness.run_steps(2);
+    }
+}
+
 /// Press on `from`, move in steps to `to`, release there.
 fn drag(harness: &mut Harness<'_, WoodSketchApp>, from: egui::Pos2, to: egui::Pos2) {
     // Fixed steps: a hover tooltip keeps asking to repaint.
@@ -2865,6 +2875,72 @@ fn drag_a_tag_into_a_folder_and_back_out() {
     let to = harness.get_by_label("Untagged").rect().center();
     drag(&mut harness, from, to);
     assert_eq!(harness.state().document().scene().tag(joist).unwrap().parent, None, "dropped on Untagged");
+}
+
+/// Tag a run of boards and get them all back again: SketchUp's Select All Tagged, on the Tags
+/// panel's own menu, and Select All with Same Tag on the drawing's right-click menu. Asked for
+/// from the app -- tagging the rafters is only half a job if there is no way to pick them up
+/// again -- and the two routes go through one function, so this checks the pair of them.
+#[test]
+fn everything_with_a_tag_can_be_selected_again_from_the_panel_or_the_right_click_menu() {
+    use egui_kittest::kittest::Queryable;
+    use glam::DVec3;
+
+    let mut harness = app();
+    let (rafters, a, b, c) = {
+        let doc = harness.state_mut().document_mut();
+        let a = add_board(doc, DVec3::ZERO, 96.0, 5.5, 1.5);
+        let b = add_board(doc, DVec3::X * 16.0, 96.0, 5.5, 1.5);
+        let c = add_board(doc, DVec3::X * 32.0, 96.0, 5.5, 1.5);
+        let rafters = doc.add_tag();
+        doc.rename_tag(rafters, "Rafter");
+        doc.selection_mut().extend([a, b]);
+        assert_eq!(doc.tag_selection(Some(rafters)), 2);
+        doc.selection_mut().clear();
+        (rafters, a, b, c)
+    };
+    harness.run();
+
+    // The Tags panel: right-click the tag's name, then Select All Tagged.
+    let row = harness.get_by_label("Rafter").rect().center();
+    secondary_click(&mut harness, row);
+    snapshot(&mut harness, "select_all_tagged");
+    harness.get_by_label("Select All Tagged").click();
+    harness.run();
+    assert_eq!(harness.state().document().selection().iter().collect::<Vec<_>>(), vec![a, b], "both rafters, not the third board");
+    snapshot(&mut harness, "selected_by_tag");
+    assert!(harness.state().tools().status().contains("Selected 2 things tagged Rafter"), "{}", harness.state().tools().status());
+
+    // Untagged is a tag to ask for too: it is how you find what you forgot to tag.
+    let row = harness.get_by_label("Untagged").rect().center();
+    secondary_click(&mut harness, row);
+    harness.get_by_label("Select All Untagged").click();
+    harness.run();
+    assert_eq!(harness.state().document().selection().iter().collect::<Vec<_>>(), vec![c], "the one board with no tag");
+
+    // The drawing's own right-click menu, with one rafter selected: take its tag mates with it.
+    {
+        let doc = harness.state_mut().document_mut();
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([b]);
+    }
+    harness.run();
+    // Over the sky, so the right-click opens the menu without picking something else.
+    secondary_click(&mut harness, egui::pos2(360.0, 120.0));
+    assert_eq!(harness.state().document().selection().iter().collect::<Vec<_>>(), vec![b], "nothing up there to re-pick");
+    harness.get_by_label("Select All with Same Tag").click();
+    harness.run();
+    assert_eq!(harness.state().document().selection().iter().collect::<Vec<_>>(), vec![a, b]);
+
+    // Hidden, the tag has nothing to give, and says why rather than "nothing has that tag".
+    harness.state_mut().document_mut().set_tag_visible(rafters, false);
+    harness.run();
+    let row = harness.get_by_label("Rafter").rect().center();
+    secondary_click(&mut harness, row);
+    harness.get_by_label("Select All Tagged").click();
+    harness.run();
+    assert!(harness.state().document().selection().is_empty());
+    assert!(harness.state().tools().status().contains("hidden"), "{}", harness.state().tools().status());
 }
 
 #[test]

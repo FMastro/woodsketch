@@ -22,18 +22,18 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 5 | Agent-ready | 0 | Nothing outstanding; the live link was dropped |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
-| 8 | Importing | 222 | Gets people's existing models in |
+| 8 | Importing | 240 | Gets people's existing models in |
 | 9 | Cut list and materials | 179 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
 | 12 | Parts and boards | 11 | Small drawing conveniences |
-| 13 | Modeling tools | 116 | SketchUp parity for general modeling |
-| 14 | Groups, components and tags | 63 | Organizing bigger projects |
-| 15 | UI | 100 | Comfort and polish |
-| 16 | Rendering and performance | 66 | Only pressing for very big models |
+| 13 | Modeling tools | 129 | SketchUp parity for general modeling |
+| 14 | Groups, components and tags | 82 | Organizing bigger projects |
+| 15 | UI | 108 | Comfort and polish |
+| 16 | Rendering and performance | 79 | Only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1367** | |
+| | **All** | **1438** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -300,6 +300,10 @@ WoodSketch wrote the file.
 17. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
    come in as one level of groups, not nested ones.
 18. [2] The Start page's Import offers SketchUp models only; OBJ is File > Import OBJ Model.
+19. [5] A photo or drawing brought in as a reference to build over (SketchUp's File > Import
+    image): placed on a plane, scaled to a known dimension, snapped to.
+20. [13] DWG and DXF drawings in, for a plan from a client or a shop drawing someone else made
+    (we write DXF already; reading one is a different job). SketchUp Pro's main way in from CAD.
 
 ## 9. Cut list and materials
 1. [2] Warn when a part is thinner than the thinnest stock (it comes from it, silently, now).
@@ -332,6 +336,7 @@ WoodSketch wrote the file.
     across drawings, import and export them (the library is built in and fixed now).
 17. [13] A PDF written directly (the cut sheet is a web page printed from the browser now).
 18. [21] Textures: wood grain shown in the wood (color only now; grain shows as an arrow).
+    SketchUp's own textures (8.11), texture positioning and textures in exports (17.4) all wait on it.
 19. [21] Packing that's closer to optimal (heuristic now: several orders and rules, best kept).
 
 ## 10. Wood movement
@@ -381,38 +386,47 @@ circle or polygon's rim goes through a point passed over.
 ### Tools
 1. [2] Notes: a text size, and leader-less text pinned to the screen (SketchUp's screen text).
 2. [5] Walk: following the floor (steps up stairs, falls off ledges); it keeps its height now.
+3. [8] 3D Text (SketchUp's own tool): letters as real geometry, to raise or carve them. A carved
+   sign or a name on a box lid is a woodworking job, and nothing here can draw a letter.
+4. [5] The Axes tool: move and turn the drawing's red/green/blue axes, so typed lengths and
+   inference follow an angled part instead of the world (a group's own axes are the only answer
+   now, and only for a whole group).
 
 ### Circles and arcs
-3. [5] Arc: tangent inference.
-4. [8] Soften/Smooth per edge, and smooth shading (soft edges are worked out when drawing now,
+5. [5] Arc: tangent inference.
+6. [8] Soften/Smooth per edge, and smooth shading (soft edges are worked out when drawing now,
     facets are shaded flat).
-5. [13] Curves as one entity (a circle is 24 edges now; SketchUp selects it with one click and
+7. [13] Curves as one entity (a circle is 24 edges now; SketchUp selects it with one click and
     shows its radius and sides).
 
 ### Offset, Tape Measure, Scale, Rotate
-6. [3] Offset: rounded outward corners (always mitered now).
-7. [5] Offset holes too (only a face's outer outline now).
-8. [5] Offset a selection of connected edges (only faces now).
-9. [1] Tape Measure resize: ask first, as SketchUp does (it's one undo step now).
-10. [3] Scale grips as green boxes, hiding the ones facing away (red crosses now).
-11. [3] Scale: dragging a grip through the far side to mirror, and typing a negative factor
+8. [3] Offset: rounded outward corners (always mitered now).
+9. [5] Offset holes too (only a face's outer outline now).
+10. [5] Offset a selection of connected edges (only faces now).
+11. [1] Tape Measure resize: ask first, as SketchUp does (it's one undo step now).
+12. [3] Scale grips as green boxes, hiding the ones facing away (red crosses now).
+13. [3] Scale: dragging a grip through the far side to mirror, and typing a negative factor
     (both refused; Edit > Flip Along mirrors from the menu, and `mirroring` does the geometry).
-12. [8] Scale: a rotated group among several scaled together gets sheared (they use the
+14. [8] Scale: a rotated group among several scaled together gets sheared (they use the
     red/green/blue axes), and the cut list measures it only approximately.
 
 ### Geometry
-13. [5] Collinear leftovers: other merges (pulling part of a top up flush with a side) can still
+15. [5] Collinear leftovers: other merges (pulling part of a top up flush with a side) can still
     leave a corner on a straight edge (erasing a seam heals them).
-14. [8] Coplanar faces sharing an edge merge on their own (boards glued end to end keep a seam).
-15. [8] Move folds a face that would bend (adds a diagonal, as SketchUp does); refused now.
-16. [21] Auto-joining: moved or copied geometry welds to geometry it lands on (also pasted loose
+16. [8] Coplanar faces sharing an edge merge on their own (boards glued end to end keep a seam).
+17. [8] Move folds a face that would bend (adds a diagonal, as SketchUp does); refused now.
+18. [21] Auto-joining: moved or copied geometry welds to geometry it lands on (also pasted loose
     geometry). Fine while boards should stay separate.
 
 ### Solid tools
-17. [13] Solid Tools for groups: subtract, union, intersect, trim (`doc::solid` subtracts rods for
+19. [13] Solid Tools for groups: subtract, union, intersect, trim (`doc::solid` subtracts rods for
     joinery now; it would take any closed solid).
 
 ## 14. Groups, components and tags
+Done: tags on groups and components, folders of tags, hidden tags dropped out of the drawing
+altogether, the Outliner, and selecting everything that carries a tag -- from the Tags panel's own
+menu or the drawing's right-click menu, Untagged included, so what you tagged as rafters comes back
+as one selection.
 1. [1] Opening one copy of a shared group gives it its own definition; make that an undo step by itself.
 2. [2] Hidden groups can be selected in the Outliner (listed, dimmed, now).
 3. [3] Rename in the Outliner (Entity Info renames now).
@@ -427,6 +441,20 @@ circle or polygon's rim goes through a point passed over.
 12. [8] Copy to the system clipboard, so a paste reaches a second WoodSketch or another app (the
     clipboard only gets a note now).
 13. [13] Component browser (copy and paste or Move with Ctrl place more instances now).
+14. [2] Invert Selection (SketchUp's Edit > Invert Selection): the other half of selecting by tag,
+    and the quickest way to "everything but this".
+15. [3] Select everything painted with one material, from the Materials panel, the way the Tags
+    panel selects everything with a tag. "Select all the walnut" is the same question as "select
+    all the rafters".
+16. [3] The rest of SketchUp's Select submenu: All Connected, Bounding Edges, Connected Faces.
+17. [5] Hide and unhide one group or component (Edit > Hide, Unhide All, View > Hidden Geometry).
+    Tags are the only way to hide anything now, which means hiding one board needs a tag of its
+    own; it is also what 8.14 needs, since a SketchUp object hidden on its own loses its tag on
+    the way in.
+18. [3] Lock and unlock a group or component (SketchUp's Edit > Lock), so a finished carcass isn't
+    dragged out of place while the doors are being fitted.
+19. [3] Purge what nothing uses: definitions with no instances, materials on nothing, tags on
+    nothing (SketchUp's Purge Unused). An imported model brings in hundreds.
 
 ## 15. UI
 Done: View > Theme (Light, Dark, Follow System), remembered; the viewport's sky and overlays follow it.
@@ -444,21 +472,25 @@ for on #10.
    open in a browser, so they are the most shareable thing WoodSketch makes.
 3. [2] Eraser: erase a face by itself (select it and press Delete now).
 4. [3] Standard views: Back, Left, Bottom; a Parallel Projection toggle.
-5. [3] Units: centimeters, decimal inches, feet and inches.
-6. [2] Joint descriptions follow the units (they keep the ones they were made in). Units saved
+5. [3] Zoom Window (drag a box to zoom into it) and Previous / Next view, which is how you get
+   back after a zoom goes wrong. Both are SketchUp reflexes and neither has an answer here.
+6. [5] Field of View, Position Camera and Look Around (Walk has the eye and the looking; these are
+   the same camera placed by hand, for a photo of the finished piece).
+7. [3] Units: centimeters, decimal inches, feet and inches.
+8. [2] Joint descriptions follow the units (they keep the ones they were made in). Units saved
    with the drawing is 7.1.
-7. [3] Sky and ground colors of your own (light and dark presets now).
-8. [5] Eraser: Shift hides, Ctrl softens/smooths.
-9. [5] Right-click menu: Hide, Entity Info, Intersect Faces and per-tool menus.
-10. [5] Per-tool cursors (the system arrow now).
-11. [5] File dialogs that don't block the window (rfd's synchronous API).
-12. [8] Tab moves between widgets (focus never stays on buttons now, so shortcuts and
+9. [3] Sky and ground colors of your own (light and dark presets now).
+10. [5] Eraser: Shift hides, Ctrl softens/smooths.
+11. [5] Right-click menu: Hide, Entity Info, Intersect Faces and per-tool menus.
+12. [5] Per-tool cursors (the system arrow now).
+13. [5] File dialogs that don't block the window (rfd's synchronous API).
+14. [8] Tab moves between widgets (focus never stays on buttons now, so shortcuts and
     Space/Enter aren't swallowed).
-13. [21] Components, Styles and Scenes panels.
-14. [21] Movable, customizable toolbars; tray panels reordered and undocked.
-15. [3] Updating reopens the drawing only if it has a file: a never-saved drawing (or a `.skp`
+15. [21] Components, Styles and Scenes panels.
+16. [21] Movable, customizable toolbars; tray panels reordered and undocked.
+17. [3] Updating reopens the drawing only if it has a file: a never-saved drawing (or a `.skp`
     opened and not saved) isn't brought back after the restart (carry it over through autosave).
-16. [8] Our own toolbar icons, drawn for WoodSketch with the second color only where it matters
+18. [8] Our own toolbar icons, drawn for WoodSketch with the second color only where it matters
     (Move's arrows, a line's end points, as SketchUp's are): Phosphor's are two-toned by
     filling the whole shape now. Panel buttons and menus are still one color.
 
@@ -483,6 +515,9 @@ Measured with `tests/perf.rs` (`cargo test --release -p woodsketch-ui-egui --tes
 10. [3] The viewport image is rendered to an sRGB target but egui shows its linear values as they
     are, so material colors look darker in the drawing than their swatches (the dark sky is given
     in shown values to match). Convert once, so a material looks the color you picked.
+11. [13] Shadows and the sun (SketchUp's Shadows panel: date, time and a shading toggle). It is
+    what makes a picture of a piece read as a solid object rather than a diagram, and it is the
+    one thing people ask a 3D model to do that WoodSketch doesn't.
 
 ## 17. Export
 Done: OBJ (+ MTL colors) and ASCII STL, inches or millimeters; DXF and SVG of each part flat for CNC

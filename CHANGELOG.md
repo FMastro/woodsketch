@@ -13,6 +13,12 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.1.98
+
+- **Select everything with a tag** - right-click a tag in the Tags panel for Select All Tagged, or
+  a selected part in the drawing for Select All with Same Tag, and every rafter or door carrying it
+  comes back as one selection. Right-click Untagged to find what you have not tagged yet.
+
 ## 0.1.97
 
 - **A crash with nothing to say now says more** - when WoodSketch stops without a word, the

@@ -864,6 +864,19 @@ fn context_menu(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) -> boo
         doc.make_selection_unique();
         ui.close();
     }
+    // The selection shares one tag (or they are all Untagged): take everything else with it,
+    // which is SketchUp's Select All with Same Tag.
+    if instances > 0
+        && let Some(tag) = doc.selection_tag()
+        && ui.button(t!("viewport-select-same-tag")).on_hover_text(t!("viewport-select-same-tag-hint")).clicked()
+    {
+        let name = match tag {
+            Some(tag) => doc.scene().tag_path(tag),
+            None => t!("tags-untagged"),
+        };
+        tools.select_tagged(doc, &[tag], &name);
+        ui.close();
+    }
     if faces > 0 && ui.button(t!("viewport-reverse-faces")).on_hover_text(t!("viewport-reverse-faces-hint")).clicked() {
         doc.reverse_selected_faces();
         ui.close();

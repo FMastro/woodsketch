@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use glam::{DAffine3, DVec3};
 
-use crate::scene::{Container, DefinitionKind, Instance, InstanceId, Material, MaterialId, MaterialKind, Scene, TagId, View};
+use crate::scene::{Container, DefinitionId, DefinitionKind, Instance, InstanceId, Material, MaterialId, MaterialKind, Scene, TagId, View};
 use crate::{Entity, FaceId, Model, MoveError, PushPullError};
 
 /// Snapshots kept for undo. Models are small enough that whole-model snapshots are cheap.
@@ -523,6 +523,46 @@ impl Document {
         let container = self.container();
         let all: Vec<Entity> = container.model.entities().chain(container.instances().map(|(id, _)| Entity::Instance(id))).collect();
         self.transform_entities(&all, &[DAffine3::from_scale(DVec3::splat(factor))], false).map(|_| ())
+    }
+
+    /// Select every visible group and component of the container being edited that carries one of
+    /// `tags` (a `None` in the list means Untagged) -- SketchUp's Select All with Same Tag, and
+    /// Select All Tagged in its Tags panel. Returns how many were selected. Hidden ones are left
+    /// out, because a selection is pruned of what can't be seen at the next edit anyway.
+    pub fn select_tagged(&mut self, tags: &[Option<TagId>]) -> usize {
+        let scene = &self.state.scene;
+        let container = scene.container(&self.state.path).expect("the editing path stays valid");
+        let found: Vec<Entity> =
+            container.instances().filter(|(_, inst)| tags.contains(&inst.tag) && scene.is_visible(inst)).map(|(id, _)| Entity::Instance(id)).collect();
+        let count = found.len();
+        let selection = self.selection_mut();
+        selection.clear();
+        selection.extend(found);
+        count
+    }
+
+    /// Whether anything carrying one of `tags` sits in a container other than the one being
+    /// edited, where one selection can't reach it: a selection holds entities of a single
+    /// container, so a tag used both out here and inside a group can only ever be half caught.
+    /// Said out loud rather than quietly coming up short, which is what SketchUp does.
+    pub fn tagged_elsewhere(&self, tags: &[Option<TagId>]) -> bool {
+        let scene = &self.state.scene;
+        let edited = self.edited_definition();
+        let used = |container: &Container| container.instances().any(|(_, inst)| tags.contains(&inst.tag));
+        (edited.is_some() && used(&scene.root)) || scene.definitions().any(|(id, d)| Some(id) != edited && used(&d.container))
+    }
+
+    /// The definition whose container is being edited; `None` at the top level.
+    fn edited_definition(&self) -> Option<DefinitionId> {
+        let scene = &self.state.scene;
+        let mut container = &scene.root;
+        let mut definition = None;
+        for &id in &self.state.path {
+            let id = container.instance(id)?.definition;
+            container = &scene.definition(id)?.container;
+            definition = Some(id);
+        }
+        definition
     }
 
     pub fn select_all(&mut self) {
@@ -1175,6 +1215,71 @@ mod tests {
 
         doc.undo();
         assert_eq!(doc.view().model().faces().count(), 12);
+    }
+
+    #[test]
+    fn selecting_by_tag_takes_every_group_carrying_it() {
+        let mut doc = Document::default();
+        let (a, b) = two_groups(&mut doc);
+        let rafters = doc.add_tag();
+        doc.selection_mut().extend([Entity::Instance(a), Entity::Instance(b)]);
+        assert_eq!(doc.tag_selection(Some(rafters)), 2);
+        let c = doc.edit(|m| m.add_rectangle(DVec3::X * 20.0, DVec3::X * 1.5, DVec3::Y * 3.5, DVec3::Z)).unwrap();
+        let c = doc.push_pull(c, 10.0, true).unwrap().unwrap();
+        doc.selection_mut().clear();
+
+        assert_eq!(doc.select_tagged(&[Some(rafters)]), 2, "both rafters, and not the third board");
+        assert_eq!(doc.selection().iter().collect::<Vec<_>>(), vec![Entity::Instance(a), Entity::Instance(b)]);
+        assert!(!doc.tagged_elsewhere(&[Some(rafters)]), "nothing with it is buried in a group");
+
+        // Untagged is a tag to select by: it is how you find what you forgot to tag.
+        assert_eq!(doc.select_tagged(&[None]), 1);
+        assert_eq!(doc.selection().iter().collect::<Vec<_>>(), vec![Entity::Instance(c)]);
+
+        // A hidden tag has nothing to select: a hidden group is dropped from the selection at the
+        // next edit anyway, so taking it now would be a selection that quietly empties itself.
+        doc.set_tag_visible(rafters, false);
+        assert_eq!(doc.select_tagged(&[Some(rafters)]), 0);
+    }
+
+    #[test]
+    fn a_tag_used_inside_a_group_is_reported_rather_than_half_selected() {
+        let mut doc = Document::default();
+        let (a, b) = two_groups(&mut doc);
+        let rafters = doc.add_tag();
+        // One tagged board out here, and one tagged board inside a group of its own.
+        doc.selection_mut().extend([Entity::Instance(a)]);
+        doc.tag_selection(Some(rafters));
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([Entity::Instance(b)]);
+        let outer = doc.group_selection(DefinitionKind::Group).unwrap();
+        assert!(doc.enter(outer), "into the group");
+        let inner: Vec<InstanceId> = doc.container().instances().map(|(id, _)| id).collect();
+        doc.selection_mut().extend(inner.iter().copied().map(Entity::Instance));
+        assert_eq!(doc.tag_selection(Some(rafters)), 1);
+
+        assert_eq!(doc.select_tagged(&[Some(rafters)]), 1, "the one in here");
+        assert!(doc.tagged_elsewhere(&[Some(rafters)]), "the one out at the top level");
+
+        doc.exit();
+        assert_eq!(doc.select_tagged(&[Some(rafters)]), 1, "the one out here");
+        assert!(doc.tagged_elsewhere(&[Some(rafters)]), "the one inside the group");
+    }
+
+    #[test]
+    fn a_folder_means_every_tag_under_it() {
+        let mut doc = Document::default();
+        let roof = doc.add_tag_folder();
+        let rafters = doc.add_tag();
+        let sheathing = doc.add_tag();
+        let walls = doc.add_tag();
+        assert!(doc.move_tag(rafters, Some(roof)));
+        assert!(doc.move_tag(sheathing, Some(roof)));
+        let mut under = doc.scene().tags_under(roof);
+        under.sort_by_key(|t| doc.scene().tag_path(*t));
+        assert_eq!(under, vec![rafters, sheathing], "the folder itself is not a tag to put on anything");
+        assert!(!under.contains(&walls));
+        assert_eq!(doc.scene().tags_under(rafters), vec![rafters], "a tag under itself");
     }
 
     #[test]

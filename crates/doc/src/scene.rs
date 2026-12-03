@@ -359,6 +359,13 @@ impl Scene {
         })
     }
 
+    /// Every tag under `folder`, however deep, and `folder` itself when it is a tag rather than
+    /// a folder. What a folder means as an answer to "everything with this tag": everything with
+    /// any tag inside it.
+    pub fn tags_under(&self, folder: TagId) -> Vec<TagId> {
+        self.tags().filter(|(id, tag)| !tag.folder && self.tag_ancestors(*id).any(|a| a == folder)).map(|(id, _)| id).collect()
+    }
+
     /// Whether a tag shows: it and every folder it's in are visible.
     /// Whether View > Guides, Dimensions or Text hides `guide`.
     pub fn guide_hidden(&self, guide: &crate::Guide) -> bool {

@@ -324,9 +324,13 @@ tags-unfold = Unfold
 tags-hide-folder = Hide everything in this folder
 tags-hide-tag = Hide everything with this tag
 tags-show = Show it again
-tags-rename-hint = Double-click to rename; drag the row onto a folder (or right-click) to move it
+tags-rename-hint = Double-click to rename; right-click to select everything with it or move it to a folder; or drag the row onto a folder
 tags-delete-folder-hint = Delete folder (what's in it moves up)
 tags-delete-tag-hint = Delete tag (its groups become Untagged)
+tags-select-tagged = Select All Tagged
+tags-select-untagged = Select All Untagged
+tags-select-tagged-hint = Everything carrying it in whatever you have open; a folder means every tag inside it
+tags-select-untagged-hint = Right-click to select everything with no tag
 tags-move-to = Move to
 tags-top-level = Top level
 tags-no-folders = No folders yet: add one with the folder button.
@@ -930,6 +934,19 @@ tools-select-to-explode = Select a group or component to explode.
 tools-select-to-flip = Select something to flip.
 tools-select-to-copy = Select something to copy
 tools-nothing-to-paste = Nothing to paste: copy something first
+tools-tagged-selected =
+    { $count ->
+        [one] Selected the one thing tagged { $tag }.
+       *[other] Selected { $count } things tagged { $tag }.
+    }
+tools-tagged-selected-and-more =
+    { $count ->
+        [one] Selected the one thing tagged { $tag } out here. More carry it inside groups: open one to select those.
+       *[other] Selected { $count } things tagged { $tag } out here. More carry it inside groups: open one to select those.
+    }
+tools-tagged-none = Nothing out here is tagged { $tag }.
+tools-tagged-only-elsewhere = Nothing out here is tagged { $tag }, but things inside groups are: open one to select those.
+tools-tagged-hidden = { $tag } is hidden, so there is nothing to select. Show it first.
 
 ## What each tool says while you use it, and what it says when it can't do what was asked.
 ##
@@ -1124,3 +1141,5 @@ viewport-make-unique = Make Unique
 viewport-make-unique-hint = Its own copy, so changing it leaves the other copies alone
 viewport-reverse-faces = Reverse Faces
 viewport-reverse-faces-hint = Turn the selected faces over, front to back
+viewport-select-same-tag = Select All with Same Tag
+viewport-select-same-tag-hint = Select everything carrying the same tag as this

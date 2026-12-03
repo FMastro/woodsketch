@@ -778,7 +778,7 @@ impl WoodSketchApp {
                             // cursor, so it is already where you are looking.
                             Panel::Templates => crate::template::new(ui, &mut self.doc, &mut self.tools),
                             Panel::Materials => self.materials.show(ui, &mut self.doc, &mut self.tools),
-                            Panel::Tags => self.tags.show(ui, &mut self.doc),
+                            Panel::Tags => self.tags.show(ui, &mut self.doc, &mut self.tools),
                             Panel::Outliner => outliner::show(ui, &mut self.doc, &mut self.tools),
                         }
                     });

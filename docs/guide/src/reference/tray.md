@@ -101,7 +101,7 @@ Click one to paint with it. The **+** adds from the library or makes a new one. 
 
 Tags and tag folders, and what is hidden.
 
-Tags go on groups and components only, never on loose geometry. Hiding a tag drops its parts out of the drawing entirely -- not drawn, not picked, not snapped to, not in the cut list. Rows fold into **folders**; drag a row onto a folder to move it, or onto Untagged to bring it back to the top. A tag shows only if it and every folder around it are showing.
+Tags go on groups and components only, never on loose geometry. Hiding a tag drops its parts out of the drawing entirely -- not drawn, not picked, not snapped to, not in the cut list. Rows fold into **folders**; drag a row onto a folder to move it, or onto Untagged to bring it back to the top. A tag shows only if it and every folder around it are showing. Right-click a row for **Select All Tagged**, which picks up everything carrying it -- every rafter, every door -- and on a folder means every tag inside it. Right-click Untagged the same way to find what you have not tagged yet. The drawing's own right-click menu has **Select All with Same Tag** for whatever is selected.
 
 ## <span id="panel-outliner"></span>Outliner
 
