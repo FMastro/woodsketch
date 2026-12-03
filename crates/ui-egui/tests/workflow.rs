@@ -4105,6 +4105,33 @@ fn the_start_page_pictures_a_recent_drawing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A drawing can be taken off the Recent list without being opened and without being touched:
+/// the ✕ in its card's corner, named after the drawing so ten of them aren't all "✕".
+#[test]
+fn a_recent_drawing_can_be_taken_off_the_list() {
+    use egui_kittest::kittest::Queryable;
+    let mut harness = app();
+    harness.run();
+    let dir = std::env::temp_dir().join(format!("woodsketch-forget-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("Old sideboard.woodsketch");
+    harness.state_mut().save_to(&path).expect("save the drawing");
+    harness.run();
+
+    harness.state_mut().show_start_page();
+    harness.run();
+    harness.get_by_label_contains("Old sideboard. ");
+    harness.get_by_label("Remove Old sideboard from the list").click();
+    harness.run();
+
+    assert!(harness.query_by_label_contains("Old sideboard. ").is_none(), "off the list");
+    // The ✕ sits on the card, so the click was a click on the card too: it must not have
+    // opened the drawing on its way off the list.
+    assert!(harness.state().start_page_open(), "still on the Start page");
+    assert!(path.exists(), "the drawing itself is left alone");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Drawing on a backend that wasn't the first choice is said in the status bar, and can be
 /// dismissed. The app is silent about it when nothing went wrong (#13).
 #[test]

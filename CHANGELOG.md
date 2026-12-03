@@ -15,6 +15,12 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.0
 
+- **The tape measure stays where you clicked** - starting a measurement on an edge used to drag
+  its anchor along that edge as the cursor and the camera moved. It is pinned to the point you
+  clicked, and the tape runs straight across the edge from there.
+- **Recent drawings come off the list** - the ✕ in a card's corner on the Start page takes one
+  off, for a drawing you have moved, finished with or would rather not be reminded of. The file
+  itself is left alone.
 - **Invert Selection** - `Edit > Invert Selection`, or `Ctrl+Shift+I` as in SketchUp: everything
   that isn't selected becomes the selection. The other half of selecting by tag.
 - **The Select submenu** - right-click for `Bounding Edges` (the edges around the faces you have),

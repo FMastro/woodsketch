@@ -276,12 +276,11 @@ impl TapeTool {
         overlay.cursor_note = Some(self.mode.cursor_note());
         let (Some(start), Some(end)) = (self.start, self.end) else { return };
         let offset = self.offset();
-        // From an edge, the tape is the perpendicular from the edge to the cursor; otherwise
-        // it runs from the start point.
-        let foot = match start.line {
-            Some(dir) => start.point + dir * (end.point - start.point).dot(dir),
-            None => start.point,
-        };
+        // The tape stays pinned where it was clicked, whatever the cursor and the camera do
+        // afterwards: the first point is the one thing a measurement has to be able to rely on.
+        // From an edge it then runs straight across it, so its length is the offset the guide
+        // line will sit at; the guide itself is previewed where it would land.
+        let foot = start.point;
         let tip = foot + offset;
         overlay.lines.push([foot, tip]);
         let along = end.direction.map(|d| d.along);
@@ -544,7 +543,7 @@ mod tests {
     }
 
     #[test]
-    fn from_an_edge_the_tape_runs_perpendicular_at_the_cursor() {
+    fn from_an_edge_the_tape_runs_perpendicular_from_where_it_was_clicked() {
         let mut doc = board();
         let camera = camera();
         let screen = Screen::new(&camera, SIZE);
@@ -556,11 +555,47 @@ mod tests {
         tool.overlay(&mut overlay);
         let [foot, tip] = overlay.lines[0];
         assert!((foot.y).abs() < 1e-9 && (foot.x - tip.x).abs() < 1e-9, "straight across from the edge: {foot} {tip}");
-        assert!((foot.x - 8.0).abs() < 0.2, "under the cursor, not back at the click: {foot}");
+        assert!((foot.x - 5.0).abs() < 0.2, "from the point clicked, not from under the cursor: {foot}");
         tool.enter(&mut doc, "3").unwrap();
         let guide = doc.model().guides().next().unwrap().1.clone();
         let Guide::Line { point, dir } = guide else { panic!("{guide:?}") };
         assert!((point.y - 3.0).abs() < 1e-9 && dir.cross(DVec3::X).length() < 1e-9);
+    }
+
+    /// Reported from the app: "the tape's anchor moves all over the place" while looking for the
+    /// far end of a measurement. Started on an edge, the anchor used to slide along it to stay
+    /// under the cursor, so moving the mouse -- and orbiting, which moves where the far end
+    /// lands -- dragged the point you had just clicked along with it. It stays put now.
+    #[test]
+    fn the_tape_stays_anchored_while_the_cursor_and_the_camera_move() {
+        let mut doc = board();
+        let mut camera = camera();
+        let mut tool = TapeTool::default();
+        let screen = Screen::new(&camera, SIZE);
+        // A quarter along the bottom edge, clicked a little off it so it snaps to the edge
+        // rather than to a corner or the midpoint.
+        tool.click(&mut doc, screen, at(screen, 2.5, 0.0) + Vec2::new(0.0, 2.0)).unwrap();
+        let anchor = |tool: &TapeTool| {
+            let mut overlay = Overlay::default();
+            tool.overlay(&mut overlay);
+            overlay.lines.first().map(|line| line[0]).expect("a tape to look at")
+        };
+        tool.hover(&doc, screen, at(screen, 3.0, 4.0));
+        let pinned = anchor(&tool);
+        assert!(pinned.abs_diff_eq(DVec3::new(2.5, 0.0, 0.0), 0.05), "where it was clicked: {pinned}");
+
+        for cursor in [at(screen, 9.0, 7.0), at(screen, 0.5, 9.5), at(screen, 2.6, 1.0)] {
+            tool.hover(&doc, screen, cursor);
+            let now = anchor(&tool);
+            assert!(now.abs_diff_eq(pinned, 1e-9), "the cursor moved the anchor to {now}");
+        }
+        // And the camera: orbiting changes the plane the far end lands on, which is what used
+        // to throw the anchor furthest.
+        camera.orbit(Vec2::new(140.0, -60.0));
+        let screen = Screen::new(&camera, SIZE);
+        tool.hover(&doc, screen, at(screen, 6.0, 6.0));
+        let now = anchor(&tool);
+        assert!(now.abs_diff_eq(pinned, 1e-9), "orbiting moved the anchor to {now}");
     }
 
     #[test]

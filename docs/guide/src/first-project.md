@@ -12,6 +12,9 @@ WoodSketch opens on the Start page. **New** offers inches or millimetres, and th
 belongs to the drawing, not to the program — a drawing made in millimetres stays in
 millimetres on anyone's machine. You can change it later with **View > Units**.
 
+Under **New** the page lists the drawings you opened or saved lately, with a picture of each.
+The ✕ in a card's corner takes one off that list; the file itself is left alone.
+
 Everything below is written in inches. Type `38mm` anywhere and it will be understood anyway.
 
 ## 2. Draw the first board

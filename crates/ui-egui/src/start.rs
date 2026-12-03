@@ -35,6 +35,8 @@ pub enum Picked {
     Instead(Discard),
     /// A SketchUp model added to the drawing that's already open, which discards nothing.
     Import,
+    /// Take the drawing at this place in the recent list off it; nothing on screen changes.
+    Forget(usize),
 }
 
 #[derive(Default)]
@@ -70,16 +72,16 @@ impl StartPage {
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
                     // Inches first: WoodSketch's model unit, and what its users measure in.
-                    if card(ui, CARD_WIDTH, CARD_HEIGHT, &t!("start-new-drawing"), &t!("start-inches"), None, Picture::None) {
+                    if card(ui, CARD_WIDTH, CARD_HEIGHT, &t!("start-new-drawing"), &t!("start-inches"), None, Picture::None).clicked() {
                         picked = Some(Picked::Instead(Discard::NewIn(Units::Inches)));
                     }
-                    if card(ui, CARD_WIDTH, CARD_HEIGHT, &t!("start-new-drawing"), &t!("start-millimeters"), None, Picture::None) {
+                    if card(ui, CARD_WIDTH, CARD_HEIGHT, &t!("start-new-drawing"), &t!("start-millimeters"), None, Picture::None).clicked() {
                         picked = Some(Picked::Instead(Discard::NewIn(Units::Millimeters)));
                     }
-                    if card(ui, CARD_WIDTH, CARD_HEIGHT, &t!("start-open"), &t!("start-open-under"), None, Picture::None) {
+                    if card(ui, CARD_WIDTH, CARD_HEIGHT, &t!("start-open"), &t!("start-open-under"), None, Picture::None).clicked() {
                         picked = Some(Picked::Instead(Discard::Open));
                     }
-                    if card(ui, CARD_WIDTH, CARD_HEIGHT, &t!("start-import"), &t!("start-import-under"), None, Picture::None) {
+                    if card(ui, CARD_WIDTH, CARD_HEIGHT, &t!("start-import"), &t!("start-import-under"), None, Picture::None).clicked() {
                         import = true;
                     }
                 });
@@ -96,7 +98,13 @@ impl StartPage {
                             let folder = path.parent().map(folder_name).unwrap_or_default();
                             let picture = thumbs.get(Of::Drawing(path.clone())).cloned();
                             let picture = picture.as_ref().map_or(Picture::Coming, Picture::Ready);
-                            if card(ui, CARD_WIDTH, CARD_HEIGHT, &name, &folder, Some(&path.display().to_string()), picture) {
+                            let card = card(ui, CARD_WIDTH, CARD_HEIGHT, &name, &folder, Some(&path.display().to_string()), picture);
+                            // The corner first: the ✕ sits on the card it belongs to, so a click
+                            // on it is also a click on the card, and taking a drawing off the
+                            // list must not open it on the way.
+                            if forget(ui, &card, &name) {
+                                picked = Some(Picked::Forget(i));
+                            } else if card.clicked() {
                                 picked = Some(Picked::Instead(Discard::OpenRecent(i)));
                             }
                         }
@@ -112,7 +120,7 @@ impl StartPage {
                     for (i, sample) in SAMPLES.iter().enumerate() {
                         let picture = thumbs.get(Of::Sample(i)).cloned();
                         let picture = picture.as_ref().map_or(Picture::Coming, Picture::Ready);
-                        if card(ui, CARD_WIDTH, SAMPLE_CARD_HEIGHT, sample.name, sample.shows, None, picture) {
+                        if card(ui, CARD_WIDTH, SAMPLE_CARD_HEIGHT, sample.name, sample.shows, None, picture).clicked() {
                             picked = Some(Picked::Instead(Discard::Sample(i)));
                         }
                     }
@@ -152,7 +160,7 @@ fn folder_name(path: &std::path::Path) -> String {
 /// Painted rather than built from a `Button` (which centres its text) or from labels in a frame
 /// (each of which would be a second thing a screen reader stops on). One card is one widget,
 /// describing itself by its title and its line, with the text laid out top-left.
-fn card(ui: &mut egui::Ui, width: f32, height: f32, title: &str, under: &str, hover: Option<&str>, picture: Picture<'_>) -> bool {
+fn card(ui: &mut egui::Ui, width: f32, height: f32, title: &str, under: &str, hover: Option<&str>, picture: Picture<'_>) -> egui::Response {
     const MARGIN: f32 = 12.0;
     const RADIUS: f32 = 6.0;
     // A card keeps the same shape before and after its picture arrives, so the page doesn't
@@ -197,8 +205,34 @@ fn card(ui: &mut egui::Ui, width: f32, height: f32, title: &str, under: &str, ho
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    if let Some(hover) = hover {
-        return response.on_hover_text(hover).clicked();
+    match hover {
+        Some(hover) => response.on_hover_text(hover),
+        None => response,
     }
-    response.clicked()
+}
+
+/// The ✕ in a recent card's corner: take that drawing off the list. The file itself is left
+/// alone, which is the whole of what this does -- a list of what you opened lately is a
+/// convenience, and one that keeps a drawing you would rather not be reminded of is not.
+///
+/// Named after its drawing, as the tray's close buttons are named after their panels: ten
+/// buttons all called "✕" tell a screen reader (and a test looking for one of them) nothing.
+/// It is interacted rather than added, so it sits over the card instead of taking a place in
+/// the row, and it is registered after the card, which is what puts it on top of it.
+fn forget(ui: &egui::Ui, card: &egui::Response, name: &str) -> bool {
+    const SIZE: f32 = 18.0;
+    let rect = egui::Rect::from_min_size(card.rect.right_top() + egui::vec2(-SIZE - 5.0, 5.0), egui::Vec2::splat(SIZE));
+    let response = ui.interact(rect, card.id.with("forget"), egui::Sense::click());
+    let named = t!("start-forget-recent", "drawing" => name);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &named));
+    if ui.is_rect_visible(rect) {
+        let visuals = ui.visuals();
+        if response.hovered() {
+            ui.painter().rect_filled(rect, 4.0, visuals.widgets.hovered.weak_bg_fill);
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        let color = if response.hovered() { visuals.strong_text_color() } else { visuals.weak_text_color() };
+        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, crate::icons::CLOSE, egui::FontId::proportional(12.0), color);
+    }
+    response.on_hover_text(t!("start-forget-recent-hint")).clicked()
 }

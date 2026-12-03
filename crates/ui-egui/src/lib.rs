@@ -887,6 +887,10 @@ impl eframe::App for WoodSketchApp {
             self.thumbs.collect(&ctx);
             match self.start.show(ui, &drawing, &self.recent, &mut self.thumbs) {
                 Some(start::Picked::Instead(action)) => self.request(&ctx, action),
+                Some(start::Picked::Forget(i)) if i < self.recent.len() => {
+                    self.recent.remove(i);
+                }
+                Some(start::Picked::Forget(_)) => {}
                 Some(start::Picked::Import) => {
                     // Importing pastes into the drawing underneath rather than replacing it, so
                     // nothing else closes the page: it closes here, and only once a model has
