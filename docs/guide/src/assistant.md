@@ -1,0 +1,111 @@
+# Designing with an AI assistant
+
+WoodSketch ships a command-line program beside the app, `woodsketch-cli`, and one of the things
+it can be is an **MCP server** — the way an AI assistant such as Claude talks to a program on
+your own computer. Connected, the assistant can build a piece from a description, read a drawing
+you made by hand, change it a part at a time, and write the cut list, the cut sheet, the build
+sheets and the movement check.
+
+**The app follows along while it works.** Have the assistant save the drawing early. WoodSketch
+watches the file it has open and reads it again whenever it changes, keeping your camera, your
+selection and your undo history — so you leave the drawing open, ask for a change, and watch it
+land. WoodSketch itself sends nothing anywhere -- the assistant runs the program on your own
+machine, against your own files. What you ask for and what the tools answer still travel to
+whoever makes the assistant, the way the rest of that conversation does.
+
+## Where the program is
+
+It is installed with the app, so there is nothing else to download:
+
+| | |
+|---|---|
+| **Windows** | `%LOCALAPPDATA%\WoodSketch\current\woodsketch-cli.exe` |
+| **macOS** | `/Applications/WoodSketch.app/Contents/MacOS/woodsketch-cli` |
+| **Linux** (`.deb`, `.rpm`) | `/usr/bin/woodsketch-cli` |
+
+On Windows, `current` is the folder the app keeps itself in and repoints when it updates, so a
+path through it keeps working after an update.
+
+Installed from the Linux **AppImage**, or want the command line without the app at all? Every
+release carries a standalone zip per platform — `woodsketch-cli-<version>-<platform>.zip` on the
+[releases page](https://github.com/FMastro/woodsketch/releases) — holding that one program. Put
+it anywhere you like and use that path below.
+
+## Claude Desktop
+
+Claude Desktop reads a file called `claude_desktop_config.json`:
+
+| | |
+|---|---|
+| **Windows** | `%APPDATA%\Claude\claude_desktop_config.json` |
+| **Windows** (Microsoft Store build) | `%LOCALAPPDATA%\Claude-Data\<a long id>\claude_desktop_config.json` |
+| **macOS** | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+
+The Store build of Claude for Windows is sandboxed, so its settings are redirected into
+`Claude-Data` and there is no `Claude` folder under `%APPDATA%` at all. If you can't find the
+file where you expect it, that is why — look in the other place before creating a new one, or
+Claude will read the one you didn't write.
+
+Add a `woodsketch` entry under `mcpServers`, with your own path to the program:
+
+```json
+{
+  "mcpServers": {
+    "woodsketch": {
+      "command": "C:\\Users\\you\\AppData\\Local\\WoodSketch\\current\\woodsketch-cli.exe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Two things that catch people out. The file may already have other settings in it: add
+`mcpServers` beside them rather than replacing the file. And a Windows path in JSON needs its
+backslashes doubled, as above — a single one starts an escape.
+
+Then quit Claude Desktop completely — the tray icon as well as the window — and start it again.
+WoodSketch appears in its list of local MCP servers.
+
+## Claude Code
+
+One command, with your own path:
+
+```
+claude mcp add woodsketch -- "C:\Users\you\AppData\Local\WoodSketch\current\woodsketch-cli.exe" mcp
+```
+
+## Any other MCP client
+
+There is nothing WoodSketch-specific to configure. It is a local program speaking MCP over its
+standard input and output: the command is the path to `woodsketch-cli` and the one argument is
+`mcp`.
+
+## Checking it works
+
+Ask the assistant what WoodSketch tools it has. It should list twenty, among them `build`,
+`open`, `save`, `cut_list`, `movement` and `render`.
+
+If nothing appears, run `woodsketch-cli mcp` yourself in a terminal. It should sit there quietly,
+waiting — that is a server waiting to be spoken to, and it means the path is right and the
+program runs. Press `Ctrl+C` to stop it. If instead you get an error, or "not found", the path in
+the configuration is the thing to fix.
+
+## Working together
+
+A few things worth knowing, whoever the assistant is:
+
+- **Ask it to save early**, to a `.woodsketch` file you then open in the app. Every later change
+  is written to that same file, which is what lets you watch the piece being built.
+- **It works in real stock.** Ask for a nightstand in cherry and you get boards cut from cherry
+  of a thickness cherry is sold in, with real joints cut into them — not a box that says cherry.
+- **It can read what you drew.** Point it at a drawing you made by hand (or a SketchUp `.skp`)
+  and it reads it back as a recipe, so "make this one 4 inches wider" is a thing you can say
+  about your own work.
+- **Say what matters and let it choose the rest.** Overall size, the wood, and how the carcase
+  goes together are worth being specific about; it will pick stock thicknesses and joint sizes
+  that suit if you don't.
+
+What the assistant itself reads is
+[docs/AGENTS.md](https://github.com/FMastro/woodsketch/blob/main/docs/AGENTS.md) — the recipe
+format, the coordinates, every tool and what it takes. It is also served as the `guide` tool, so
+a connected assistant has already read it.

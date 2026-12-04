@@ -5,6 +5,10 @@ WoodSketch is a woodworking design app. You describe a piece of furniture as a *
 them, a cut list with what to buy, cutting diagrams, build sheets for the shop and a wood movement
 check. The person can then open the drawing in the WoodSketch app and keep working on it.
 
+Setting this up rather than reading it? [Connecting an assistant to
+WoodSketch](https://woodsketch.net/help/assistant.html) is the page for a person: where the
+program is on each platform, and what to put in Claude Desktop's or Claude Code's configuration.
+
 Two ways in:
 
 - **MCP** (Claude and other agents): `woodsketch-cli mcp` serves tools over stdin/stdout. A build sends

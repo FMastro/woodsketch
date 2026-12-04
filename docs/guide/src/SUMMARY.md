@@ -7,6 +7,7 @@
 - [Your first project](first-project.md)
 - [Coming from SketchUp](coming-from-sketchup.md)
 - [Building over a photo or a plan](reference-image.md)
+- [Designing with an AI assistant](assistant.md)
 
 # The woodworking
 

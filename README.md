@@ -44,7 +44,9 @@ commands once Rust is installed.
   a part that won't move with it.
 - **Works with your AI assistant.** `woodsketch-cli` (installed with the app) builds a drawing
   from a project recipe (JSON) and writes the cut list, cut sheet, build sheets, movement check
-  and pictures; `woodsketch-cli mcp` is an MCP server for Claude and other agents. See
+  and pictures; `woodsketch-cli mcp` is an MCP server for Claude and other agents, and the app
+  follows along live as one works. [How to connect
+  it](https://woodsketch.net/help/assistant.html); what the assistant itself reads is
   [docs/AGENTS.md](docs/AGENTS.md).
 - **Save, autosave and export.** `.woodsketch` files, crash recovery, OBJ and STL export.
 
