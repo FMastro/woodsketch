@@ -559,7 +559,9 @@ fn panel_about(panel: Panel) -> (&'static str, &'static str) {
 
 Under **Part**: **Size** and **Stock** say what it is cut from, and where no standard stock will do, what is wrong with it. **Grain** runs along the part's longest side unless you say otherwise, and decides both which way it moves and how it is laid out on the stock. **Cut** is flat-sawn or quartersawn, which chooses how far it moves; unset means flat-sawn, the worse case. **Glue up** splits a part too wide to buy into boards.
 
-Under **Marks and movement**: **Reference** picks the face, edge and end every cut on the build sheet is measured from -- **Pick** then takes the surface you click. **Movement** marks a part free to move, for a top on buttons or slotted screws.",
+Under **Marks and movement**: **Reference** picks the face, edge and end every cut on the build sheet is measured from -- **Pick** then takes the surface you click. **Free to move** says a solid-wood part is fastened in a way that still lets it swell and shrink -- a top on buttons, figure-8 fasteners or screws in slotted holes -- so the wood movement check lists it as allowed to move rather than as a conflict.
+
+Under the line are the part's joints and profiles, and for a group nobody has given sizes to, **Give it sizes you can change**: it reads what the group is made of, and the Sizes panel then lists its sizes, where changing one builds the piece again at that size rather than stretching it.",
         ),
         Panel::Joinery => (
             "The joints two selected parts can have, and the sizes to cut them at.",

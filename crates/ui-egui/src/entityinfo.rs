@@ -179,7 +179,7 @@ fn stock_trouble_row(ui: &mut egui::Ui, facts: &part::Facts) {
 }
 
 /// What has been done to the part and what can be done with it: its joints, its profiles, and
-/// the offer to give it numbers of its own.
+/// the offer to give it sizes that can be changed.
 fn work(ui: &mut egui::Ui, doc: &mut Document, instance: InstanceId) {
     crate::joinery::part_joints(ui, doc, instance);
     crate::profile::part_profiles(ui, doc, instance);

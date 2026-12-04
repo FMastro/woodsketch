@@ -13,6 +13,12 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.6
+
+- **Entity Info says what its two odd controls are for** - "Free to move" (was "Fastened so it
+  can move") and "Give it sizes you can change" (was "Give it numbers of its own") now say when
+  to use them and what changes afterwards.
+
 ## 0.2.5
 
 - **Entity Info is laid out in groups** - the name, the tag and the material at the top, then

@@ -2442,7 +2442,7 @@ fn a_group_drawn_by_hand_is_given_numbers_and_resized_by_them() {
     harness.run();
     // Entity Info offers to read it back; the Sizes panel has nothing to say until it has.
     assert!(harness.query_by_label("Close Frame Sizes").is_none(), "no numbers yet");
-    harness.get_by_label("Give it numbers of its own").click();
+    harness.get_by_label("Give it sizes you can change").click();
     harness.run();
     assert!(harness.state().document().parametric_of(group).is_some(), "it has a recipe now");
     assert!(harness.query_by_label("Close Frame Sizes").is_some(), "and its own panel");
@@ -3848,8 +3848,8 @@ fn wood_movement_on_the_model_and_a_top_fastened_to_move() {
     harness.run();
     snapshot(&mut harness, "wood_movement_arrows_held");
 
-    // Fastened so it can move (Entity Info): the warning becomes "allowed for".
-    harness.get_by_label("Fastened so it can move").click();
+    // Free to move (Entity Info): the warning becomes "allowed for".
+    harness.get_by_label("Free to move").click();
     harness.run();
     assert!(harness.state().document().part_info(top).unwrap().free_to_move);
     snapshot(&mut harness, "wood_movement_arrows_free");

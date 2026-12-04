@@ -357,11 +357,11 @@ check and the build sheets.
 ## 10. Wood movement
 Done: Wood Handbook coefficients per species and cut, a moisture swing setting, movement per part,
 warnings where touching parts fight it (Cut List window); panels in grooves float and parts can be
-"Fastened so it can move" (listed as allowed for); View > Wood Movement draws arrows on the parts;
+"Free to move" (listed as allowed for); View > Wood Movement draws arrows on the parts;
 "Moves like" a species for custom woods, and woods without data are named.
 1. [5] Check a floating panel's grooves leave it room: groove depth against half its movement
    each side (a panel can float yet still bind or fall out of a shallow groove).
-2. [3] "Fastened so it can move" is for the whole part; let each meeting choose (a top glued at
+2. [3] "Free to move" is for the whole part; let each meeting choose (a top glued at
    its middle and buttoned at its ends, a breadboard end pinned at the middle only).
 3. [2] Remember View > Wood Movement between runs.
 4. [5] Movement in thickness and along the grain.

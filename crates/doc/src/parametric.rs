@@ -61,7 +61,7 @@ impl Document {
     /// a piece that wouldn't come back the same says so rather than waiting to surprise anyone.
     pub fn make_parametric(&mut self, instance: InstanceId) -> Result<Vec<String>, String> {
         if self.parametric_of(instance).is_some() {
-            return Err("That already has numbers of its own.".into());
+            return Err("That already has sizes you can change.".into());
         }
         self.container().instance(instance).ok_or("That isn't in the group being edited.")?;
         // On its own in a drawing of its own, so the reader describes it and nothing else.
