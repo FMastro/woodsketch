@@ -91,14 +91,20 @@ fn run(backend: Option<&str>, after: Option<&str>, open: Option<&Path>, dir: Opt
             // can't tell that this window is that entry's app, and shows it in the taskbar
             // without its name or its icon.
             .with_app_id("woodsketch")
-            // The size it goes back to when it is restored. It is not maximized or positioned
-            // here: `WoodSketchApp` asks for that on its first frame (see `open_maximized`).
-            .with_inner_size([1280.0, 800.0])
+            // The size the window was left at last time, or a sensible one the first time
+            // (`window::opening_size`). Deliberately nothing else: a size is given to the
+            // window as it is made and nobody sees it happen, while a position or a maximize
+            // is applied afterwards, and on Windows either of those shows the window before
+            // anything has been drawn in it -- which is what used to make it flash two or
+            // three times on the way up. Where it lands is Windows' business, and it maximizes
+            // only when somebody asks it to.
+            .with_inner_size(woodsketch_ui_egui::window::opening_size(dir))
             .with_min_inner_size([640.0, 400.0])
             .with_icon(std::sync::Arc::new(eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon/woodsketch-256.png")).unwrap_or_default())),
         renderer: eframe::Renderer::Wgpu,
-        // Settings (recent files) are kept between runs, but not the window: it always opens
-        // maximized.
+        // Settings (recent files) are kept between runs. The window is not eframe's to
+        // remember: restoring one means putting it back where it was, which shows it early
+        // (see above). Its size is kept by `window` instead.
         persist_window: false,
         ..Default::default()
     };

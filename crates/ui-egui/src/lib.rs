@@ -31,6 +31,7 @@ pub mod tray;
 pub mod updates;
 mod viewport;
 mod watch;
+pub mod window;
 
 use std::path::{Path, PathBuf};
 
@@ -86,8 +87,10 @@ pub struct WoodSketchApp {
     fell_back: Option<String>,
     /// View > Theme, as last seen (saved with the settings).
     theme: egui::ThemePreference,
-    /// Whether the window has been told to take the screen yet (see [`Self::open_maximized`]).
-    opened_wide: bool,
+    /// How big the window is now, written down when it closes so the next run opens at that
+    /// size (see [`window`]). `None` while it is maximized: that is a way of looking at the
+    /// drawing for a moment, not the size somebody chose.
+    window_size: Option<[f32; 2]>,
     /// Units for File > Export.
     export_units: woodsketch_doc::export::ExportUnits,
     /// Drawings opened or saved lately, newest first (File > Open Recent); kept between runs.
@@ -182,7 +185,7 @@ impl WoodSketchApp {
             // A drawing made here carries the units it's shown in, which `set_units` above took
             // from the settings.
             doc: Document::new_in(woodsketch_doc::units::units()),
-            opened_wide: false,
+            window_size: None,
             tools: Tools::default(),
             keyboard: keys::Keyboard::default(),
             tags: tags::TagsPanel::default(),
@@ -341,21 +344,19 @@ impl WoodSketchApp {
         }
     }
 
-    /// Open maximized, as SketchUp does -- asked for on the first frame rather than in the
-    /// window's options, which is what stops the window flashing three times on startup.
-    ///
-    /// eframe creates the window hidden and shows it once something has been painted, so that
-    /// nobody is shown an empty one. But `maximized` and `centered` in `NativeOptions` are
-    /// applied to the window *after* it has been created, and on Windows maximizing or moving a
-    /// window shows it: the empty window appeared, eframe hid it again, the next one appeared
-    /// and was hidden, and only the third was the app. Asked for here, at the end of the first
-    /// painted frame, the window appears once -- drawn -- and takes the screen a moment later.
-    /// Centering went with it: a maximized window is centred nowhere, and Windows' own default
-    /// position for the restored size is on the screen anyway.
-    fn open_maximized(&mut self, ctx: &egui::Context) {
-        if !std::mem::replace(&mut self.opened_wide, true) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
-        }
+    /// Keep track of how big the window is, so that [`Self::on_exit`] can write it down and the
+    /// next run opens the same size (see [`window`]). Maximized doesn't count: it is a way of
+    /// looking at the drawing, and the size underneath it is the one that was chosen.
+    fn note_window_size(&mut self, ctx: &egui::Context) {
+        ctx.input(|i| {
+            let viewport = i.viewport();
+            if viewport.maximized != Some(true)
+                && viewport.fullscreen != Some(true)
+                && let Some(rect) = viewport.inner_rect
+            {
+                self.window_size = Some([rect.width(), rect.height()]);
+            }
+        });
     }
 
     /// Export the drawing to `path` in the File > Export units.
@@ -868,6 +869,9 @@ impl eframe::App for WoodSketchApp {
         if let Some(dir) = &self.crash_dir {
             crash::ended(dir);
         }
+        if let Some(size) = self.window_size {
+            window::remember(self.crash_dir.as_deref(), size);
+        }
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
@@ -890,7 +894,7 @@ impl eframe::App for WoodSketchApp {
         // tool). Said here, once, at the top of the frame, because undo, a reload and opening
         // another drawing all change them without passing through the tool that sets them.
         woodsketch_doc::axes::follow(self.doc.axes());
-        self.open_maximized(&ctx);
+        self.note_window_size(&ctx);
         self.handle_files(&ctx);
         self.watch_the_file(&ctx);
         self.autosave_and_recover(&ctx);

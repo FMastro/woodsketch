@@ -13,6 +13,11 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.3
+
+- **The window opens at the size you left it** - and no longer maximizes itself on the way up,
+  which is what the little jump on startup was.
+
 ## 0.2.2
 
 - **The window no longer flashes before it opens** - it appeared blank, vanished and appeared

@@ -853,18 +853,23 @@ add it there; when you finish an item, remove it.
    does; Linux needs no signature. It is all `docs/MACOS-SIGNING.md`. CI
    (`.github/workflows/ci.yml`) lints and runs the non-GPU tests on all three platforms.
 
-## The window opens once (not three times)
-`main.rs` sets no `maximized` and no `centered` on the viewport: eframe creates the window
-**hidden** and shows it after the first painted frame so nobody sees an empty one, but both of
-those options are applied to the window *after* it is created, and on Windows maximizing or
-moving a window shows it. Each one therefore undid eframe's care -- the window appeared blank,
-was hidden, appeared, was hidden, and the third one was the app, over about two seconds.
-`WoodSketchApp::open_maximized` asks for it as a `ViewportCommand` on the first frame instead,
-which lands after the window is shown: it appears once, drawn, and takes the screen a quarter of
-a second later. Asking earlier (from the creation closure) puts the maximize back *before* the
-first paint, where it shows the empty window again -- measured, not guessed, by tracing
-`IsWindowVisible` on the real binary. Centering is gone with it: a maximized window is centred
-nowhere, and Windows' default position for the restored size is on screen anyway.
+## The window opens once, at the size it was left
+`main.rs` gives the viewport a **size and nothing else**: no `maximized`, no `centered`, and
+`persist_window: false`. eframe creates the window hidden and shows it after the first painted
+frame so nobody is shown an empty one -- but `maximized` and `centered` are applied to the window
+*after* it is created, and on Windows maximizing or moving a window shows it. Each therefore undid
+eframe's care: the window appeared blank, was hidden, appeared, was hidden, and the third one was
+the app, over about two seconds. Measured, not guessed, by tracing `IsWindowVisible` on the real
+binary; taking out `centered` removed one pair and taking out `maximized` the other. Maximizing
+later instead (a `ViewportCommand` on the first frame) opens once but then jumps to full screen a
+fifth of a second in, which is its own small ugliness, so the app doesn't maximize at all.
+`ui-egui::window` keeps the size the window was left at, in its own small file beside the crash
+note (`window.txt`) rather than in eframe's settings, because `NativeOptions` is built in `main`
+before the app and its settings exist. Only the size, and only while the window **isn't**
+maximized or full screen (`note_window_size` each frame, `on_exit` writes it): a size goes in as
+the window is made and nothing sees it happen, a position does not, and a maximized window is a
+way of looking at a drawing rather than a size anybody chose. SketchUp itself remembers its
+window rather than opening maximized, and its own users report the same full-screen-then-jump.
 
 ## Start page and samples
 The app opens on a Start page (`ui-egui::start`) over an empty drawing, not in front of it:
