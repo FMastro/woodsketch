@@ -505,8 +505,21 @@ fn tag_a_board_and_hide_it_from_the_tags_panel() {
     assert_eq!(harness.state().document().selection_tag(), Some(Some(legs)));
     snapshot(&mut harness, "tagged");
 
-    // The eye next to Legs hides the board.
-    harness.get_all_by_label(ph::EYE).last().expect("Legs's eye button").click();
+    // The eye next to Legs hides the board. Entity Info is folded first so the Tags rows are
+    // on screen in a window this short, and the eye is found on the Legs row itself: the
+    // Outliner's rows carry one too, and so does Untagged, so neither the first nor the last
+    // eye on screen is this one.
+    harness.get_by_label("Entity Info").click();
+    harness.run();
+    let tags_top = harness.get_by_label("Tags").rect().min.y;
+    let outliner_top = harness.get_by_label("Outliner").rect().min.y;
+    let row = harness
+        .get_all_by_label("Legs")
+        .map(|node| node.rect())
+        .find(|rect| (tags_top..outliner_top).contains(&rect.min.y))
+        .expect("the Legs row in the Tags panel");
+    let eye = harness.get_all_by_label(ph::EYE).find(|node| (node.rect().center().y - row.center().y).abs() < 6.0).expect("Legs's own eye button");
+    eye.click();
     harness.run();
     let doc = harness.state().document();
     assert!(!doc.scene().tag(legs).unwrap().visible);
@@ -3633,7 +3646,8 @@ fn pick_a_boards_reference_face_and_edge_on_the_model() {
     };
     harness.run();
     type_text(&mut harness, "Z");
-    assert!(harness.query_by_label_contains("Face not set, edge not set").is_some());
+    // Nothing picked: the panel says so in one line rather than listing three unset marks.
+    assert!(harness.query_by_label_contains("Not marked out yet").is_some());
     let info = |harness: &Harness<'_, WoodSketchApp>| harness.state().document().part_info(board).unwrap();
 
     // Pick, then the top: the reference face.
@@ -3643,6 +3657,7 @@ fn pick_a_boards_reference_face_and_edge_on_the_model() {
     let top = harness.state().to_window(DVec3::new(12.0, 3.0, 0.75)).unwrap();
     click(&mut harness, top);
     assert_eq!(info(&harness).reference_face, Some(Side { axis: PartAxis::Z, positive: true }));
+    assert!(harness.query_by_label_contains("Face Top, edge not set").is_some(), "one mark picked: the marks themselves are listed");
     assert!(harness.state().document().selection().contains(woodsketch_doc::Entity::Instance(board)), "still selected");
 
     // Pick, then the front edge: the reference edge.

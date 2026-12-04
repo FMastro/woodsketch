@@ -13,6 +13,13 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.5
+
+- **Entity Info is laid out in groups** - the name, the tag and the material at the top, then
+  what the part is made of, then how it is marked out. The tag used to be at the bottom.
+- **A part no standard stock fits says why** - the warning beside Stock now explains itself on
+  the panel instead of only on hover.
+
 ## 0.2.4
 
 - **Tag folders stay the way you fold them** - a drawing opens with its tag tree the shape you

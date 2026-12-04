@@ -308,8 +308,9 @@ fn move_menu(ui: &mut egui::Ui, scene: &woodsketch_doc::Scene, tag: TagId, chang
     }
 }
 
-/// SketchUp's Entity Info, for now just the tag of the selected groups and components.
-pub fn entity_info(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
+/// Entity Info for a selection that isn't one group or component: several things, loose
+/// geometry, a guide, a dimension or a note. One part is `entityinfo::show`'s own business.
+pub(crate) fn entity_info(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
     let count = doc.selection().len();
     if count == 0 {
         ui.weak(t!("entity-nothing-selected"));
@@ -320,6 +321,7 @@ pub fn entity_info(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
     let note = doc.selection().iter().find_map(|e| if let woodsketch_doc::Entity::Guide(g) = e { Some(g) } else { None });
     match (count, instances, single) {
         (1, 1, Some(instance)) => name_field(ui, doc, instance),
+        #[allow(clippy::match_same_arms)]
         (1, 0, _) if note.is_some_and(|g| doc.note_text(g).is_some()) => note_field(ui, doc, note.expect("checked")),
         (1, 0, _) if let Some(length) = note.and_then(|g| dimension_length(doc, g)) => {
             ui.label(t!("entity-dimension", "length" => woodsketch_doc::units::format_length(length)));
@@ -348,6 +350,19 @@ pub fn entity_info(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
         return;
     }
 
+    tag_row(ui, doc, tools);
+}
+
+/// The tag picker with its label, as Entity Info shows it.
+pub(crate) fn tag_row(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
+    ui.horizontal(|ui| {
+        ui.label(format!("{} {}", ph::TAG, t!("entity-tag")));
+        tag_value(ui, doc, tools);
+    });
+}
+
+/// The tag picker alone, for a layout that puts the label somewhere of its own.
+pub(crate) fn tag_value(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
     // Tags with their folders (`Deck / Joist`); folders themselves can't be put on anything.
     let name_of = |doc: &Document, tag: Option<TagId>| match tag.filter(|t| doc.scene().tag(*t).is_some()) {
         Some(t) => doc.scene().tag_path(t),
@@ -363,16 +378,12 @@ pub fn entity_info(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
     tags.sort_by_key(|(_, path)| path.to_lowercase());
     choices.extend(tags);
 
-    let mut picked = None;
-    ui.horizontal(|ui| {
-        ui.label(format!("{} {}", ph::TAG, t!("entity-tag")));
-        let says = crate::chrome::Words {
-            hint: &t!("tags-picker-filter-hint"),
-            tip: &t!("tags-picker-filter-tip"),
-            nothing: &|text: &str| t!("tags-filter-nothing", "text" => text.to_owned()),
-        };
-        picked = crate::chrome::picker(ui, "entity_info_tag", shown, current.as_ref(), &choices, &says);
-    });
+    let says = crate::chrome::Words {
+        hint: &t!("tags-picker-filter-hint"),
+        tip: &t!("tags-picker-filter-tip"),
+        nothing: &|text: &str| t!("tags-filter-nothing", "text" => text.to_owned()),
+    };
+    let picked = crate::chrome::picker(ui, "entity_info_tag", shown, current.as_ref(), &choices, &says);
     if let Some(tag) = picked {
         tools.cancel();
         doc.tag_selection(tag);
@@ -380,7 +391,7 @@ pub fn entity_info(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
 }
 
 /// The selected group's or component's name, editable: it names the part in the cut list.
-fn name_field(ui: &mut egui::Ui, doc: &mut Document, instance: woodsketch_doc::InstanceId) {
+pub(crate) fn name_field(ui: &mut egui::Ui, doc: &mut Document, instance: woodsketch_doc::InstanceId) {
     let key = egui::Id::new(("entity_info_name", instance));
     let current = doc.instance_name(instance).unwrap_or_default().to_owned();
     // While typing, keep what's typed (even blank); otherwise show the drawing's name.

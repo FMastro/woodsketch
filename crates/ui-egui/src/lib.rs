@@ -6,6 +6,7 @@ mod building;
 mod chrome;
 pub mod crash;
 mod cutlist;
+mod entityinfo;
 pub mod feedback;
 pub mod files;
 mod folds;

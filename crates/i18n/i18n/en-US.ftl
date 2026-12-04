@@ -467,6 +467,7 @@ part-reference-hint = The face, edge and end the build sheet measures from (a wo
 part-reference-face-edge = Face { $face }, edge { $edge }
 part-reference-end = End { $end }
 part-reference-not-set = not set
+part-reference-none = Not marked out yet
 # The end is the one mark with no default, so saying it isn't set would be misleading.
 part-reference-as-drawn = left as drawn
 part-pick = Pick
@@ -1324,3 +1325,7 @@ tool-axes-move-away = Move away from the origin to say which way red points.
 tool-axes-green-elsewhere = Green has to be somewhere off red's line.
 tools-axes-reset = Reset Axes
 tools-axes-reset-hint = Back to the drawing's own red, green and blue.
+
+## Entity Info's groups
+entity-group-part = Part
+entity-group-marks = Marks and movement

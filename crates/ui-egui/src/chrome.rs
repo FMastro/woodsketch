@@ -910,7 +910,7 @@ impl WoodSketchApp {
                         }
                         match panel {
                             Panel::Board => crate::board::show(ui, &mut self.doc, &mut self.tools),
-                            Panel::EntityInfo => tags::entity_info(ui, &mut self.doc, &mut self.tools),
+                            Panel::EntityInfo => crate::entityinfo::show(ui, &mut self.doc, &mut self.tools),
                             Panel::Joinery => {
                                 if let Some(pair) = pair {
                                     crate::joinery::show(ui, &mut self.doc, pair);

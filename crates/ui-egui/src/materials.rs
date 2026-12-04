@@ -388,11 +388,24 @@ fn swatch(ui: &mut egui::Ui, color: [u8; 3]) {
     ui.painter().rect(rect, 3.0, egui::Color32::from_rgb(color[0], color[1], color[2]), egui::Stroke::new(1.0, egui::Color32::GRAY), egui::StrokeKind::Inside);
 }
 
-/// Entity Info's material picker for the selection.
+/// Entity Info's material picker for the selection, label and all.
 pub fn entity_info_material(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
     if !doc.selection().iter().any(|e| !matches!(e, Entity::Edge(_))) {
         return;
     }
+    ui.horizontal(|ui| {
+        ui.label(format!("{} {}", ph::PAINT_BUCKET, t!("entity-material")));
+        material_value(ui, doc, tools);
+    });
+}
+
+/// Whether the selection is something that takes a material at all.
+pub(crate) fn takes_material(doc: &Document) -> bool {
+    doc.selection().iter().any(|e| !matches!(e, Entity::Edge(_)))
+}
+
+/// The material picker alone, for a layout that puts the label somewhere of its own.
+pub(crate) fn material_value(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
     let name_of = |doc: &Document, m: Option<MaterialId>| match m.and_then(|m| doc.scene().material(m)) {
         Some(m) => m.name.clone(),
         None => t!("entity-material-default"),
@@ -404,16 +417,12 @@ pub fn entity_info_material(ui: &mut egui::Ui, doc: &mut Document, tools: &mut T
     };
     let mut choices: Vec<(Option<MaterialId>, String)> = vec![(None, t!("entity-material-default"))];
     choices.extend(doc.scene().materials().map(|(id, m)| (Some(id), m.name.clone())));
-    let mut picked = None;
-    ui.horizontal(|ui| {
-        ui.label(format!("{} {}", ph::PAINT_BUCKET, t!("entity-material")));
-        let says = crate::chrome::Words {
-            hint: &t!("materials-picker-filter-hint"),
-            tip: &t!("materials-picker-filter-tip"),
-            nothing: &|text: &str| t!("materials-filter-nothing", "text" => text.to_owned()),
-        };
-        picked = crate::chrome::picker(ui, "entity_info_material", shown, current.as_ref(), &choices, &says);
-    });
+    let says = crate::chrome::Words {
+        hint: &t!("materials-picker-filter-hint"),
+        tip: &t!("materials-picker-filter-tip"),
+        nothing: &|text: &str| t!("materials-filter-nothing", "text" => text.to_owned()),
+    };
+    let picked = crate::chrome::picker(ui, "entity_info_material", shown, current.as_ref(), &choices, &says);
     if let Some(material) = picked {
         tools.cancel();
         let selected: Vec<Entity> = doc.selection().iter().collect();

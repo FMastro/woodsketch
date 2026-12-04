@@ -555,7 +555,11 @@ fn panel_about(panel: Panel) -> (&'static str, &'static str) {
         ),
         Panel::EntityInfo => (
             "Everything one part knows about itself.",
-            "**Name** is what the cut list, the diagrams and the build sheets will call it, and parts sharing a name, material and size are counted together. **Material**, **Size** and **Stock** say what it is cut from. **Grain** runs along the part's longest side unless you say otherwise, and decides both which way it moves and how it is laid out on the stock. **Reference** picks the face, edge and end every cut on the build sheet is measured from -- **Pick** then takes the surface you click. **Cut** is flat-sawn or quartersawn, which chooses how far it moves; unset means flat-sawn, the worse case. **Movement** marks a part free to move, for a top on buttons or slotted screws. **Glue up** splits a part too wide to buy into boards. **Tag** puts it on a tag. Both **Material** and **Tag**, past a handful of either, open with a box already taking the keyboard: type a few letters to find the one you want instead of scrolling, and `Enter` takes the first match.",
+            "**Name**, **Tag** and **Material** stand at the top: what the part is called, what it belongs to, what it is made of. The name is what the cut list, the diagrams and the build sheets will call it, and parts sharing a name, material and size are counted together. Past a handful of tags or materials, either picker opens with a box already taking the keyboard: type a few letters instead of scrolling, and `Enter` takes the first match.
+
+Under **Part**: **Size** and **Stock** say what it is cut from, and where no standard stock will do, what is wrong with it. **Grain** runs along the part's longest side unless you say otherwise, and decides both which way it moves and how it is laid out on the stock. **Cut** is flat-sawn or quartersawn, which chooses how far it moves; unset means flat-sawn, the worse case. **Glue up** splits a part too wide to buy into boards.
+
+Under **Marks and movement**: **Reference** picks the face, edge and end every cut on the build sheet is measured from -- **Pick** then takes the surface you click. **Movement** marks a part free to move, for a top on buttons or slotted screws.",
         ),
         Panel::Joinery => (
             "The joints two selected parts can have, and the sizes to cut them at.",

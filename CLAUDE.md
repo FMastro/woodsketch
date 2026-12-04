@@ -74,6 +74,17 @@ reading (`doc::skp`) was worked out from `.skp` files only, without the SDK; kee
   leaves no undo step and no `*` in the title, because the shape of the tree is how the drawing is
   being looked at rather than part of what it is made of. Filtering opens every folder without
   folding it back, so what is written down is the folder's own state, not what is on screen.
+  **Entity Info is `entityinfo.rs`**, which is the arrangement and nothing else: the fields are
+  `part.rs`, one small function each over a `Facts` read from the drawing once, so a layout
+  orders them rather than redrawing them. Name, tag and material stand at the top -- the panel
+  grew a field at a time until it was a dozen rows of equal weight with the tag at the bottom,
+  under the grain and the glue-up, which is where people lost it (SketchUp lists the tag first
+  and folds the rest away) -- and what the part is made of and how it is marked out follow under
+  quiet ruled headings. Three things hold it together: every control is `combo_width` wide so
+  the answers share a right edge, each grid has `max_col_width` so a long warning wraps instead
+  of widening the whole tray, and the reference marks are a block (name and buttons on one line,
+  what they are set to under it) rather than three stacked values in a two-column cell. A part
+  with nothing marked out says so in one line.
   Entity Info's **Tag and Material pickers** are `chrome::picker`, one widget for the same reason:
   past `chrome::FEW` choices the drop-down opens with a `filter_bar` that has already taken the
   keyboard, so you type instead of scrolling, and Enter takes the first match. It has to be
