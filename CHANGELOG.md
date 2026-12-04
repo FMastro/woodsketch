@@ -13,6 +13,11 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.4
+
+- **Tag folders stay the way you fold them** - a drawing opens with its tag tree the shape you
+  left it in, whether or not you saved after folding.
+
 ## 0.2.3
 
 - **The window opens at the size you left it** - and no longer maximizes itself on the way up,

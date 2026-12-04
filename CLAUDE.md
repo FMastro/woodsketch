@@ -63,7 +63,14 @@ reading (`doc::skp`) was worked out from `.skp` files only, without the SDK; kee
   opens with its tag tree the shape it was left in -- SketchUp collapses every folder on every
   open and its own users ask for a way to stop it. The panel keeps no copy of its own: it reads
   the scene and queues a `Change::Fold`, so a different file can't arrive wearing the last one's
-  folds. `Document::set_tag_closed` is deliberately **not an edit**, as `set_camera` isn't: it
+  folds. **And a note of it is kept beside the settings** (`ui-egui::folds`, a folded-folder list
+  per file, the folders named by `Document::closed_folders` rather than by id), because the
+  drawing alone wasn't enough: folding isn't an edit, so nothing marks the drawing changed,
+  nothing asks to save it on the way out, and the folders somebody had just set up were open
+  again next time unless they happened to save for another reason. `App::remember_folds` writes
+  it where the settings are written and whenever a drawing is put away; `fold_as_left` lays it
+  over what the file says when one is opened or reloaded -- the reload too, since an assistant's
+  MCP edit rebuilds the drawing from a recipe that says nothing about folds. `Document::set_tag_closed` is deliberately **not an edit**, as `set_camera` isn't: it
   leaves no undo step and no `*` in the title, because the shape of the tree is how the drawing is
   being looked at rather than part of what it is made of. Filtering opens every folder without
   folding it back, so what is written down is the folder's own state, not what is on screen.

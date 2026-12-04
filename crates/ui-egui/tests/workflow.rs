@@ -403,6 +403,71 @@ fn g_makes_a_component_from_loose_geometry() {
     assert_eq!(doc.instance_name(id), Some("Component#1"));
 }
 
+/// Folding a tag folder sticks. Folding is deliberately not an edit, so nothing marks the
+/// drawing changed and nothing asks to save it on the way out -- which used to mean the folders
+/// somebody had just set up were open again the next time they opened the file (reported from
+/// the app). The shape is written down with the app's settings instead (`folds`), and it is laid
+/// over whatever the file itself says.
+#[test]
+fn the_tag_tree_opens_folded_the_way_it_was_left() {
+    use egui_kittest::kittest::Queryable;
+    use egui_phosphor::regular as ph;
+
+    let dir = std::env::temp_dir().join(format!("woodsketch-folds-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("shelves.woodsketch");
+
+    let mut harness = app();
+    board(&mut harness);
+    // A folder with a tag in it, saved while the folder is open.
+    {
+        let doc = harness.state_mut().document_mut();
+        let folder = doc.add_tag_folder();
+        doc.rename_tag(folder, "Shell");
+        let tag = doc.add_tag();
+        doc.rename_tag(tag, "Rafters");
+        doc.move_tag(tag, Some(folder));
+    }
+    harness.state_mut().save_to(&path).unwrap();
+    harness.run();
+    assert!(harness.query_by_label("Rafters").is_some(), "the tag inside the folder is on show");
+
+    // Fold it from the panel. The only caret on screen is this folder's: the Materials panel
+    // only grows headings once there are many materials, and Expand/Collapse All are doubles.
+    harness.get_all_by_label(ph::CARET_DOWN).last().expect("the folder's fold button").click();
+    harness.run();
+    assert!(harness.query_by_label("Rafters").is_none(), "folded, so what is in it is out of the way");
+    assert!(!harness.state().is_dirty(), "and folding leaves the drawing with nothing to save");
+
+    // Put it away and open it again. On disk the folder is open -- it was saved before being
+    // folded -- so the tree can only come back folded from what the app wrote down. Between runs
+    // that note travels in the settings; here it is the same note, read in the same way.
+    harness.state_mut().new_document();
+    harness.run();
+    harness.state_mut().open_path(&path).unwrap();
+    harness.run();
+    let folder = {
+        let scene = harness.state().document().scene();
+        let (id, tag) = scene.tags().find(|(_, t)| t.name == "Shell").expect("the folder came back");
+        assert!(tag.closed, "the tree opens the shape it was left in");
+        id
+    };
+    assert!(harness.query_by_label("Rafters").is_none(), "and the panel shows it folded");
+    assert!(!harness.state().is_dirty(), "opening a drawing and folding nothing is not a change to it");
+
+    // Unfolding is remembered just the same, so nothing is one-way.
+    harness.get_all_by_label(ph::CARET_RIGHT).last().expect("the folder's unfold button").click();
+    harness.run();
+    assert!(harness.query_by_label("Rafters").is_some(), "open again");
+    harness.state_mut().new_document();
+    harness.run();
+    harness.state_mut().open_path(&path).unwrap();
+    harness.run();
+    assert!(!harness.state().document().scene().tag(folder).unwrap().closed, "and it stays open");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn tag_a_board_and_hide_it_from_the_tags_panel() {
     use egui_kittest::kittest::Queryable;

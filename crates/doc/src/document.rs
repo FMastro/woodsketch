@@ -1016,6 +1016,31 @@ impl Document {
         }
     }
 
+    /// The folders folded shut, named by their place in the tree (`Scene::tag_path`), sorted.
+    ///
+    /// Folding is not an edit, so nothing ever asks to save it: a drawing folded and then closed
+    /// without being edited would open with its tree the old shape. This is how the shape can be
+    /// kept outside the drawing as well as in it (`ui-egui::folds`), named rather than by id so
+    /// it still means the same folders after the file has been edited somewhere else.
+    pub fn closed_folders(&self) -> Vec<String> {
+        let scene = &self.state.scene;
+        let mut closed: Vec<String> = scene.tags().filter(|(_, t)| t.folder && t.closed).map(|(id, _)| scene.tag_path(id)).collect();
+        closed.sort();
+        closed
+    }
+
+    /// Fold exactly these folders, named as [`Self::closed_folders`] names them, and open the
+    /// rest. A name no folder has is nothing to fold: the tree has been rearranged since.
+    /// Not an edit, as [`Self::set_tag_closed`] isn't.
+    pub fn fold_folders(&mut self, closed: &[String]) {
+        let scene = &self.state.scene;
+        let folders: Vec<(TagId, bool)> =
+            scene.tags().filter(|(_, t)| t.folder).map(|(id, _)| (id, closed.iter().any(|path| *path == scene.tag_path(id)))).collect();
+        for (folder, shut) in folders {
+            self.set_tag_closed(folder, shut);
+        }
+    }
+
     /// Every folder at once (the Tags panel's Expand All and Collapse All).
     pub fn fold_all_tags(&mut self, closed: bool) {
         let folders: Vec<TagId> = self.state.scene.tags().filter(|(_, t)| t.folder).map(|(id, _)| id).collect();
@@ -1411,6 +1436,40 @@ mod tests {
 
     fn add_square(doc: &mut Document) {
         doc.edit(|m| m.add_rectangle(DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z));
+    }
+
+    /// The shape of the tag tree, carried by name so it can be kept outside the drawing -- and
+    /// still not an edit, which is the whole reason it has to be.
+    #[test]
+    fn which_folders_are_folded_travels_by_name_and_is_not_an_edit() {
+        let mut doc = Document::default();
+        let shell = doc.add_tag_folder();
+        doc.rename_tag(shell, "Shell");
+        let roof = doc.add_tag_folder();
+        doc.rename_tag(roof, "Roof");
+        doc.move_tag(roof, Some(shell));
+        let rafters = doc.add_tag();
+        doc.rename_tag(rafters, "Rafters");
+        doc.move_tag(rafters, Some(roof));
+
+        let version = doc.model_version();
+        doc.fold_folders(&["Shell / Roof".to_owned()]);
+        assert_eq!(doc.closed_folders(), ["Shell / Roof"], "the one named, by its place in the tree");
+        assert!(!doc.scene().tag(shell).unwrap().closed, "and the folder above it left open");
+        assert_eq!(doc.model_version(), version, "folding is not an edit: no undo step and no * in the title");
+
+        // Both at once, then the other way: what is named is folded and the rest opened.
+        doc.fold_folders(&["Shell".to_owned(), "Shell / Roof".to_owned()]);
+        assert_eq!(doc.closed_folders(), ["Shell", "Shell / Roof"]);
+        doc.fold_folders(&["Shell".to_owned()]);
+        assert_eq!(doc.closed_folders(), ["Shell"], "Roof opened again");
+
+        // A name nothing carries: the tree has been rearranged since, so there is nothing to fold.
+        doc.fold_folders(&["Outside / Decking".to_owned()]);
+        assert!(doc.closed_folders().is_empty());
+        // A tag is not a folder, so its name never folds anything.
+        doc.fold_folders(&["Rafters".to_owned()]);
+        assert!(doc.closed_folders().is_empty());
     }
 
     #[test]

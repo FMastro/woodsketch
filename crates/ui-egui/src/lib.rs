@@ -8,6 +8,7 @@ pub mod crash;
 mod cutlist;
 pub mod feedback;
 pub mod files;
+mod folds;
 pub mod fonts;
 mod gpu;
 pub mod graphics;
@@ -43,6 +44,8 @@ use woodsketch_tools::{ToolId, Tools};
 
 /// Where the recent-drawings list is kept in eframe's settings.
 const RECENT_KEY: &str = "recent_drawings";
+/// Which tag folders each drawing was left folded (see [`folds`]).
+const FOLDS_KEY: &str = "tag_folds";
 /// Whether to check for updates at startup, in eframe's settings.
 const UPDATES_KEY: &str = "check_updates";
 /// The version that ran last, to say "Updated to ..." once after an update.
@@ -95,6 +98,9 @@ pub struct WoodSketchApp {
     export_units: woodsketch_doc::export::ExportUnits,
     /// Drawings opened or saved lately, newest first (File > Open Recent); kept between runs.
     recent: Vec<PathBuf>,
+    /// Which tag folders each drawing was left folded, so its tree opens the shape it was left
+    /// in even though folding is not an edit and so is never saved on its own (see [`folds`]).
+    folds: folds::Folds,
     /// Writes unsaved changes now and then, for recovery after a crash.
     autosave: autosave::Autosave,
     /// Drawings autosaved by a session that crashed, offered back at start.
@@ -212,6 +218,7 @@ impl WoodSketchApp {
             fell_back: None,
             export_units: woodsketch_doc::export::ExportUnits::Inches,
             recent: cc.storage.and_then(|s| eframe::get_value(s, RECENT_KEY)).unwrap_or_default(),
+            folds: cc.storage.and_then(|s| eframe::get_value(s, FOLDS_KEY)).unwrap_or_default(),
             autosave,
             leftovers,
             crash_dir,
@@ -236,6 +243,8 @@ impl WoodSketchApp {
 
     /// Replace the drawing (New or Open), resetting everything that pointed into the old one.
     fn replace_document(&mut self, doc: Document, path: Option<PathBuf>) {
+        // The drawing going off screen: how its tree was folded, before its path is gone.
+        self.remember_folds();
         // The drawing on screen decides the units. One saved before they were kept says nothing,
         // and keeps whatever the app is set to rather than being rewritten on open.
         if let Some(units) = doc.scene().units {
@@ -258,6 +267,25 @@ impl WoodSketchApp {
         self.reload_asking = false;
         self.reloaded = None;
         self.start.open = false;
+        self.fold_as_left();
+    }
+
+    /// Write down which tag folders the drawing on screen has folded, so it opens that way next
+    /// time. Called where the settings are written and whenever a drawing is put away: folding
+    /// is not an edit, so there is no save of the drawing itself to carry it.
+    pub fn remember_folds(&mut self) {
+        if let Some(path) = self.files.path.clone() {
+            self.folds.remember(&path, self.doc.closed_folders());
+        }
+    }
+
+    /// Fold the drawing's tag tree the way this machine last left this file, if it has seen it.
+    fn fold_as_left(&mut self) {
+        if let Some(path) = self.files.path.clone()
+            && let Some(closed) = self.folds.closed_in(&path)
+        {
+            self.doc.fold_folders(&closed);
+        }
     }
 
     /// Put the Start page over the drawing (File > Start Page). The drawing is left alone, so
@@ -388,6 +416,10 @@ impl WoodSketchApp {
             Ok(fresh) => {
                 self.tools.cancel();
                 self.doc.reload_from(&fresh);
+                // The tree keeps the shape it was in. The file that arrived may say nothing
+                // about folds -- an assistant's edit rebuilds the drawing from its recipe -- and
+                // watching a drawing change shouldn't unfold the panel you were working in.
+                self.fold_as_left();
                 self.files.mark_saved(&self.doc);
                 self.viewport.drawing_reloaded();
                 self.watch.settled(Some(&path));
@@ -875,7 +907,9 @@ impl eframe::App for WoodSketchApp {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.remember_folds();
         eframe::set_value(storage, RECENT_KEY, &self.recent);
+        eframe::set_value(storage, FOLDS_KEY, &self.folds);
         eframe::set_value(storage, UPDATES_KEY, &self.check_updates);
         eframe::set_value(storage, LAST_VERSION_KEY, &updates::VERSION.to_owned());
         eframe::set_value(storage, UNITS_KEY, &woodsketch_doc::units::units());
