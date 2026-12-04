@@ -23,7 +23,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 2 | Joinery | 71 | Closes gaps in the core woodworking feature |
 | 3 | Templates | 134 | Fast wins on the built-in templates; the parametric ones are in |
 | 4 | Drawers, doors and hardware | 84 | Rounds out cabinets |
-| 5 | Agent-ready | 5 | Recipes still drop a reference image; the live link was dropped |
+| 5 | Agent-ready | 15 | Recipes still drop a reference image; and nothing is packaged for Claude |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
 | 8 | Importing | 238 | DWG/DXF first; then more of what people already have |
@@ -37,7 +37,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1403** | |
+| | **All** | **1413** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -162,6 +162,15 @@ writes every edit back to the file it was opened from or saved to (#6).
    recipe is text and a photo is not, and every MCP edit rebuilds the drawing from its recipe,
    so a reference image is dropped today -- said in the read-back's notes rather than in
    silence, but dropped.
+2. [2] Every MCP tool says what it is and whether it changes anything (`title`, `readOnlyHint`,
+   `destructiveHint`). Ours carry a name, a description and a schema and nothing else, which
+   leaves a client no way to tell `render` from `remove` without reading the prose.
+3. [3] A one-click install for Claude Desktop: an MCP bundle (`.mcpb`) per platform beside the
+   CLI zips each release already carries, so nobody has to find and hand-edit a JSON file.
+4. [5] A listing in Claude's directory, which now means a plugin bundle holding a launcher for
+   the installed CLI -- the directory stopped taking local servers packaged as desktop
+   extensions. `docs/CLAUDE-DIRECTORY.md` is what the rules are and where we'd fall foul of
+   them.
 
 A live connection to the running app (MCP acting on the drawing on screen
 rather than a copy on disk) was here and was dropped: the file-watching half already lands an
