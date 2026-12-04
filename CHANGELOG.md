@@ -15,6 +15,8 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.9
 
+- **The Outliner has a box to search the tree** - type part of a name and what matches stays,
+  with the groups it sits inside; they open while you search.
 - **A flat figure in an imported drawing is no longer lost** - the 2D trees, cut-out people and
   screens a model arrives with survive being read back and built again.
 - **A drawing that would lose its setting-out lines says so** - lines with no faces can't be

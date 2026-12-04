@@ -3,20 +3,36 @@
 
 use eframe::egui;
 use egui_phosphor::regular as ph;
-use woodsketch_doc::{DefinitionKind, Document, Entity, InstanceId, MaterialId};
+use woodsketch_doc::{DefinitionId, DefinitionKind, Document, Entity, InstanceId, MaterialId};
 use woodsketch_i18n::t;
 use woodsketch_tools::Tools;
 
-pub fn show(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
+#[derive(Default)]
+pub struct OutlinerPanel {
+    /// What is typed in the filter box, while there is one.
+    filter: String,
+}
+
+pub fn show(ui: &mut egui::Ui, panel: &mut OutlinerPanel, doc: &mut Document, tools: &mut Tools) {
     breadcrumb(ui, doc, tools);
     ui.separator();
 
     if doc.scene().root.instances().next().is_none() {
         ui.weak(t!("outliner-empty"));
     }
+    // A long tree is searched rather than scrolled, as a long list of tags or materials is.
+    // The box arrives with the drawing that needs it: a nightstand is read at a glance, while
+    // an imported model runs to hundreds of rows and nothing can be found in it by eye.
+    if doc.scene().definitions().count() > crate::chrome::FEW {
+        crate::chrome::filter_bar(ui, &mut panel.filter, &t!("outliner-filter-hint"));
+    }
+    let keep = (!panel.filter.trim().is_empty()).then(|| doc.scene().definitions_matching(&panel.filter));
     // The whole model as a tree; act on a click after drawing it.
     let mut action = None;
-    ui.vertical(|ui| rows(ui, doc, &[], None, &mut action));
+    let shown = ui.vertical(|ui| rows(ui, doc, &[], None, keep.as_ref(), &mut action)).inner;
+    if keep.is_some() && !shown {
+        ui.weak(t!("outliner-filter-nothing", "text" => panel.filter.trim().to_owned()));
+    }
     match action {
         Some(Action::Select { at, id, additive }) => {
             go_to(doc, tools, &at);
@@ -98,11 +114,25 @@ enum Action {
 /// The groups and components in the container at `at`, each with its own inside it (folded
 /// unless the group being edited is in there). `inherited` is the material painted on an
 /// enclosing group, which parts inside show.
-fn rows(ui: &mut egui::Ui, doc: &Document, at: &[InstanceId], inherited: Option<MaterialId>, action: &mut Option<Action>) {
+/// `keep` is what a filter leaves standing (`None` when nothing is typed, which is not the same
+/// as an empty set: that is "nothing matched"). Answers whether it drew anything.
+fn rows(
+    ui: &mut egui::Ui,
+    doc: &Document,
+    at: &[InstanceId],
+    inherited: Option<MaterialId>,
+    keep: Option<&std::collections::HashSet<DefinitionId>>,
+    action: &mut Option<Action>,
+) -> bool {
     let scene = doc.scene();
-    let Some(container) = scene.container(at) else { return };
+    let Some(container) = scene.container(at) else { return false };
+    let mut drew = false;
     for (id, inst) in container.instances() {
         let Some(def) = scene.definition(inst.definition) else { continue };
+        if keep.is_some_and(|keep| !keep.contains(&inst.definition)) {
+            continue;
+        }
+        drew = true;
         let mut here = at.to_vec();
         here.push(id);
         let material = inst.material.or(inherited);
@@ -150,8 +180,14 @@ fn rows(ui: &mut egui::Ui, doc: &Document, at: &[InstanceId], inherited: Option<
         };
         let response = if def.container.instances().next().is_some() {
             let open = doc.path().starts_with(&here);
-            let state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), ui.make_persistent_id(("outliner", &here)), open);
-            let (_, header, _) = state.show_header(ui, |ui| ui.horizontal(row).inner).body(|ui| rows(ui, doc, &here, material, action));
+            let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), ui.make_persistent_id(("outliner", &here)), open);
+            // A folded group would hide the match inside it, so filtering opens every one of
+            // them -- and it has to be said each frame rather than passed as the default, which
+            // egui only reads the first time it sees a fold and never again.
+            if keep.is_some() {
+                state.set_open(true);
+            }
+            let (_, header, _) = state.show_header(ui, |ui| ui.horizontal(row).inner).body(|ui| rows(ui, doc, &here, material, keep, action));
             header.inner
         } else {
             // Line up with rows that have a fold arrow.
@@ -170,6 +206,7 @@ fn rows(ui: &mut egui::Ui, doc: &Document, at: &[InstanceId], inherited: Option<
             }
         }
     }
+    drew
 }
 
 /// Make `at` the container being edited: close groups until it's on the way, then open down.

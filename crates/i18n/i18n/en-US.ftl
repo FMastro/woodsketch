@@ -287,6 +287,8 @@ outliner-close-group = Close group (Esc)
 outliner-hidden = (hidden)
 outliner-open-hint = Open: you're working inside it
 outliner-needs-material-hint = Needs a material for the cut list
+outliner-filter-hint = Find a group or component
+outliner-filter-nothing = Nothing here is called "{ $text }".
 
 ## The Board panel: the stock a new board is drawn from
 

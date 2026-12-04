@@ -4531,6 +4531,63 @@ fn rightmost_trash(harness: &Harness<'static, WoodSketchApp>) -> f32 {
     harness.query_all_by_label(egui_phosphor::regular::TRASH).map(|node| node.rect().max.x).fold(f32::NEG_INFINITY, f32::max)
 }
 
+/// A long Outliner is searched rather than scrolled, and a match keeps the groups it is inside.
+///
+/// Asked for while hunting a part called "Componente#9" through an imported drawing of 886 of
+/// them: a tree that long can't be read by eye, and SketchUp's own Outliner has had a search
+/// box for years.
+#[test]
+fn a_long_outliner_can_be_filtered_and_a_match_keeps_its_groups() {
+    use glam::DVec3;
+    use woodsketch_doc::board::Board;
+    let mut harness = app();
+    {
+        let doc = harness.state_mut().document_mut();
+        let board = |doc: &mut woodsketch_doc::Document, n: f64| {
+            doc.add_board(
+                &Board { origin: DVec3::new(n * 10.0, 0.0, 0.0), length_dir: DVec3::X, width_dir: DVec3::Y, length: 6.0, width: 3.5, thickness: 1.5 },
+                None,
+            )
+            .expect("a board")
+        };
+        // One buried two groups deep, and plenty of others to lose it among.
+        let wanted = board(doc, 0.0);
+        doc.rename_instance(wanted, "Componente#9");
+        doc.selection_mut().extend([woodsketch_doc::Entity::Instance(wanted)]);
+        let inner = doc.group_selection(woodsketch_doc::DefinitionKind::Group).expect("grouped");
+        doc.rename_instance(inner, "Inner");
+        doc.selection_mut().clear();
+        doc.selection_mut().extend([woodsketch_doc::Entity::Instance(inner)]);
+        let outer = doc.group_selection(woodsketch_doc::DefinitionKind::Group).expect("grouped again");
+        doc.rename_instance(outer, "Carcase");
+        doc.selection_mut().clear();
+        for n in 1..8 {
+            let other = board(doc, f64::from(n));
+            doc.rename_instance(other, &format!("Decking {n}"));
+        }
+    }
+    harness.run();
+    assert_eq!(text_fields(&harness), 1, "a tree this long should bring one box to narrow it with");
+    assert!(harness.query_by_label_contains("Decking 3").is_some(), "everything is listed before anything is typed");
+
+    // Focus first: an unfocused letter is a tool shortcut here, not a search.
+    filter_box(&harness).focus();
+    harness.run();
+    filter_box(&harness).type_text("componente");
+    harness.run();
+    assert!(harness.query_by_label_contains("Componente#9").is_some(), "the match is listed");
+    assert!(harness.query_by_label_contains("Carcase").is_some(), "and the group it is inside, or it would be hidden with it");
+    assert!(harness.query_by_label_contains("Inner").is_some(), "and the one inside that");
+    assert!(harness.query_by_label_contains("Decking 3").is_none(), "what doesn't match is gone");
+
+    // Nothing matched says so, rather than leaving an empty panel.
+    filter_box(&harness).focus();
+    harness.run();
+    filter_box(&harness).type_text("zzz");
+    harness.run();
+    assert!(harness.query_by_label_contains("Nothing here is called").is_some(), "an empty answer says so");
+}
+
 /// A long materials list gets headings and a box to narrow it; a short one is left alone.
 ///
 /// Asked for after a deck drawing turned up with more materials than anyone could read through

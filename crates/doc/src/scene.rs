@@ -469,6 +469,50 @@ impl Scene {
         })
     }
 
+    /// Which definitions a search for `wanted` leaves standing: those whose name holds it, and
+    /// those holding one that does, however deep.
+    ///
+    /// The Outliner is a tree of definitions -- a row's name is its definition's, and so is
+    /// everything under it -- so this is the whole question a filter there asks, answered once
+    /// for the drawing rather than once per row. A group is kept when something inside it
+    /// matches, because hiding the group would hide the match with it.
+    ///
+    /// Case is ignored. An empty search is not asked here: nothing filtered is not the same as
+    /// nothing matched, and the panel tells those apart.
+    pub fn definitions_matching(&self, wanted: &str) -> std::collections::HashSet<DefinitionId> {
+        let wanted = wanted.trim().to_lowercase();
+        let mut keep = std::collections::HashSet::new();
+        if wanted.is_empty() {
+            return keep;
+        }
+        // Deepest first would need the tree sorted; instead ask each definition and remember the
+        // answer, so a component placed two hundred times is walked once.
+        let mut known: std::collections::HashMap<DefinitionId, bool> = std::collections::HashMap::new();
+        let ids: Vec<DefinitionId> = self.definitions().map(|(id, _)| id).collect();
+        for id in ids {
+            if self.holds_match(id, &wanted, &mut known, 0) {
+                keep.insert(id);
+            }
+        }
+        keep
+    }
+
+    fn holds_match(&self, id: DefinitionId, wanted: &str, known: &mut std::collections::HashMap<DefinitionId, bool>, depth: usize) -> bool {
+        if let Some(&answer) = known.get(&id) {
+            return answer;
+        }
+        // A drawing can't nest this deep, and a definition that somehow held itself would
+        // otherwise spin here rather than answer.
+        if depth > 64 {
+            return false;
+        }
+        let Some(def) = self.definition(id) else { return false };
+        let inside: Vec<DefinitionId> = def.container.instances().map(|(_, i)| i.definition).collect();
+        let answer = def.name.to_lowercase().contains(wanted) || inside.into_iter().any(|child| self.holds_match(child, wanted, known, depth + 1));
+        known.insert(id, answer);
+        answer
+    }
+
     /// Every tag under `folder`, however deep, and `folder` itself when it is a tag rather than
     /// a folder. What a folder means as an answer to "everything with this tag": everything with
     /// any tag inside it.
@@ -1124,6 +1168,40 @@ mod tests {
         let face = container.model.add_rectangle(at, DVec3::X * 1.5, DVec3::Y * 3.5, DVec3::Z).unwrap();
         container.model.push_pull(face, 96.0).unwrap();
         container.model.connected(Entity::Face(face)).into_iter().collect()
+    }
+
+    /// Searching the tree keeps what matches and the groups above it: hiding a group would
+    /// hide the match inside it, and a drawing of 886 imported parts can't be read by eye --
+    /// which is how somebody came to be hunting for a component called "Componente#9".
+    #[test]
+    fn a_search_keeps_a_match_and_the_groups_it_is_inside() {
+        let mut scene = Scene::default();
+        let name = |scene: &mut Scene, id: InstanceId, called: &str| {
+            let def = scene.root.instance(id).unwrap().definition;
+            scene.definition_mut(def).unwrap().name = called.to_owned();
+        };
+        let leg = board(&mut scene.root, DVec3::ZERO);
+        let leg = scene.group(&[], &leg, DefinitionKind::Group).unwrap();
+        name(&mut scene, leg, "Componente#9");
+        let case = scene.group(&[], &[Entity::Instance(leg)], DefinitionKind::Group).unwrap();
+        name(&mut scene, case, "Carcase");
+        let other = board(&mut scene.root, DVec3::X * 40.0);
+        let other = scene.group(&[], &other, DefinitionKind::Group).unwrap();
+        name(&mut scene, other, "Worktop");
+
+        let def_of = |scene: &Scene, id: InstanceId| scene.root.instance(id).unwrap().definition;
+        let keep = scene.definitions_matching("componente");
+        assert!(keep.contains(&def_of(&scene, case)), "the group above the match stays, or the match is hidden with it");
+        assert!(!keep.contains(&def_of(&scene, other)), "and what has nothing to do with it goes");
+        // The match itself is in there too, nested though it is.
+        let inner = scene.definition(def_of(&scene, case)).unwrap().container.instances().next().unwrap().1.definition;
+        assert!(keep.contains(&inner), "the match itself");
+
+        // Case is ignored, a part of a name is enough, and nothing typed is asked of nobody.
+        assert_eq!(scene.definitions_matching("WORKTOP").len(), 1);
+        assert!(scene.definitions_matching("#9").contains(&inner), "part of a name finds it");
+        assert!(scene.definitions_matching("nothing here").is_empty(), "nothing matched");
+        assert!(scene.definitions_matching("   ").is_empty(), "and nothing asked");
     }
 
     /// What stands in for a selection outside the window: the same two questions -- which things

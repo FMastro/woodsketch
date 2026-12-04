@@ -67,6 +67,7 @@ pub struct WoodSketchApp {
     tools: Tools,
     keyboard: keys::Keyboard,
     tags: tags::TagsPanel,
+    outliner: outliner::OutlinerPanel,
     materials: materials::MaterialsPanel,
     viewport: Viewport,
     files: files::Files,
@@ -196,6 +197,7 @@ impl WoodSketchApp {
             tools: Tools::default(),
             keyboard: keys::Keyboard::default(),
             tags: tags::TagsPanel::default(),
+            outliner: outliner::OutlinerPanel::default(),
             materials: materials::MaterialsPanel::default(),
             viewport: Viewport::new(render_state),
             files: files::Files::default(),
@@ -258,6 +260,7 @@ impl WoodSketchApp {
         self.tools.activate(ToolId::Select);
         self.tools.active_material = None;
         self.tags = tags::TagsPanel::default();
+        self.outliner = outliner::OutlinerPanel::default();
         self.materials = materials::MaterialsPanel::default();
         self.viewport.document_replaced(&self.doc);
         self.files.path = path;

@@ -118,4 +118,4 @@ Tags go on groups and components only, never on loose geometry. Hiding a tag dro
 
 The whole drawing as a tree.
 
-Groups and components nested as they really are. Clicking a part opens the group it is in and selects it, which is the quickest way into something buried. Parts still needing a material are flagged here.
+Groups and components nested as they really are. Clicking a part opens the group it is in and selects it, which is the quickest way into something buried. Parts still needing a material are flagged here. Past a few of them a box at the top narrows the tree to what you type: a match keeps the groups it is inside, and they open while you are searching.
