@@ -853,6 +853,19 @@ add it there; when you finish an item, remove it.
    does; Linux needs no signature. It is all `docs/MACOS-SIGNING.md`. CI
    (`.github/workflows/ci.yml`) lints and runs the non-GPU tests on all three platforms.
 
+## The window opens once (not three times)
+`main.rs` sets no `maximized` and no `centered` on the viewport: eframe creates the window
+**hidden** and shows it after the first painted frame so nobody sees an empty one, but both of
+those options are applied to the window *after* it is created, and on Windows maximizing or
+moving a window shows it. Each one therefore undid eframe's care -- the window appeared blank,
+was hidden, appeared, was hidden, and the third one was the app, over about two seconds.
+`WoodSketchApp::open_maximized` asks for it as a `ViewportCommand` on the first frame instead,
+which lands after the window is shown: it appears once, drawn, and takes the screen a quarter of
+a second later. Asking earlier (from the creation closure) puts the maximize back *before* the
+first paint, where it shows the empty window again -- measured, not guessed, by tracing
+`IsWindowVisible` on the real binary. Centering is gone with it: a maximized window is centred
+nowhere, and Windows' default position for the restored size is on screen anyway.
+
 ## Start page and samples
 The app opens on a Start page (`ui-egui::start`) over an empty drawing, not in front of it:
 `StartPage::open` is set only when there's settings storage, so tests never have to clear it,

@@ -86,6 +86,8 @@ pub struct WoodSketchApp {
     fell_back: Option<String>,
     /// View > Theme, as last seen (saved with the settings).
     theme: egui::ThemePreference,
+    /// Whether the window has been told to take the screen yet (see [`Self::open_maximized`]).
+    opened_wide: bool,
     /// Units for File > Export.
     export_units: woodsketch_doc::export::ExportUnits,
     /// Drawings opened or saved lately, newest first (File > Open Recent); kept between runs.
@@ -180,6 +182,7 @@ impl WoodSketchApp {
             // A drawing made here carries the units it's shown in, which `set_units` above took
             // from the settings.
             doc: Document::new_in(woodsketch_doc::units::units()),
+            opened_wide: false,
             tools: Tools::default(),
             keyboard: keys::Keyboard::default(),
             tags: tags::TagsPanel::default(),
@@ -335,6 +338,23 @@ impl WoodSketchApp {
         self.viewport.request_zoom_extents();
         if skipped > 0 {
             self.files.show_error(t!("app-imported-skipped", "count" => skipped));
+        }
+    }
+
+    /// Open maximized, as SketchUp does -- asked for on the first frame rather than in the
+    /// window's options, which is what stops the window flashing three times on startup.
+    ///
+    /// eframe creates the window hidden and shows it once something has been painted, so that
+    /// nobody is shown an empty one. But `maximized` and `centered` in `NativeOptions` are
+    /// applied to the window *after* it has been created, and on Windows maximizing or moving a
+    /// window shows it: the empty window appeared, eframe hid it again, the next one appeared
+    /// and was hidden, and only the third was the app. Asked for here, at the end of the first
+    /// painted frame, the window appears once -- drawn -- and takes the screen a moment later.
+    /// Centering went with it: a maximized window is centred nowhere, and Windows' own default
+    /// position for the restored size is on the screen anyway.
+    fn open_maximized(&mut self, ctx: &egui::Context) {
+        if !std::mem::replace(&mut self.opened_wide, true) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
         }
     }
 
@@ -870,6 +890,7 @@ impl eframe::App for WoodSketchApp {
         // tool). Said here, once, at the top of the frame, because undo, a reload and opening
         // another drawing all change them without passing through the tool that sets them.
         woodsketch_doc::axes::follow(self.doc.axes());
+        self.open_maximized(&ctx);
         self.handle_files(&ctx);
         self.watch_the_file(&ctx);
         self.autosave_and_recover(&ctx);

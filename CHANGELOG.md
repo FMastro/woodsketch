@@ -13,6 +13,11 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.2
+
+- **The window no longer flashes before it opens** - it appeared blank, vanished and appeared
+  again two or three times on startup. Now it appears once, drawn, and takes the screen.
+
 ## 0.2.1
 
 - **Build over a photo or a plan** - File > Import Reference Image brings a PNG or JPEG into the
