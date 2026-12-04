@@ -751,7 +751,7 @@ start-millimeters = ミリメートル
 start-open = 開く…
 start-open-under = 図面またはSketchUpモデル（Ctrl+O）
 start-import = 読み込む…
-start-import-under = 開いている図面にSketchUpモデルを読み込みます
+start-import-under = 開いている図面にSketchUpまたはOBJモデルを読み込みます
 start-recent = 最近使った項目
 start-recent-empty = 開いたり保存した図面がここに表示されます。
 start-new = 新規
@@ -788,6 +788,7 @@ files-cancel = キャンセル
 files-filter-drawing = WoodSketch図面
 files-filter-drawings-and-skp = 図面とSketchUpモデル
 files-filter-sketchup = SketchUpモデル（2021以降）
+files-filter-models = SketchUpとOBJモデル
 files-filter-web-page = Webページ
 
 ## Report a Problem and Send Feedback

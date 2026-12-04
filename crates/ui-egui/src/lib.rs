@@ -363,6 +363,11 @@ impl WoodSketchApp {
         self.tools.place_reference_image(&mut self.doc, bytes, &called).map_err(|detail| t!("app-image-cant-read", "detail" => detail))
     }
 
+    /// Add a SketchUp or OBJ model to the drawing, whichever `path` is by its extension.
+    pub fn import_model(&mut self, path: &Path) -> Result<(), String> {
+        if files::is_obj(path) { self.import_obj(path) } else { self.import_sketchup(path) }
+    }
+
     /// Paste a model read from another program's file where it was, saying if faces were left out.
     fn paste_imported(&mut self, clip: &woodsketch_doc::clipboard::Clip, skipped: usize) {
         self.tools.cancel();
@@ -970,8 +975,8 @@ impl eframe::App for WoodSketchApp {
                     // Importing pastes into the drawing underneath rather than replacing it, so
                     // nothing else closes the page: it closes here, and only once a model has
                     // actually been read. Cancelling the dialog leaves you where you were.
-                    if let Some(path) = files::import_dialog(&ctx, self.files.path.as_deref()) {
-                        match self.import_sketchup(&path) {
+                    if let Some(path) = files::model_dialog(&ctx, self.files.path.as_deref()) {
+                        match self.import_model(&path) {
                             Ok(()) => self.start.open = false,
                             Err(error) => self.files.show_error(error),
                         }
