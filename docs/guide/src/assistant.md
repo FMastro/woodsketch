@@ -9,7 +9,7 @@ sheets and the movement check.
 **The app follows along while it works.** Have the assistant save the drawing early. WoodSketch
 watches the file it has open and reads it again whenever it changes, keeping your camera, your
 selection and your undo history — so you leave the drawing open, ask for a change, and watch it
-land. WoodSketch itself sends nothing anywhere -- the assistant runs the program on your own
+land. WoodSketch itself sends nothing anywhere — the assistant runs the program on your own
 machine, against your own files. What you ask for and what the tools answer still travel to
 whoever makes the assistant, the way the rest of that conversation does.
 
@@ -59,9 +59,23 @@ Add a `woodsketch` entry under `mcpServers`, with your own path to the program:
 }
 ```
 
-Two things that catch people out. The file may already have other settings in it: add
-`mcpServers` beside them rather than replacing the file. And a Windows path in JSON needs its
-backslashes doubled, as above — a single one starts an escape.
+The file usually has settings in it already, and `mcpServers` goes **beside** them, inside the
+outermost braces — not inside anything else, and not in place of what is there:
+
+```json
+{
+  "coworkUserFilesPath": "...",
+  "preferences": { ... },
+  "mcpServers": {
+    "woodsketch": { "command": "...", "args": ["mcp"] }
+  }
+}
+```
+
+Mind the commas — one after the entry before it, none after the last — and double the
+backslashes in a Windows path, as above, since a single one starts an escape. If Claude starts
+with no servers at all rather than saying anything is wrong, a file that no longer parses is the
+first thing to suspect.
 
 Then quit Claude Desktop completely — the tray icon as well as the window — and start it again.
 WoodSketch appears in its list of local MCP servers.
@@ -71,7 +85,7 @@ WoodSketch appears in its list of local MCP servers.
 One command, with your own path:
 
 ```
-claude mcp add woodsketch -- "C:\Users\you\AppData\Local\WoodSketch\current\woodsketch-cli.exe" mcp
+claude mcp add woodsketch — "C:\Users\you\AppData\Local\WoodSketch\current\woodsketch-cli.exe" mcp
 ```
 
 ## Any other MCP client
