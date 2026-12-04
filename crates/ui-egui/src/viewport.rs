@@ -20,7 +20,9 @@ pub struct Viewport {
     renderer: ViewportRenderer,
     texture: Option<egui::TextureId>,
     /// The document version and grid setting the renderer's scene was built from.
-    scene_version: Option<(u64, Vec<woodsketch_doc::InstanceId>, bool)>,
+    /// What the drawn scene was built from: the drawing, the group open, the grid and the axes
+    /// (which the grid and the drawn axes stand on).
+    scene_version: Option<(u64, Vec<woodsketch_doc::InstanceId>, bool, woodsketch_doc::axes::Axes)>,
     /// The document version the selection highlight was built from.
     selection_version: Option<u64>,
     /// The drawing's soft edges, kept for rebuilding the selection highlight alone.
@@ -49,7 +51,7 @@ impl Viewport {
         Self {
             camera: OrbitCamera::default(),
             history: History::new(&OrbitCamera::default()),
-            renderer: ViewportRenderer::new(&render_state.device, &Scene::reference(false)),
+            renderer: ViewportRenderer::new(&render_state.device, &Scene::reference(false, woodsketch_doc::axes::Axes::WORLD)),
             show_grid: false,
             show_movement: false,
             movement: None,
@@ -127,9 +129,9 @@ impl Viewport {
         let Some(render_state) = frame.wgpu_render_state() else { return };
         // The drawing is rebuilt when it, the open group or the grid changes; the selection
         // highlight alone when only the selection does (cheap, so clicking stays instant).
-        let geometry = (doc.model_version(), doc.path().to_vec(), self.show_grid);
+        let geometry = (doc.model_version(), doc.path().to_vec(), self.show_grid, doc.axes());
         if self.scene_version.as_ref() != Some(&geometry) {
-            let mut scene = Scene::reference(self.show_grid);
+            let mut scene = Scene::reference(self.show_grid, doc.axes());
             scene.add_view(doc);
             self.renderer.set_scene(&render_state.device, &scene);
             self.scene_version = Some(geometry);

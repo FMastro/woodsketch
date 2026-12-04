@@ -33,7 +33,7 @@ const TOOL_SET: &[&[ToolId]] = &[
         ToolId::Board,
     ],
     &[ToolId::PushPull, ToolId::Move, ToolId::Rotate, ToolId::Scale, ToolId::Offset],
-    &[ToolId::TapeMeasure, ToolId::Protractor, ToolId::Dimension, ToolId::Text],
+    &[ToolId::TapeMeasure, ToolId::Protractor, ToolId::Dimension, ToolId::Text, ToolId::Axes],
     &[ToolId::Orbit, ToolId::Pan, ToolId::Zoom, ToolId::ZoomWindow, ToolId::FieldOfView, ToolId::PositionCamera, ToolId::LookAround, ToolId::Walk],
 ];
 
@@ -585,6 +585,11 @@ impl WoodSketchApp {
             tool_item(ui, &mut self.tools, ToolId::Protractor);
             tool_item(ui, &mut self.tools, ToolId::Dimension);
             tool_item(ui, &mut self.tools, ToolId::Text);
+            tool_item(ui, &mut self.tools, ToolId::Axes);
+            if ui.button(t!("tools-axes-reset")).on_hover_text(t!("tools-axes-reset-hint")).clicked() {
+                ui.close();
+                self.tools.reset_axes(&mut self.doc);
+            }
             if ui.button(t!("tools-3d-text")).on_hover_text(t!("tools-3d-text-hint")).clicked() {
                 ui.close();
                 self.text_3d.start();

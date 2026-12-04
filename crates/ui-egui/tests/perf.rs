@@ -69,7 +69,7 @@ fn big_shop_drawing() {
             doc.selection_mut().clear();
         });
         time("rebuild render scene", 5, || {
-            let mut scene = Scene::reference(false);
+            let mut scene = Scene::reference(false, doc.axes());
             scene.add_view(&doc);
             scene.mesh_faces.len()
         });

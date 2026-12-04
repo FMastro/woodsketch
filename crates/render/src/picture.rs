@@ -53,7 +53,7 @@ fn named(scene: &woodsketch_doc::Scene, container: &Container, world: DAffine3, 
 /// Draw `doc` as `options` say, on `device`, and read it back as `(width, height, RGBA)`.
 pub fn pixels(device: &wgpu::Device, queue: &wgpu::Queue, doc: &Document, options: &Options) -> Result<(u32, u32, Vec<u8>), String> {
     let [width, height] = options.size;
-    let mut scene = if options.axes { Scene::reference(false) } else { Scene::default() };
+    let mut scene = if options.axes { Scene::reference(false, doc.axes()) } else { Scene::default() };
     scene.add_drawing(doc.scene(), doc.path());
     // The parts to pick out, by name, at any depth: each lifted to the top of a copy of the
     // drawing where it is in the world, and highlighted there over the drawing.

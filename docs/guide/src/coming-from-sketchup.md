@@ -26,6 +26,8 @@ first afternoon if nobody tells you.
 - **The rest of the Camera menu**: `Zoom Window`, `Previous` and `Next` views, `Field of View`
   (an angle or a lens, `35mm`), `Position Camera` and `Look Around`. Position Camera stands the
   eye on what you click at eye height and hands over to Look Around, as SketchUp's does.
+- **The Axes tool**, with SketchUp's three clicks (origin, red, then the side green is on) and
+  its double-click to move them without turning them. `Tools > Reset Axes` puts them back.
 - **Tools > 3D Text**, with the same Place button: type the words, a height and a thickness,
   and the letters arrive as geometry carried on the cursor, to click down where you want them.
   They are real faces, so you can push them into a lid to carve a name or leave them standing

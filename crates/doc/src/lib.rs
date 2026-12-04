@@ -4,6 +4,7 @@
 pub mod angled;
 mod arena;
 pub mod assembly;
+pub mod axes;
 pub mod board;
 pub mod buildsheet;
 pub mod clipboard;

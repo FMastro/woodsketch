@@ -163,7 +163,7 @@ fn group(tool: ToolId) -> &'static str {
         ToolId::Line | ToolId::Arc | ToolId::CenterArc | ToolId::ThreePointArc | ToolId::Pie => "Drawing",
         ToolId::Rectangle | ToolId::RotatedRectangle | ToolId::Circle | ToolId::Polygon | ToolId::Board => "Shapes",
         ToolId::PushPull | ToolId::Move | ToolId::Rotate | ToolId::Scale | ToolId::Offset => "Modifying",
-        ToolId::TapeMeasure | ToolId::Protractor | ToolId::Dimension | ToolId::Text => "Measuring and marking",
+        ToolId::TapeMeasure | ToolId::Protractor | ToolId::Dimension | ToolId::Text | ToolId::Axes => "Measuring and marking",
         ToolId::Orbit | ToolId::Pan | ToolId::Zoom | ToolId::ZoomWindow | ToolId::FieldOfView => "Looking around",
         ToolId::PositionCamera | ToolId::LookAround | ToolId::Walk => "Looking around",
     }
@@ -204,6 +204,9 @@ fn tool_about(tool: ToolId) -> &'static str {
         ToolId::Protractor => "Measure an angle, and leave a guide line at it.",
         ToolId::Dimension => "A dimension between two points, placed by moving out and clicking, or by typing how far out.",
         ToolId::Text => "A note on the drawing. It starts with something useful -- a part's name, an edge's length -- and typing replaces it.",
+        ToolId::Axes => {
+            "Move and turn the drawing's red, green and blue axes, so typed lengths and inference follow a part built at an angle: click the origin, then along red, then the side green is on. Double-click to move them without turning them, and Tools > Reset Axes puts them back."
+        }
         ToolId::Orbit => "Turn the view around the drawing.",
         ToolId::Pan => "Slide the view.",
         ToolId::Zoom => "Zoom in and out. Shift+Z zooms to fit everything.",

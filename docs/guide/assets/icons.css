@@ -74,5 +74,7 @@
 .ws-icon-ruler::after { -webkit-mask-image: url(../icons/regular/ruler.svg); mask-image: url(../icons/regular/ruler.svg); }
 .ws-icon-text-t::before { -webkit-mask-image: url(../icons/fill/text-t.svg); mask-image: url(../icons/fill/text-t.svg); }
 .ws-icon-text-t::after { -webkit-mask-image: url(../icons/regular/text-t.svg); mask-image: url(../icons/regular/text-t.svg); }
+.ws-icon-vector-three::before { -webkit-mask-image: url(../icons/fill/vector-three.svg); mask-image: url(../icons/fill/vector-three.svg); }
+.ws-icon-vector-three::after { -webkit-mask-image: url(../icons/regular/vector-three.svg); mask-image: url(../icons/regular/vector-three.svg); }
 .ws-icon-video-camera::before { -webkit-mask-image: url(../icons/fill/video-camera.svg); mask-image: url(../icons/fill/video-camera.svg); }
 .ws-icon-video-camera::after { -webkit-mask-image: url(../icons/regular/video-camera.svg); mask-image: url(../icons/regular/video-camera.svg); }

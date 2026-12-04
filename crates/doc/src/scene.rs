@@ -372,6 +372,11 @@ pub struct Scene {
     /// unsaved-changes mark alone, so moving the camera never makes a drawing need saving.
     #[serde(skip)]
     pub camera: Option<woodsketch_view::OrbitCamera>,
+    /// The drawing's red, green and blue axes (the Axes tool). Saved, because it is what every
+    /// typed length and every inference in the drawing was read against; older files have the
+    /// world's own.
+    #[serde(default)]
+    pub axes: crate::axes::Axes,
     /// Counters for default names, like SketchUp's "Group#1", "Component#1".
     next_group: u32,
     next_component: u32,

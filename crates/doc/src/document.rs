@@ -972,6 +972,21 @@ impl Document {
         self.edit_scene(|scene, _| scene.move_tag(tag, folder))
     }
 
+    /// The drawing's own axes, which everything typed and every inference is read against.
+    pub fn axes(&self) -> crate::axes::Axes {
+        self.scene().axes
+    }
+
+    /// Move or turn them (the Axes tool, and its Reset). **An edit**, unlike setting the camera:
+    /// where red points is part of what the drawing says, not how it is being looked at, so it
+    /// takes an undo step and marks the drawing as needing saving.
+    pub fn set_axes(&mut self, axes: crate::axes::Axes) {
+        if self.scene().axes == axes {
+            return;
+        }
+        self.edit_scene(|scene, _| scene.axes = axes);
+    }
+
     pub fn rename_tag(&mut self, tag: TagId, name: &str) {
         let name = name.trim();
         if name.is_empty() || self.state.scene.tag(tag).is_none_or(|t| t.name == name) {

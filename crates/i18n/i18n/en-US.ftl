@@ -1308,3 +1308,14 @@ text3d-align-center = Centre
 text3d-align-right = Right
 text3d-place = Place
 text3d-place-hint = Build the letters and carry them: click to put them down, Esc to take them away.
+
+## The Axes tool (Tools > Axes)
+tool-name-axes = Axes
+status-axes = Click the origin, then along red, then the side green is on. Double-click to move the axes without turning them.
+tool-axes-pick-origin = Click where the axes should stand, or double-click to move them there as they are.
+tool-axes-pick-red = Click along red (the first direction).
+tool-axes-pick-green = Click the side green is on. Blue follows.
+tool-axes-move-away = Move away from the origin to say which way red points.
+tool-axes-green-elsewhere = Green has to be somewhere off red's line.
+tools-axes-reset = Reset Axes
+tools-axes-reset-hint = Back to the drawing's own red, green and blue.

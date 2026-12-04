@@ -58,6 +58,7 @@ is in hand, which between them get you out of anything.
 | <span class="ws-icon ws-icon-angle"></span> | <span id="tool-protractor"></span>**Protractor** | -- | Measure an angle, and leave a guide line at it. |
 | <span class="ws-icon ws-icon-arrows-horizontal"></span> | <span id="tool-dimension"></span>**Dimension** | -- | A dimension between two points, placed by moving out and clicking, or by typing how far out. |
 | <span class="ws-icon ws-icon-text-t"></span> | <span id="tool-text"></span>**Text** | -- | A note on the drawing. It starts with something useful -- a part's name, an edge's length -- and typing replaces it. |
+| <span class="ws-icon ws-icon-vector-three"></span> | <span id="tool-axes"></span>**Axes** | -- | Move and turn the drawing's red, green and blue axes, so typed lengths and inference follow a part built at an angle: click the origin, then along red, then the side green is on. Double-click to move them without turning them, and Tools > Reset Axes puts them back. |
 
 ## Looking around
 

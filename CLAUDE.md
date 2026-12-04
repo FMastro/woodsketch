@@ -93,6 +93,21 @@ reading (`doc::skp`) was worked out from `.skp` files only, without the SDK; kee
 
 Keep logic out of `ui-egui`: anything testable belongs in a plain crate.
 
+## The drawing's axes (Tools > Axes)
+`doc::axes::Axes` (origin, red, green; blue is the right-handed third, so no drawing can be
+turned inside out by moving its axes) lives in `Scene::axes` and **is saved**, because
+everything typed and every inference in the drawing was read against it. Unlike the camera,
+setting it **is an edit** (`Document::set_axes`): where red points is part of what the drawing
+says, not how it is being looked at.
+Which way red points is asked all over `tools` -- inference, the arrow-key locks, Circle and
+Rotate for the plane to work in -- so rather than a parameter in thirty signatures it is kept
+**per thread**, as the units are and for the same reason (`axes::follow` / `axes::current`,
+read by `Axis::dir()` and by `parse_offset`'s `x,y,z`). `App::ui` says it once at the top of
+each frame, because undo, a reload and opening another drawing all change the axes without
+passing through the tool that sets them. `Scene::reference` draws the axes and the grid where
+they stand, and `mcp.rs` carries them across a rebuild as it carries the camera -- a recipe
+says nothing about axes, so an assistant's edit would otherwise quietly put them back.
+
 ## Keyboard model (SketchUp's)
 Just type: digits and length punctuation start a Measurements entry; once typing, letters go
 to the box too (so `38mm` isn't Move). Otherwise letters are tool shortcuts, Space is Select,

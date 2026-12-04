@@ -2478,6 +2478,52 @@ fn templates_panel_adds_a_door_on_its_own() {
     assert!(harness.query_by_label("Door Sizes").is_some(), "its sizes show in their own panel");
 }
 
+/// The Axes tool through the real app: three clicks on a board built at an angle, and the
+/// drawing's red, green and blue follow it -- which is what makes a typed `x,y,z` run along the
+/// part rather than along the world. Then Tools > Reset Axes puts them back.
+#[test]
+fn the_axes_tool_turns_the_drawing_to_suit_an_angled_part() {
+    use egui_kittest::kittest::Queryable;
+    use glam::{DAffine3, DVec3};
+
+    let mut harness = app();
+    let turn = DAffine3::from_rotation_z(30f64.to_radians());
+    {
+        let doc = harness.state_mut().document_mut();
+        let face = doc.edit(|m| m.add_rectangle(DVec3::ZERO, DVec3::X * 24.0, DVec3::Y * 6.0, DVec3::Z)).unwrap();
+        let board = doc.push_pull(face, 1.5, true).unwrap().unwrap();
+        doc.transform_entities(&[woodsketch_doc::Entity::Instance(board)], &[turn], false).unwrap();
+    }
+    harness.run();
+    harness.get_by_label("Tools").click();
+    harness.run();
+    // "Axes " with the space: a menu item carries its shortcut column, and this tool has no
+    // key. The exact label is what tells it apart from Reset Axes below it.
+    harness.get_by_label("Axes ").click();
+    harness.run();
+    assert_eq!(harness.state().tools().active(), woodsketch_tools::ToolId::Axes);
+
+    // The near corner of the top face, then along the board, then across it.
+    for corner in [DVec3::new(0.0, 0.0, 1.5), DVec3::new(24.0, 0.0, 1.5), DVec3::new(0.0, 6.0, 1.5)] {
+        let at = harness.state().to_window(turn.transform_point3(corner)).expect("the corner is on screen");
+        click(&mut harness, at);
+        harness.run();
+    }
+    let axes = harness.state().document().axes();
+    assert!(!axes.is_world(), "the axes moved: {axes:?}");
+    assert!((axes.red - turn.transform_vector3(DVec3::X)).length() < 1e-6, "red runs along the board: {}", axes.red);
+    assert!((axes.green - turn.transform_vector3(DVec3::Y)).length() < 1e-6, "green across it: {}", axes.green);
+    // Which is the whole point: the app says so for the whole frame, so every inference, arrow
+    // lock and typed `x,y,z` from here on is read against the part rather than the world.
+    assert_eq!(woodsketch_doc::axes::current(), axes, "the app is reading directions against them");
+
+    harness.get_by_label("Tools").click();
+    harness.run();
+    harness.get_by_label_contains("Reset Axes").click();
+    harness.run();
+    assert!(harness.state().document().axes().is_world(), "back to the world's own");
+}
+
 /// Tools > 3D Text, through the real window: the words, a height, Place, and a click puts the
 /// letters down. SketchUp's dialog ends at Place and the Move tool takes over, which is the
 /// part worth holding -- a name that lands a foot from where it was wanted is no use.
@@ -4080,10 +4126,12 @@ fn dimension_a_board_and_add_a_note() {
     let [Guide::Dimension { a, b, .. }] = notes[..] else { panic!("{notes:?}") };
     assert!((a.distance(b) - 24.0).abs() < 1e-6, "corner to corner: {}", a.distance(b));
 
-    // Tools > Text: a point on the top, then where the words go; type them.
+    // Tools > Text: a point on the top, then where the words go; type them. The exact label,
+    // space and all (a menu item carries its shortcut column, and this tool has no key), since
+    // 3D Text is on the same menu.
     harness.get_by_label("Tools").click();
     harness.run();
-    harness.get_by_label_contains("Text").click();
+    harness.get_by_label("Text ").click();
     harness.run();
     let top = harness.state().to_window(DVec3::new(6.0, 3.0, 0.75)).unwrap();
     click(&mut harness, top);

@@ -91,9 +91,13 @@ fn line_vertex(p: Vec3, color: Color) -> LineVertex {
 }
 
 impl Scene {
-    /// SketchUp-colored axes, and optionally a ground grid (12" spacing).
-    pub fn reference(grid: bool) -> Self {
+    /// SketchUp-colored axes, and optionally a ground grid (12" spacing). Both stand where the
+    /// drawing's `axes` do and run the way they run (the Axes tool), since axes drawn through
+    /// the world's origin while everything typed followed another set would be a lie on screen.
+    pub fn reference(grid: bool, axes: woodsketch_doc::axes::Axes) -> Self {
         let mut scene = Self::default();
+        let place = axes.transform();
+        let at = |x: f32, y: f32, z: f32| place.transform_point3(glam::DVec3::new(f64::from(x), f64::from(y), f64::from(z))).as_vec3();
 
         let grid_color = srgb(222, 222, 222);
         let (spacing, half_count) = (12.0, if grid { 20 } else { 0 });
@@ -103,17 +107,20 @@ impl Scene {
                 continue; // The axes are drawn there.
             }
             let o = i as f32 * spacing;
-            for (a, b) in [(Vec3::new(o, -extent, 0.0), Vec3::new(o, extent, 0.0)), (Vec3::new(-extent, o, 0.0), Vec3::new(extent, o, 0.0))] {
+            for (a, b) in [(at(o, -extent, 0.0), at(o, extent, 0.0)), (at(-extent, o, 0.0), at(extent, o, 0.0))] {
                 scene.background_lines.extend([line_vertex(a, grid_color), line_vertex(b, grid_color)]);
             }
         }
 
         // Solid on the positive side, faded on the negative side, as in SketchUp.
         let axis_len = 1.0e4;
+        let origin = at(0.0, 0.0, 0.0);
         for (dir, color) in [(Vec3::X, srgb(220, 0, 0)), (Vec3::Y, srgb(0, 160, 0)), (Vec3::Z, srgb(0, 0, 220))] {
             let faded = mix(color, srgb(255, 255, 255), 0.6);
-            scene.add_line(Vec3::ZERO, dir * axis_len, color);
-            scene.add_line(Vec3::ZERO, -dir * axis_len, faded);
+            let along = at(dir.x * axis_len, dir.y * axis_len, dir.z * axis_len);
+            let back = at(-dir.x * axis_len, -dir.y * axis_len, -dir.z * axis_len);
+            scene.add_line(origin, along, color);
+            scene.add_line(origin, back, faded);
         }
         scene
     }

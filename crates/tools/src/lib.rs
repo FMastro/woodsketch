@@ -3,6 +3,7 @@
 
 mod arc;
 mod arcs;
+mod axes_tool;
 mod board;
 pub mod camera;
 mod carry;
@@ -72,6 +73,8 @@ pub enum ToolId {
     Protractor,
     Dimension,
     Text,
+    /// Move and turn the drawing's own red, green and blue axes.
+    Axes,
     Orbit,
     Pan,
     Zoom,
@@ -89,7 +92,7 @@ pub enum ToolId {
 }
 
 impl ToolId {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Select,
         Self::Eraser,
         Self::PaintBucket,
@@ -112,6 +115,7 @@ impl ToolId {
         Self::Protractor,
         Self::Dimension,
         Self::Text,
+        Self::Axes,
         Self::Orbit,
         Self::Pan,
         Self::Zoom,
@@ -148,6 +152,7 @@ impl ToolId {
             Self::Protractor => t!("tool-name-protractor"),
             Self::Dimension => t!("tool-name-dimension"),
             Self::Text => t!("tool-name-text"),
+            Self::Axes => t!("tool-name-axes"),
             Self::Orbit => t!("tool-name-orbit"),
             Self::Pan => t!("tool-name-pan"),
             Self::Zoom => t!("tool-name-zoom"),
@@ -182,6 +187,7 @@ impl ToolId {
             Self::PositionCamera => '\0',
             Self::LookAround => '\0',
             Self::Dimension => '\0',
+            Self::Axes => '\0',
             Self::Text => '\0',
             Self::Board => 'w',
             Self::PushPull => 'p',
@@ -295,11 +301,15 @@ pub enum Axis {
 impl Axis {
     pub const ALL: [Self; 3] = [Self::X, Self::Y, Self::Z];
 
+    /// Which way it points **in the drawing's own axes** (the Axes tool), which are the world's
+    /// until somebody moves them. Every inference, lock and typed direction comes through here,
+    /// which is why moving the axes needs no changes anywhere else.
     pub fn dir(self) -> DVec3 {
+        let axes = woodsketch_doc::axes::current();
         match self {
-            Self::X => DVec3::X,
-            Self::Y => DVec3::Y,
-            Self::Z => DVec3::Z,
+            Self::X => axes.red,
+            Self::Y => axes.green,
+            Self::Z => axes.blue(),
         }
     }
 
@@ -469,6 +479,7 @@ pub struct Tools {
     protractor: RotateTool,
     dimension: notes::DimensionTool,
     text: notes::TextTool,
+    axes: axes_tool::AxesTool,
     paint: PaintTool,
     /// The material the Paint Bucket applies; `None` is the default material.
     pub active_material: Option<woodsketch_doc::MaterialId>,
@@ -534,6 +545,7 @@ impl Default for Tools {
             protractor: RotateTool::protractor(),
             dimension: notes::DimensionTool::default(),
             text: notes::TextTool::default(),
+            axes: axes_tool::AxesTool::default(),
             paint: PaintTool::default(),
             active_material: None,
             grip_dragging: false,
@@ -668,6 +680,7 @@ impl Tools {
         self.rectangle.cancel();
         self.push_pull.cancel();
         self.move_tool.cancel();
+        self.axes.cancel();
         self.rotate.cancel();
         self.protractor.cancel();
         self.dimension.cancel();
@@ -989,6 +1002,14 @@ impl Tools {
                 self.typed.clear();
                 self.text.click(doc, screen, pos)
             }
+            (ToolId::Axes, PointerEvent::Move(pos) | PointerEvent::Drag { pos, .. }) => {
+                self.axes.hover(doc, screen, pos);
+                Ok(())
+            }
+            (ToolId::Axes, PointerEvent::Click { pos, count, .. }) => {
+                self.typed.clear();
+                self.axes.click(doc, screen, pos, count)
+            }
             (ToolId::PaintBucket, PointerEvent::Move(pos)) => {
                 self.paint.hover(doc, screen, pos);
                 Ok(())
@@ -1241,7 +1262,8 @@ impl Tools {
             || self.rotate.is_busy()
             || self.protractor.is_busy()
             || self.dimension.is_busy()
-            || self.text.is_busy();
+            || self.text.is_busy()
+            || self.axes.is_busy();
         if self.is_typing() {
             self.typed.clear();
         } else if busy {
@@ -1511,6 +1533,7 @@ impl Tools {
             ToolId::Protractor => self.protractor.status(),
             ToolId::Dimension => self.dimension.status(),
             ToolId::Text => self.text.status(),
+            ToolId::Axes => self.axes.status(),
             ToolId::PaintBucket => self.paint.status(),
             ToolId::Orbit => t!("status-orbit"),
             ToolId::Pan => t!("status-pan"),
@@ -1616,6 +1639,7 @@ impl Tools {
             ToolId::Protractor => self.protractor.overlay(doc, &mut overlay),
             ToolId::Dimension => self.dimension.overlay(&mut overlay),
             ToolId::Text => self.text.overlay(&mut overlay),
+            ToolId::Axes => self.axes.overlay(doc, &mut overlay),
             ToolId::PaintBucket => self.paint.overlay(doc, &mut overlay),
             // The box being dragged, drawn solid: there is nothing to select, so nothing is
             // crossed into.
@@ -1701,6 +1725,11 @@ impl Tools {
         self.active = ToolId::Move;
         self.move_tool.carry(doc, vec![woodsketch_doc::Entity::Instance(group)], base);
         Ok(())
+    }
+
+    /// Tools > Reset Axes (SketchUp's right-click Reset on the axes): back to the world's own.
+    pub fn reset_axes(&mut self, doc: &mut Document) {
+        self.axes.reset(doc);
     }
 
     /// Paste where it was copied from.

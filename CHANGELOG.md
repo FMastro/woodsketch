@@ -15,6 +15,10 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.0
 
+- **The Axes tool** - `Tools > Axes`: click the origin, then along red, then the side green is
+  on, and every typed length and inference follows a part built at an angle instead of the
+  world. Double-click to move them without turning them, `Tools > Reset Axes` to put them back.
+  They are saved with the drawing.
 - **3D Text** - `Tools > 3D Text`: type the words, a height and a thickness, and the letters
   arrive as real geometry carried on the cursor. Push them into a lid to carve a name, or leave
   them standing proud of a sign.

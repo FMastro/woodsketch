@@ -47,6 +47,7 @@ pub fn tool(tool: ToolId) -> &'static str {
         ToolId::Protractor => ph::ANGLE,
         ToolId::Dimension => ph::ARROWS_HORIZONTAL,
         ToolId::Text => ph::TEXT_T,
+        ToolId::Axes => ph::VECTOR_THREE,
         ToolId::Board => ph::LOG,
         ToolId::PushPull => ph::ARROW_FAT_LINES_UP,
         ToolId::Move => ph::ARROWS_OUT_CARDINAL,

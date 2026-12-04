@@ -522,21 +522,25 @@ fn grip_at(grips: &Grips, screen: Screen<'_>, cursor: Vec2) -> Option<(usize, us
 
 /// A typed move: a length along `current`'s direction (negative reverses), a relative vector
 /// `x,y,z` or `<x,y,z>`, or an absolute position `[x,y,z]` relative to `base`.
+///
+/// The three numbers are read in the drawing's own axes, so `3,0,0` runs along red wherever red
+/// has been pointed, and `[0,0,0]` is the axes' origin rather than the world's.
 pub(crate) fn parse_offset(typed: &str, current: DVec3, base: DVec3) -> Result<DVec3, String> {
     let t = typed.trim();
-    let vector = |inner: &str| -> Result<DVec3, String> {
+    let axes = woodsketch_doc::axes::current();
+    let typed_vector = |inner: &str| -> Result<DVec3, String> {
         let values = parse_lengths(inner).map_err(|e| e.to_string())?;
         let [x, y, z] = values[..] else { return Err(t!("tool-move-vector")) };
         Ok(DVec3::new(x.unwrap_or(0.0), y.unwrap_or(0.0), z.unwrap_or(0.0)))
     };
     if let Some(inner) = t.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
-        return Ok(vector(inner)? - base);
+        return Ok(axes.point(typed_vector(inner)?) - base);
     }
     if let Some(inner) = t.strip_prefix('<').and_then(|r| r.strip_suffix('>')) {
-        return vector(inner);
+        return Ok(axes.vector(typed_vector(inner)?));
     }
     if t.contains([',', ';']) {
-        return vector(t);
+        return Ok(axes.vector(typed_vector(t)?));
     }
     let length = parse_length(t).map_err(|e| e.to_string())?;
     if current.length() < EPS {

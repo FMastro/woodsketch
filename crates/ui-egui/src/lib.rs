@@ -858,6 +858,10 @@ impl eframe::App for WoodSketchApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.theme = ctx.options(|o| o.theme_preference);
+        // Every direction and typed coordinate is read against the drawing's own axes (the Axes
+        // tool). Said here, once, at the top of the frame, because undo, a reload and opening
+        // another drawing all change them without passing through the tool that sets them.
+        woodsketch_doc::axes::follow(self.doc.axes());
         self.handle_files(&ctx);
         self.watch_the_file(&ctx);
         self.autosave_and_recover(&ctx);
