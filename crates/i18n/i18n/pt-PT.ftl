@@ -692,7 +692,7 @@ start-millimeters = Milímetros
 start-open = Abrir...
 start-open-under = Um desenho ou um modelo SketchUp (Ctrl+O)
 start-import = Importar...
-start-import-under = Um modelo SketchUp, para o desenho que está aberto
+start-import-under = Um modelo SketchUp ou OBJ, para o desenho que está aberto
 start-recent = Recentes
 start-recent-empty = Os desenhos que abrir ou guardar aparecem aqui.
 start-new = Novo
@@ -720,6 +720,7 @@ files-cancel = Cancelar
 files-filter-drawing = Desenho WoodSketch
 files-filter-drawings-and-skp = Desenhos e modelos SketchUp
 files-filter-sketchup = Modelo SketchUp (2021 ou posterior)
+files-filter-models = Modelos SketchUp e OBJ
 files-filter-web-page = Página web
 
 ## Report a Problem and Send Feedback

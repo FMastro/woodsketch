@@ -13,6 +13,11 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.6
+
+- **The Start page imports OBJ models too** - its Import card takes an .obj as well as a
+  SketchUp model, so it no longer means going through File > Import OBJ Model.
+
 ## 0.2.5
 
 - **Entity Info is laid out in groups** - the name, the tag and the material at the top, then

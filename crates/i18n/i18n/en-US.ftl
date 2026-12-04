@@ -786,7 +786,7 @@ start-millimeters = Millimeters
 start-open = Open...
 start-open-under = A drawing or a SketchUp model (Ctrl+O)
 start-import = Import...
-start-import-under = A SketchUp model, into the drawing that's open
+start-import-under = A SketchUp or OBJ model, into the drawing that's open
 start-recent = Recent
 start-recent-empty = Drawings you open or save appear here.
 start-forget-recent = Remove { $drawing } from the list
@@ -826,6 +826,7 @@ files-filter-drawing = WoodSketch drawing
 files-filter-drawings-and-skp = Drawings and SketchUp models
 files-filter-sketchup = SketchUp model (2021 and later)
 files-filter-obj = OBJ model
+files-filter-models = SketchUp and OBJ models
 files-filter-picture = Picture (PNG or JPEG)
 files-filter-web-page = Web page
 
