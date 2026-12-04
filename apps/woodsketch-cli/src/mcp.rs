@@ -36,33 +36,29 @@ pub struct Session {
     refuse_edits: Option<String>,
 }
 
-/// Why an edit to this drawing would do harm, if it would. Two ways it can:
+/// Why an edit to this drawing would do harm, if it would: reading it back as a recipe **lost
+/// something**.
 ///
-/// - The read-back **lost something**. Every edit rebuilds the drawing from its recipe and
-///   writes the result back, so whatever the recipe couldn't say is gone from the file the
-///   moment anything is changed. A drawing of an imported back yard came back 8 5/8" shorter
-///   and four times the size, and nobody would have known until they opened it.
-/// - It is **too big to rebuild**, which for that same drawing meant 37 minutes for one change
-///   to one board -- long past any client's patience, and the caller is told nothing while it
-///   runs.
+/// Every edit rebuilds the drawing from its recipe and writes the result back, so whatever the
+/// recipe couldn't say is gone from the file the moment anything is changed. An imported
+/// drawing of a back yard came back 8 5/8" shorter, and nobody would have known until they
+/// opened it next.
 ///
-/// Both are refusals rather than warnings because an edit here is not a step somebody watches:
-/// it rebuilds and saves in one call. `open` with `"anyway": true` says yes, I know.
-fn why_not_edit(recipe: &Recipe, notes: &[String]) -> Option<String> {
-    let weight = recipe::weight(recipe);
-    if weight.heavy() {
-        return Some(format!(
-            "{} Open it in the WoodSketch app and change it there, or `open` it again with \"anyway\": true to rebuild it regardless.",
-            weight.why_heavy()
-        ));
+/// It is a refusal rather than a warning because an edit here is not a step anybody watches:
+/// one call rebuilds and saves. `open` with `"anyway": true` says yes, I know.
+///
+/// Size is deliberately *not* a reason. It was, while every edit copied and re-flattened the
+/// whole drawing once per part and that same drawing took 37 minutes to rebuild; with
+/// `Document::start_building` it takes a second, and a guard that refused it would now be
+/// refusing something that works.
+fn why_not_edit(notes: &[String]) -> Option<String> {
+    if notes.is_empty() {
+        return None;
     }
-    if !notes.is_empty() {
-        return Some(format!(
-            "Reading it back as a recipe lost something, and an edit would rebuild the drawing from that recipe and save it over the original, so what was lost would go out of the file: {}. Change it in the WoodSketch app instead, or `open` it again with \"anyway\": true if losing that is fine.",
-            notes.join("; ")
-        ));
-    }
-    None
+    Some(format!(
+        "Reading it back as a recipe lost something, and an edit would rebuild the drawing from that recipe and save it over the original, so what was lost would go out of the file: {}. Change it in the WoodSketch app instead, or `open` it again with \"anyway\": true if losing that is fine.",
+        notes.join("; ")
+    ))
 }
 
 /// Why this session mustn't write to its file, if it mustn't: someone has changed it since the
@@ -482,7 +478,7 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
                 let doc = crate::load(opened)?;
                 let summary = recipe::summary(&doc);
                 let (read, notes) = woodsketch_doc::recipe_of::from_document(&doc);
-                let refusal = if anyway { None } else { why_not_edit(&read, &notes) };
+                let refusal = if anyway { None } else { why_not_edit(&notes) };
                 let warning = match &refusal {
                     Some(why) => format!("\n\nThis drawing can be looked at here but not edited. {why}"),
                     None => String::new(),

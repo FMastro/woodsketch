@@ -73,6 +73,9 @@ pub struct Document {
     version: u64,
     /// Tells this drawing apart from others opened in the same run (for pasting).
     drawing: u64,
+    /// Set while a drawing is being built from a recipe, which turns off the two things every
+    /// edit does for the window's sake. See [`Document::start_building`].
+    building: bool,
 }
 
 static NEXT_DRAWING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -91,6 +94,7 @@ impl Default for Document {
             coalescing: None,
             version: 0,
             drawing: NEXT_DRAWING.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            building: false,
         }
     }
 }
@@ -175,6 +179,7 @@ impl Document {
     }
 
     pub fn view(&self) -> &View {
+        debug_assert!(!self.building, "the flattened view is stale while a drawing is being built");
         &self.view
     }
 
@@ -430,6 +435,33 @@ impl Document {
 
     /// Run `change`, however many edits it makes, as one undo step; on an error the drawing is
     /// left as it was.
+    /// Say that what follows is a drawing being built rather than edited, until
+    /// [`Self::finish_building`].
+    ///
+    /// Every edit does two things for the window's sake: it keeps a copy of the whole drawing so
+    /// the edit can be undone, and it flattens the whole drawing again so the next frame can
+    /// draw and pick it. Both cost the size of the drawing so far, so doing them once per part
+    /// costs the square of it -- which nobody noticed while the drawings were furniture. An
+    /// imported site of 886 parts took **37 minutes** to build and 1.8 GB, and almost all of it
+    /// was those two: copying a scene that grew to hundreds of megabytes, 886 times, and
+    /// flattening it 886 times.
+    ///
+    /// While building, neither happens. Nothing is lost: a drawing being built has no history
+    /// worth keeping (the undo list is cleared at the end, as a newly built drawing's always
+    /// was) and nobody is looking at it, so the flattened view is built once when the building
+    /// is finished. Reading [`Self::view`] in between is a bug, and says so in a debug build.
+    pub fn start_building(&mut self) {
+        self.building = true;
+    }
+
+    /// The drawing is built: catch up on everything [`Self::start_building`] put off.
+    pub fn finish_building(&mut self) {
+        self.building = false;
+        self.undo.clear();
+        self.redo.clear();
+        self.context_changed();
+    }
+
     pub fn as_one_step<R, E>(&mut self, change: impl FnOnce(&mut Self) -> Result<R, E>) -> Result<R, E> {
         let before = self.state.clone();
         let undo = std::mem::take(&mut self.undo);
@@ -469,6 +501,10 @@ impl Document {
     }
 
     fn push_undo(&mut self) {
+        // Nothing to go back to while a drawing is being built: see `start_building`.
+        if self.building {
+            return;
+        }
         self.undo.push(self.state.clone());
         if self.undo.len() > MAX_UNDO {
             self.undo.remove(0);
@@ -1424,6 +1460,12 @@ impl Document {
             Entity::Instance(id) => container.instance(id).is_some_and(|i| scene.is_drawn(i)),
             _ => container.contains(e),
         });
+        // Flattening the whole drawing after every part is the other half of the quadratic
+        // cost: `start_building` says to do it once, at the end.
+        if self.building {
+            self.version += 1;
+            return;
+        }
         self.context_changed();
     }
 }
@@ -1436,6 +1478,32 @@ mod tests {
 
     fn add_square(doc: &mut Document) {
         doc.edit(|m| m.add_rectangle(DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z));
+    }
+
+    /// Building a drawing used to cost the square of its size: every part copied the whole
+    /// scene for undo and flattened the whole scene for the screen. An imported site of 886
+    /// parts took 37 minutes; with both put off it takes under a second, and this crate's own
+    /// tests went from 43 seconds to under 2.
+    #[test]
+    fn a_drawing_being_built_keeps_no_undo_steps_and_is_flattened_at_the_end() {
+        let square_at = |doc: &mut Document, x: f64| {
+            doc.edit(|m| m.add_rectangle(DVec3::new(x, 0.0, 0.0), DVec3::X, DVec3::Y, DVec3::Z));
+        };
+        let mut doc = Document::default();
+        doc.start_building();
+        for n in 0..5 {
+            square_at(&mut doc, f64::from(n) * 2.0);
+        }
+        assert!(!doc.undo(), "nothing to undo while a drawing is being built");
+        doc.finish_building();
+        assert!(!doc.undo(), "and nothing afterwards either: a built drawing starts fresh");
+        // The flattening was left until the end, and then caught up with all five.
+        assert_eq!(doc.view().model().faces().count(), 5, "every face is in the view");
+        // Editing it afterwards is ordinary again: a step to undo, and the view keeps up.
+        square_at(&mut doc, 20.0);
+        assert_eq!(doc.view().model().faces().count(), 6);
+        assert!(doc.undo(), "and that one can be undone");
+        assert_eq!(doc.view().model().faces().count(), 5);
     }
 
     /// The shape of the tag tree, carried by name so it can be kept outside the drawing -- and

@@ -371,16 +371,28 @@ compared with the file by `changed_underneath`, content rather than a timestamp 
 re-save in the app isn't mistaken for an edit), and an edit that would write over someone else's
 change is refused whole, naming `open` and `save` as the two ways on. **An edit it would be wrong to make is refused rather than made** (`mcp::why_not_edit`). Every
 edit rebuilds the whole drawing from its recipe and writes the result back, which is fine for a
-piece of furniture and wrong twice over for an imported model of a site: the read-back drops
-what a recipe can't say (a drawing of a back yard came back 8 5/8" shorter and four times the
-size), and the rebuild itself took 37 minutes for one board's size, far past any client's
-patience and with nothing said while it ran. So `open` measures what it read (`recipe::weight`,
-the recipe's own serialized size, which is what separates 886 imported parts from the Small
-house's 242 boxes) and puts the drawing away as readable-but-not-editable, saying which of the
-two it is; `"anyway": true` says yes, I know. `recipe` likewise won't answer with a recipe past
+piece of furniture and wrong for an imported model of a site, where the read-back drops what a
+recipe can't say: a drawing of a back yard came back 8 5/8" shorter. So `open` puts a drawing
+whose read-back left notes away as readable-but-not-editable, saying what was lost;
+`"anyway": true` says yes, I know. `recipe` likewise won't answer with a recipe past
 `mcp::MOST_TO_SAY`, since a 238 MB answer took the server down with it -- it writes it to a
 `to` path instead. Both are refusals, not warnings, because an edit here is not a step anybody
 watches: one call rebuilds and saves.
+**Size is deliberately not a reason to refuse**, though it was. That same edit took 37 minutes,
+and the cost was never the geometry: `edit_scene` copied the whole scene for undo and rebuilt the
+whole flattened `View`, both once per part, so building was quadratic in the drawing and nobody
+noticed while the drawings were furniture. `Document::start_building` / `finish_building` turn
+both off while `recipe::build_in` works -- a drawing being built has no history worth keeping and
+nobody is looking at it, so the view is flattened once at the end, and reading `Document::view`
+in between is a `debug_assert`. 2242 seconds became 0.4, and this workspace's `doc` tests went
+from 43 to under 2. A guard on size would now be refusing something that works.
+`recipe_of::share_repeated_parts` is the other half: separate definitions holding the same
+geometry and called the same thing (what a SketchUp model is full of, since copying a group there
+copies its geometry) are written once with the rest as copies, which took that recipe from 250 MB
+to 82 and the rebuilt drawing from 360 MB to 119. Only parts carrying geometry of their own, and
+never one a joint or profile names -- two boxes written as a part and its copy would be one row
+in the Sizes panel instead of two, and a design read back for somebody to edit has to keep its
+parts apart.
 
 Only a `.woodsketch` (or
 `.scraft`) file becomes the session's own (`is_drawing`): a `.skp` or recipe `.json` is a source,

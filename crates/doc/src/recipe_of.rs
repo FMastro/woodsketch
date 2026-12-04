@@ -40,10 +40,82 @@ pub fn from_document(doc: &Document) -> (Recipe, Vec<String>) {
     out.container(&scene.root, DAffine3::IDENTITY, &root);
     out.profiles();
     out.joints();
+    share_repeated_parts(&mut out.recipe);
     // Once each (copies of one part say the same).
     let mut seen = HashSet::new();
     out.notes.retain(|n| seen.insert(n.clone()));
     (out.recipe, out.notes)
+}
+
+/// Parts that are the same thing standing somewhere else are written once, with the rest as
+/// copies of it.
+///
+/// A definition placed many times already comes out as one part and its copies. This is for the
+/// other case: **separate definitions that hold identical geometry**, which is what a SketchUp
+/// model is full of, since copying a group there copies the geometry with it. One imported
+/// drawing of a back yard had 886 parts holding 358 distinct shapes -- one patio seat written
+/// out four times at 2 MB each -- and two thirds of its 66 MB recipe was those repeats. They
+/// cost on the way out, on the way back in, and in everything that has to carry the recipe
+/// between.
+///
+/// Only parts identical in everything but their name and where they stand are merged, which is
+/// decided by writing them out with those fields blanked and comparing the text: a field added
+/// to `PartSpec` later is then part of the comparison without anybody remembering to add it.
+/// Parts a joint or a profile names are left alone -- those change a part's shape, and the
+/// point here is that the merged ones share one.
+fn share_repeated_parts(recipe: &mut Recipe) {
+    let mut spoken_for: HashSet<&str> = HashSet::new();
+    for joint in &recipe.joints {
+        spoken_for.insert(joint.part.as_str());
+        spoken_for.insert(joint.into.as_str());
+    }
+    for profile in &recipe.profiles {
+        spoken_for.insert(profile.part.as_str());
+    }
+    let shape_of = |part: &PartSpec| -> Option<String> {
+        // Only parts that carry geometry of their own. A box is a couple of hundred bytes and
+        // writing it twice costs nothing, while two boxes written as a part and its copy would
+        // be one row in the Sizes panel instead of two -- a design read back for somebody to
+        // edit has to keep its parts apart. All the weight is in imported meshes anyway.
+        if part.shape.is_none() && part.outline.is_empty() {
+            return None;
+        }
+        if spoken_for.contains(part.name.as_str()) || part.copies.iter().any(|c| spoken_for.contains(c.name.as_str())) {
+            return None;
+        }
+        // Geometry and everything else about the part, including what it is called in the
+        // drawing -- a name belongs to a definition and every instance of it shares one, so
+        // two parts called different things can never become one part and its copy -- but not
+        // which recipe item it is or where it stands.
+        let mut bare = part.clone();
+        bare.name = part.called.clone().unwrap_or_else(|| part.name.clone());
+        bare.called = None;
+        bare.at = [Length::Number(0.0), Length::Number(0.0), Length::Number(0.0)];
+        bare.copies = Vec::new();
+        serde_json::to_string(&bare).ok()
+    };
+
+    let mut keep: Vec<PartSpec> = Vec::new();
+    let mut first: HashMap<String, usize> = HashMap::new();
+    for part in std::mem::take(&mut recipe.parts) {
+        let Some(shape) = shape_of(&part) else {
+            keep.push(part);
+            continue;
+        };
+        match first.get(&shape) {
+            Some(&index) => {
+                let tag = (part.tag != keep[index].tag).then(|| part.tag.clone().unwrap_or_default());
+                let mut copies = part.copies;
+                keep[index].copies.push(CopySpec { name: part.name, at: part.at, turn: 0.0, tag });
+                keep[index].copies.append(&mut copies);
+            }
+            None => {
+                first.insert(shape, keep.len());
+                keep.push(part);
+            }
+        }
+    }
+    recipe.parts = keep;
 }
 
 /// A part written to the recipe: its definition, where it is in the world, and its name there.
@@ -828,6 +900,54 @@ mod tests {
             .collect();
         out.sort_unstable();
         out
+    }
+
+    /// Two definitions holding the same shape, and called the same thing, are written once.
+    /// A SketchUp model is full of them -- copying a group there copies its geometry -- and in
+    /// the drawing that found this, 537 shaped parts held 280 distinct shapes and two thirds of
+    /// the 66 MB recipe was the repeats.
+    #[test]
+    fn the_same_shape_in_two_places_is_written_once() {
+        let shape = angled_end();
+        let recipe = serde_json::json!({
+            "materials": [{ "id": "oak", "library": "Red Oak" }],
+            "parts": [
+                { "name": "one", "called": "Bracket", "material": "oak", "size": [10, 2, 1], "at": [0, 0, 0], "shape": shape },
+                { "name": "two", "called": "Bracket", "material": "oak", "size": [10, 2, 1], "at": [40, 0, 0], "shape": shape }
+            ]
+        });
+        let doc = build(&parse(&recipe.to_string()).unwrap()).unwrap_or_else(|e| panic!("{e:?}"));
+        let (read, _) = from_document(&doc);
+        assert_eq!(read.parts.len(), 1, "one shape, written once: {:?}", read.parts.iter().map(|p| &p.name).collect::<Vec<_>>());
+        assert_eq!(read.parts[0].copies.len(), 1, "the other stands as a copy of it");
+
+        // Still the same drawing: both shapes, in both places, called what they were called.
+        let again = build(&read).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(corners_of(&again), corners_of(&doc), "the same shapes in the same places");
+        let names = |d: &Document| {
+            let mut all: Vec<String> = d.scene().root.instances().filter_map(|(_, i)| d.scene().definition(i.definition).map(|def| def.name.clone())).collect();
+            all.sort();
+            all
+        };
+        assert_eq!(names(&again), names(&doc), "and called what they were called");
+    }
+
+    /// A part called something else is a different part, however alike the two are: a name
+    /// belongs to the definition, so one part and its copy could only have one name between
+    /// them, and the cut list counts by name.
+    #[test]
+    fn two_shapes_alike_but_named_apart_stay_apart() {
+        let shape = angled_end();
+        let recipe = serde_json::json!({
+            "materials": [{ "id": "oak", "library": "Red Oak" }],
+            "parts": [
+                { "name": "Bracket", "material": "oak", "size": [10, 2, 1], "at": [0, 0, 0], "shape": shape },
+                { "name": "Bracket far", "material": "oak", "size": [10, 2, 1], "at": [40, 0, 0], "shape": shape }
+            ]
+        });
+        let doc = build(&parse(&recipe.to_string()).unwrap()).unwrap_or_else(|e| panic!("{e:?}"));
+        let (read, _) = from_document(&doc);
+        assert_eq!(read.parts.len(), 2, "both written, because they are called different things");
     }
 
     #[test]

@@ -534,6 +534,9 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
     // The drawing keeps the units its recipe was written in, so opening it shows the sizes the
     // recipe asked for rather than the app's last choice.
     let mut doc = Document::new_in(if mm { Units::Millimeters } else { Units::Inches });
+    // Built, not edited: no undo copies and no flattening until it is finished. See
+    // `Document::start_building` for what that saves and why it is safe.
+    doc.start_building();
     let total = recipe.parts.len() + recipe.profiles.len() + recipe.templates.len() + recipe.joints.len() + recipe.groups.len();
     let mut step = 0;
     let mut report = |what: &str| {
@@ -976,6 +979,7 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
             }
         });
     }
+    doc.finish_building();
     if errors.is_empty() { Ok(doc) } else { Err(errors) }
 }
 
@@ -1446,54 +1450,6 @@ fn joint(doc: &mut Document, j: &JointSpec, part: InstanceId, into: InstanceId, 
 
 /// What a drawing has, in a few lines: its size, parts by material, joints, what to buy and
 /// any wood movement warnings. For agents to check their work.
-/// How much there is to rebuild, and whether that is more than anyone should be asked to wait
-/// for. Every edit through the MCP server rebuilds the whole drawing from its recipe, which is
-/// a couple of seconds for a piece of furniture and most of an hour for a SketchUp import of a
-/// back yard: 886 parts of which 496 carried raw mesh faces took 37 minutes and 1.8 GB, against
-/// 5 seconds for the Small house's 750 parts, which are boxes. What separates them is not how
-/// many parts there are but how much geometry each one is spelled out with, and the serialized
-/// size of the recipe measures exactly that.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Weight {
-    /// The recipe as JSON, in bytes.
-    pub bytes: usize,
-    /// How many parts it describes.
-    pub parts: usize,
-    /// How many of those are spelled out as faces or an outline rather than a box, which is what
-    /// an imported model turns into and what makes a recipe enormous.
-    pub drawn: usize,
-}
-
-/// Past this, rebuilding is no longer something to do in the middle of a conversation. The
-/// Small house, the biggest thing shipped here, is 91 KB; this is forty times that, so nothing
-/// anybody designs part by part will reach it.
-pub const HEAVY: usize = 4 * 1024 * 1024;
-
-impl Weight {
-    /// Whether rebuilding this would take long enough that an edit should be refused rather than
-    /// started.
-    pub fn heavy(&self) -> bool {
-        self.bytes > HEAVY
-    }
-
-    /// What to tell someone whose drawing is too big to edit this way.
-    pub fn why_heavy(&self) -> String {
-        format!(
-            "This drawing is {} MB written as a recipe ({} parts, {} of them imported geometry rather than boards), and every edit here rebuilds the whole drawing from that recipe. One change would take tens of minutes.",
-            self.bytes / (1024 * 1024),
-            self.parts,
-            self.drawn
-        )
-    }
-}
-
-/// Measure a recipe: see [`Weight`].
-pub fn weight(recipe: &Recipe) -> Weight {
-    let bytes = serde_json::to_string(recipe).map_or(0, |text| text.len());
-    let drawn = recipe.parts.iter().filter(|p| p.shape.is_some() || !p.outline.is_empty()).count();
-    Weight { bytes, parts: recipe.parts.len(), drawn }
-}
-
 pub fn summary(doc: &Document) -> String {
     let scene = doc.scene();
     let mut out = String::new();
@@ -1546,36 +1502,6 @@ pub fn summary(doc: &Document) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The numbers here are measured, not chosen: the Small house is the biggest thing shipped
-    /// with the app and is nowhere near the limit, while the drawing that found this bug -- a
-    /// SketchUp import of a back yard -- was 250 MB and took 37 minutes to rebuild.
-    #[test]
-    fn a_recipe_of_boards_is_light_however_many_boards_there_are() {
-        let house = crate::samples::SAMPLES.iter().find(|s| s.name == "Small house").expect("the house is a sample");
-        let recipe = house.recipe().expect("the house's recipe reads");
-        let weight = weight(&recipe);
-        // 242 part specs, which `copies` place as the ~750 the house is built from.
-        assert_eq!(weight.parts, 242, "the house's part count moved; check the drawing, then move this");
-        // All boxes but the five gable ends, which are outlines: a shaped part a person drew is
-        // a handful, where an imported model is hundreds.
-        assert_eq!(weight.drawn, 5, "the house's shaped parts moved; check the drawing, then move this");
-        assert!(weight.bytes < 200_000, "the house is {} bytes written out", weight.bytes);
-        assert!(!weight.heavy(), "the biggest thing we ship has to be editable");
-        assert!(HEAVY > weight.bytes * 20, "and with room to spare over it");
-    }
-
-    #[test]
-    fn a_recipe_too_big_to_rebuild_says_so_in_numbers() {
-        let heavy = Weight { bytes: 250 * 1024 * 1024, parts: 886, drawn: 496 };
-        assert!(heavy.heavy());
-        let why = heavy.why_heavy();
-        assert!(why.contains("250 MB"), "{why}");
-        assert!(why.contains("886 parts"), "{why}");
-        assert!(why.contains("496"), "{why}");
-        // One byte under the line is not heavy, so the limit is the limit.
-        assert!(!Weight { bytes: HEAVY, parts: 1, drawn: 0 }.heavy());
-    }
 
     const NIGHTSTAND: &str = r#"{
         "name": "Nightstand",

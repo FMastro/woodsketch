@@ -13,11 +13,15 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
-## 0.2.7
+## 0.2.8
 
+- **Building a drawing is hundreds of times faster** - an imported model of 886 parts took 37
+  minutes to rebuild through an assistant's edit and now takes a second.
+- **A recipe no longer repeats a shape that stands in several places** - the same seat in
+  four places is written once, which took one recipe from 250 MB to 82.
 - **An assistant can no longer quietly mangle an imported drawing** - editing one through the
-  MCP server rebuilds it from a recipe, and where that would lose something or take tens of
-  minutes the edit is refused with the reason instead of attempted.
+  MCP server rebuilds it from a recipe, and where that would lose something the edit is refused
+  with the reason instead of attempted.
 - **A huge drawing's recipe no longer kills the connection** - past a
   megabyte it writes the recipe to a file you name instead of trying to say it.
 
