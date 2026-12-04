@@ -8,6 +8,10 @@ when they're done (mention them in the commit); add what a feature leaves out.
 every push to main that touches it, so write items for anyone to read, and keep the summary
 table's totals right -- CI fails when a total disagrees with the items under it.
 
+**Next, after the Camera menu, 3D Text and the Axes tool:** shadows and the sun (16.1), then a
+reference image to build over and DWG/DXF in (8.1-2). They are written first in their categories
+rather than moved out of them, so each still sits beside the work it belongs with.
+
 Each item has a relative effort in points (modified Fibonacci: 1, 2, 3, 5, 8, 13, 21, 40, 100).
 A 1 is a quick tweak; a 3 is about a focused hour or two; an 8 is a feature-sized change like a
 new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects of their own.
@@ -22,7 +26,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 5 | Agent-ready | 0 | Nothing outstanding; the live link was dropped |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
-| 8 | Importing | 240 | Gets people's existing models in |
+| 8 | Importing | 240 | A reference image and DWG/DXF first; then more of what people already have |
 | 9 | Cut list and materials | 179 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
@@ -30,7 +34,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 13 | Modeling tools | 119 | SketchUp parity for general modeling |
 | 14 | Groups, components and tags | 62 | Organizing bigger projects |
 | 15 | UI | 100 | Comfort and polish |
-| 16 | Rendering and performance | 79 | Only pressing for very big models |
+| 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
 | | **All** | **1400** | |
@@ -78,7 +82,7 @@ mortises (haunched and angled too), dowel holes and slots; dovetail pin widths (
 Entity Info lists each cut once, saying where it is when two read alike; angled joints on every
 copy of a shared component (or only the one picked); removing a joint from a part changed by
 hand elsewhere (an angled one refuses, keeping the change); pocket holes drilled (a 3/8" bore at
-15° stepping to a pilot out of the end's middle, with `doc::solid`'s subtraction); a loose
+15Â° stepping to a pilot out of the end's middle, with `doc::solid`'s subtraction); a loose
 tenon's size, its depth in each part and its setting-out chosen in a recipe, in whole
 millimeters; a center for each mortise, and the depths the joiner can be set to, so it takes a
 pair of those rather than what the stock works out to (#16).
@@ -257,7 +261,7 @@ say in a recipe and the first to break when `doc::angled` changes, and it shows 
 woodworker comes here for).
 
 The house was on this list for a while, turned down because its cut list is a lumber takeoff,
-its movement check means little and build sheets per stud are absurd — all still true. It is
+its movement check means little and build sheets per stud are absurd â€” all still true. It is
 here anyway, and for a different job than the furniture: it answers "how big does this get?"
 with seven hundred and fifty parts that still open and spin, and it answers "is this only for
 woodworking?" by being mostly concrete, drywall, glass and asphalt. Keep it pointed at that.
@@ -270,38 +274,38 @@ softened edges, dimensions and text attached to geometry, lumber told from board
 sizes); checked against 34 real files. OBJ with its MTL colors (#25): a group per object, materials
 matched to the library by name, coplanar triangles' seams hidden, read in the drawing's units unless
 WoodSketch wrote the file.
-1. [2] Lumber told by size only moves parts painted as a whole; a part painted face by face stays
+1. [5] A photo or drawing brought in as a reference to build over (SketchUp's File > Import
+   image): placed on a plane, scaled to a known dimension, snapped to.
+2. [13] DWG and DXF drawings in, for a plan from a client or a shop drawing someone else made
+   (we write DXF already; reading one is a different job). SketchUp Pro's main way in from CAD.
+3. [2] Lumber told by size only moves parts painted as a whole; a part painted face by face stays
    with the boards (and 1x lumber, 3/4" thick, always reads as boards).
-2. [3] Painted wood parts (a material named like `[Color_009]`) come in as Other; materials are
+4. [3] Painted wood parts (a material named like `[Color_009]`) come in as Other; materials are
    sorted into wood, sheet goods and Other by name only, and their stock may need setting.
-3. [3] A sample saved by SketchUp 2021 or 2022 (only 2023-2026 files tested so far).
-4. [3] SketchUp smooth edges shade smooth (soft and hidden edges aren't drawn now; faces are shaded
+5. [3] A sample saved by SketchUp 2021 or 2022 (only 2023-2026 files tested so far).
+6. [3] SketchUp smooth edges shade smooth (soft and hidden edges aren't drawn now; faces are shaded
    flat).
-5. [5] SketchUp back-face materials and transparency.
-6. [2] SketchUp guide points (not found in the sample files yet).
-7. [21] COLLADA (.dae) import: groups, components, names and materials. Most 3D programs and
+7. [5] SketchUp back-face materials and transparency.
+8. [2] SketchUp guide points (not found in the sample files yet).
+9. [21] COLLADA (.dae) import: groups, components, names and materials. Most 3D programs and
    SketchUp (including the free SketchUp Make 2017) export it, so it's also a way in for
    SketchUp 2020 and older.
-8. [8] SketchUp scenes and cameras.
-9. [3] SketchUp dimension and text details: custom dimension text, screen text (pinned to the view),
-   angular and radial dimensions, and attachment types other than a vertex (2) or a point (12) are
-   taken from their stored point.
-10. [8] SketchUp images (`1390` > `1f40`).
-11. [13] SketchUp textures (needs textured materials).
-12. [40] SketchUp 2020 and older (a different format; refused with a message now: open and save
+10. [8] SketchUp scenes and cameras.
+11. [3] SketchUp dimension and text details: custom dimension text, screen text (pinned to the view),
+    angular and radial dimensions, and attachment types other than a vertex (2) or a point (12) are
+    taken from their stored point.
+12. [8] SketchUp images (`1390` > `1f40`).
+13. [13] SketchUp textures (needs textured materials).
+14. [40] SketchUp 2020 and older (a different format; refused with a message now: open and save
     them in SketchUp 2021+ first, or use DAE).
-13. [100] Saving back to `.skp`.
-14. [1] A hidden (softened) edge split by a new line comes back as two drawn edges.
-15. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
-   back as a recipe part plus a group around it and its contents, so the cut list measures its
-   faces alone instead of the whole group; recipe parts that hold other parts would keep it.
-16. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
-   come in as one level of groups, not nested ones.
-17. [2] The Start page's Import offers SketchUp models only; OBJ is File > Import OBJ Model.
-18. [5] A photo or drawing brought in as a reference to build over (SketchUp's File > Import
-    image): placed on a plane, scaled to a known dimension, snapped to.
-19. [13] DWG and DXF drawings in, for a plan from a client or a shop drawing someone else made
-    (we write DXF already; reading one is a different job). SketchUp Pro's main way in from CAD.
+15. [100] Saving back to `.skp`.
+16. [1] A hidden (softened) edge split by a new line comes back as two drawn edges.
+17. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
+    back as a recipe part plus a group around it and its contents, so the cut list measures its
+    faces alone instead of the whole group; recipe parts that hold other parts would keep it.
+18. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
+    come in as one level of groups, not nested ones.
+19. [2] The Start page's Import offers SketchUp models only; OBJ is File > Import OBJ Model.
 20. [2] A SketchUp object locked there comes in unlocked. Which flag bit it is isn't known from
     the files read so far, and the clean-room rule means it is worked out from files or not at
     all -- a guessed bit would lock things at random.
@@ -454,7 +458,7 @@ row of the Materials panel, as a tag's things do from the Tags panel.
 
 ## 15. UI
 Done: View > Theme (Light, Dark, Follow System), remembered; the viewport's sky and overlays follow it.
-Done: translations (`crates/i18n`, Fluent, View > Language, `docs/TRANSLATING.md`) — all of
+Done: translations (`crates/i18n`, Fluent, View > Language, `docs/TRANSLATING.md`) â€” all of
 `ui-egui` and all of `tools`, 793 keys, the tools' own names among them. Nothing a woodworker
 reads is hard coded any more.
 Done: decimal commas (`38,5`), with a semicolon to separate several lengths (`5,5';6'`), asked
@@ -493,25 +497,25 @@ At 1500 boards (12,900 faces): hover 1-3 ms, click 9 ms, selection highlight 2 m
 ms. A 729,000-face SketchUp deck: opens in 0.3 s, first frame 0.06 s, a frame after an edit 0.03 s.
 Measured with `tests/perf.rs` (`cargo test --release -p woodsketch-ui-egui --test perf --
 --ignored --nocapture`, `PERF_BOARDS=1500` for a big drawing).
-1. [3] No hover pre-selection highlight in Select.
-2. [3] Copies scaled unevenly are shaded with slightly off normals.
-3. [5] Edges thicker than 1px.
-4. [5] Tool previews and highlights depth-tested (drawn on top, x-ray, now).
-5. [5] Selecting a huge group builds its highlight face by face.
-6. [5] Vertex dedupe (`add_vertex`) and edge lookup are linear scans per call (file import
+1. [13] Shadows and the sun (SketchUp's Shadows panel: date, time and a shading toggle). It is
+   what makes a picture of a piece read as a solid object rather than a diagram, and it is the
+   one thing people ask a 3D model to do that WoodSketch doesn't.
+2. [3] No hover pre-selection highlight in Select.
+3. [3] Copies scaled unevenly are shaded with slightly off normals.
+4. [5] Edges thicker than 1px.
+5. [5] Tool previews and highlights depth-tested (drawn on top, x-ray, now).
+6. [5] Selecting a huge group builds its highlight face by face.
+7. [5] Vertex dedupe (`add_vertex`) and edge lookup are linear scans per call (file import
    avoids them).
-7. [13] A spatial index (BVH) for picking (every face's plane and box is tested now, cached per model).
-8. [21] Each edit clones the scene for undo and re-flattens the whole view for picking (about
+8. [13] A spatial index (BVH) for picking (every face's plane and box is tested now, cached per model).
+9. [21] Each edit clones the scene for undo and re-flattens the whole view for picking (about
    0.1 s on the deck); sharing unchanged definitions and per-definition caches would cut both.
-9. [3] The selection tint is built on the CPU from the flattened view, a second copy of the
-   geometry the GPU places; it's drawn unbiased so it doesn't z-fight (0.1.22). Draw it from the
-   placed mesh instead (the selected placements again, tinted), so the two always match.
-10. [3] The viewport image is rendered to an sRGB target but egui shows its linear values as they
+10. [3] The selection tint is built on the CPU from the flattened view, a second copy of the
+    geometry the GPU places; it's drawn unbiased so it doesn't z-fight (0.1.22). Draw it from the
+    placed mesh instead (the selected placements again, tinted), so the two always match.
+11. [3] The viewport image is rendered to an sRGB target but egui shows its linear values as they
     are, so material colors look darker in the drawing than their swatches (the dark sky is given
     in shown values to match). Convert once, so a material looks the color you picked.
-11. [13] Shadows and the sun (SketchUp's Shadows panel: date, time and a shading toggle). It is
-    what makes a picture of a piece read as a solid object rather than a diagram, and it is the
-    one thing people ask a 3D model to do that WoodSketch doesn't.
 
 ## 17. Export
 Done: OBJ (+ MTL colors) and ASCII STL, inches or millimeters; DXF and SVG of each part flat for CNC
