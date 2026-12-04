@@ -26,6 +26,10 @@ first afternoon if nobody tells you.
 - **The rest of the Camera menu**: `Zoom Window`, `Previous` and `Next` views, `Field of View`
   (an angle or a lens, `35mm`), `Position Camera` and `Look Around`. Position Camera stands the
   eye on what you click at eye height and hands over to Look Around, as SketchUp's does.
+- **Tools > 3D Text**, with the same Place button: type the words, a height and a thickness,
+  and the letters arrive as geometry carried on the cursor, to click down where you want them.
+  They are real faces, so you can push them into a lid to carve a name or leave them standing
+  proud of a sign.
 - **Edit > Hide**, which turns into `Unhide` once what you picked is hidden, and `Unhide All`.
   `View > Hidden Objects` draws what is hidden as a ghost you can click, and the Outliner lists
   a hidden object greyed with `Unhide` on its right-click menu — so you can get something back
@@ -108,6 +112,9 @@ looking:
   [MCP server](https://github.com/FMastro/woodsketch/blob/main/docs/AGENTS.md), so an AI
   assistant can build and edit drawings and the app follows along live.
 - **Rendering.** The viewport is the view; there is no photorealistic output.
+- **A font picker on 3D Text.** The letters are drawn in the one face the app carries, rather
+  than in whatever is installed on the machine -- a drawing keeps the letters as geometry, so a
+  font it was made with is not something the file could go looking for later anyway.
 
 ## Bringing your models over
 

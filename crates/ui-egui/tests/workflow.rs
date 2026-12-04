@@ -2478,6 +2478,51 @@ fn templates_panel_adds_a_door_on_its_own() {
     assert!(harness.query_by_label("Door Sizes").is_some(), "its sizes show in their own panel");
 }
 
+/// Tools > 3D Text, through the real window: the words, a height, Place, and a click puts the
+/// letters down. SketchUp's dialog ends at Place and the Move tool takes over, which is the
+/// part worth holding -- a name that lands a foot from where it was wanted is no use.
+#[test]
+fn three_d_text_builds_letters_and_carries_them_to_where_you_click() {
+    use egui_kittest::kittest::Queryable;
+
+    let mut harness = app();
+    harness.get_by_label("Tools").click();
+    harness.run();
+    harness.get_by_label_contains("3D Text").click();
+    harness.run();
+
+    // The window opens with a height already in it; the words are ours. The box has to be
+    // focused first -- an unfocused letter is a tool shortcut, not typing -- and the words box
+    // is the empty one, since clicking the label beside it would focus nothing.
+    harness.get_all_by_role(egui::accesskit::Role::TextInput).find(|n| n.value().as_deref().unwrap_or_default().is_empty()).expect("the words box").click();
+    harness.run();
+    type_text(&mut harness, "Oak");
+    harness.run();
+    harness.get_by_label_contains("Place").click();
+    harness.run();
+    assert_eq!(harness.state().tools().active(), woodsketch_tools::ToolId::Move, "the letters are carried with Move");
+    let doc = harness.state().document();
+    let (group, _) = doc.container().instances().next().expect("the letters");
+    assert_eq!(doc.instance_name(group), Some("Oak"), "named after what it says");
+    let (lo, hi) = doc.bounds().expect("some geometry");
+    // An inch is the capital's height, which the k's ascender stands a little above.
+    assert!(hi.y - lo.y > 0.9 && hi.y - lo.y < 1.2, "about an inch tall, as the window said: {lo} {hi}");
+    assert!((hi.z - lo.z - 0.25).abs() < 1e-9 && lo.z.abs() < 1e-9, "a quarter thick, standing up: {lo} {hi}");
+
+    // It follows the cursor until a click puts it down, away from the origin.
+    for x in [320.0, 340.0, 360.0] {
+        harness.hover_at(egui::pos2(x, 560.0));
+        harness.run();
+    }
+    click(&mut harness, egui::pos2(360.0, 560.0));
+    harness.run();
+    let doc = harness.state().document();
+    assert!(doc.container().instance(group).unwrap().transform.translation.length() > 1.0, "put down where it was clicked");
+    // Building it and putting it down is one step back.
+    harness.state_mut().document_mut().undo();
+    assert_eq!(harness.state().document().container().instances().count(), 0, "the letters came back out");
+}
+
 #[test]
 fn copy_and_paste_carries_a_board_to_where_you_click() {
     let mut harness = app();

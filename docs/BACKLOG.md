@@ -27,13 +27,13 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
 | 12 | Parts and boards | 11 | Small drawing conveniences |
-| 13 | Modeling tools | 129 | SketchUp parity for general modeling |
+| 13 | Modeling tools | 124 | SketchUp parity for general modeling |
 | 14 | Groups, components and tags | 62 | Organizing bigger projects |
 | 15 | UI | 100 | Comfort and polish |
 | 16 | Rendering and performance | 79 | Only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1410** | |
+| | **All** | **1405** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -382,13 +382,16 @@ too small on screen. Off a face, Rotate and Protractor lie in the red, green or 
 squarely (through the edge under the cursor). Center Arc, 3-Point Arc and Pie. Rectangle's far corner lines up with points passed over;
 Arc's end infers like a line; Rotated Rectangle (any angle); sticky snapping (the last point holds
 until another is clearly closer). Inference and snapping is finished: directions stick too, and a
-circle or polygon's rim goes through a point passed over.
+circle or polygon's rim goes through a point passed over. 3D Text (Tools > 3D Text): the words,
+a height, a thickness and how they line up, built as real geometry and carried to where you
+click, in the one face the app ships with.
 
 ### Tools
 1. [2] Notes: a text size, and leader-less text pinned to the screen (SketchUp's screen text).
 2. [5] Walk: following the floor (steps up stairs, falls off ledges); it keeps its height now.
-3. [8] 3D Text (SketchUp's own tool): letters as real geometry, to raise or carve them. A carved
-   sign or a name on a box lid is a woodworking job, and nothing here can draw a letter.
+3. [3] 3D Text: lay the letters on the face under the cursor, the way SketchUp's does, instead of
+   flat on the ground to be turned afterwards; and leave them unfilled (outlines alone), which
+   needs a way to draw a closed loop without a face forming in it.
 4. [5] The Axes tool: move and turn the drawing's red/green/blue axes, so typed lengths and
    inference follow an angled part instead of the world (a group's own axes are the only answer
    now, and only for a whole group).

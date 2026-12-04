@@ -25,6 +25,7 @@ mod profile;
 pub mod start;
 mod tags;
 mod template;
+mod text3d;
 pub mod thumbs;
 pub mod tray;
 pub mod updates;
@@ -66,6 +67,7 @@ pub struct WoodSketchApp {
     files: files::Files,
     cut_list: cutlist::CutListWindow,
     model_info: modelinfo::ModelInfoWindow,
+    text_3d: text3d::TextWindow,
     show_tray: bool,
     /// Which panels stand in the tray, and which somebody closed (Window > Default Tray).
     panels: tray::Tray,
@@ -186,6 +188,7 @@ impl WoodSketchApp {
             files: files::Files::default(),
             cut_list: cutlist::CutListWindow::default(),
             model_info: modelinfo::ModelInfoWindow::default(),
+            text_3d: text3d::TextWindow::default(),
             show_tray: true,
             panels: cc.storage.and_then(|s| eframe::get_value(s, PANELS_KEY)).unwrap_or_default(),
             show_about: false,
@@ -915,6 +918,8 @@ impl eframe::App for WoodSketchApp {
             // still there, and having it vanish on opening the Start page would be its own
             // small mystery.
             self.model_info.show(&ctx, &mut self.doc, &mut self.tools);
+            self.text_3d.show(&ctx, &mut self.doc, &mut self.tools);
+            self.text_3d.show(&ctx, &mut self.doc, &mut self.tools);
             if let Some(material) = self.cut_list.show(&ctx, &mut self.doc) {
                 self.materials.editing = Some(material);
                 self.show_tray = true;
@@ -928,6 +933,7 @@ impl eframe::App for WoodSketchApp {
         self.tray(ui);
 
         self.model_info.show(&ctx, &mut self.doc, &mut self.tools);
+        self.text_3d.show(&ctx, &mut self.doc, &mut self.tools);
         // "Edit material" in the Cut List opens it in the tray.
         if let Some(material) = self.cut_list.show(&ctx, &mut self.doc) {
             self.materials.editing = Some(material);

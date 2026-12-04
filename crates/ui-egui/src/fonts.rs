@@ -20,6 +20,11 @@ pub const FILL: &str = "phosphor-fill";
 /// answers only for the characters the fonts before it don't have.
 const JAPANESE: &str = "noto-sans-jp";
 
+/// The same face, as bytes, for [`crate::text3d`] to read letter outlines out of: 3D Text cuts
+/// real geometry and needs a font file, and this is the one already in the binary. Included
+/// once and used twice, so the nine megabytes are not paid for twice over.
+pub const LETTERS: &[u8] = include_bytes!("../../../assets/fonts/NotoSansJP[wght].ttf");
+
 /// What the app draws with. Everything is registered here; the families below decide the order
 /// each is reached in.
 pub fn definitions() -> egui::FontDefinitions {
@@ -27,7 +32,7 @@ pub fn definitions() -> egui::FontDefinitions {
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
     // The filled glyphs, by name only: the second color under the outline.
     egui_phosphor::add_font_bytes_as_family(&mut fonts, FILL, egui_phosphor::Variant::Fill.font_bytes());
-    fonts.font_data.insert(JAPANESE.to_owned(), Arc::new(egui::FontData::from_static(include_bytes!("../../../assets/fonts/NotoSansJP[wght].ttf"))));
+    fonts.font_data.insert(JAPANESE.to_owned(), Arc::new(egui::FontData::from_static(LETTERS)));
     for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
         fonts.families.entry(family).or_default().push(JAPANESE.to_owned());
     }

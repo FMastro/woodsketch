@@ -15,6 +15,10 @@ serde_json.workspace = true
 zip = { version = "9.0.4", default-features = false, features = ["deflate"] }
 schemars = "1"
 os_info = { version = "3.15", default-features = false }
+# Glyph outlines for 3D Text. Already in the tree under egui's painter, so it brings nothing
+# new to the notices; `doc` reads a font's curves, and the window hands it the bytes it draws
+# with, so nothing here knows what a font file is or where one lives.
+skrifa = "0.44"
 
 [lints]
 workspace = true

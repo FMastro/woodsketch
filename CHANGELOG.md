@@ -15,6 +15,9 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.0
 
+- **3D Text** - `Tools > 3D Text`: type the words, a height and a thickness, and the letters
+  arrive as real geometry carried on the cursor. Push them into a lid to carve a name, or leave
+  them standing proud of a sign.
 - **Zoom Window** - `Camera > Zoom Window`: drag a box and what was inside it fills the view.
 - **Previous and Next views** - `Camera > Previous` goes back to the view before this one, and
   `Next` forward again -- the way back when a zoom lands somewhere nobody meant. The drawing is

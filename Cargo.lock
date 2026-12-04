@@ -5098,6 +5098,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "skrifa",
  "woodsketch-view",
  "zip 9.0.4",
 ]

@@ -1292,3 +1292,19 @@ tools-painted-added-and-more = { $count ->
 }
 tools-painted-none = Nothing out here is painted { $material }.
 tools-painted-only-elsewhere = Nothing out here is painted { $material }, but things inside groups are: open one to select those.
+
+## 3D Text (Tools > 3D Text)
+tools-3d-text = 3D Text...
+tools-3d-text-hint = Letters as geometry, to raise off a sign or cut into a lid.
+text3d-title = 3D Text
+text3d-words = Text
+text3d-words-hint = What it should say
+text3d-height = Height
+text3d-thickness = Thickness
+text3d-thickness-hint = How far the letters stand up. Leave it empty for flat faces.
+text3d-align = Align
+text3d-align-left = Left
+text3d-align-center = Centre
+text3d-align-right = Right
+text3d-place = Place
+text3d-place-hint = Build the letters and carry them: click to put them down, Esc to take them away.

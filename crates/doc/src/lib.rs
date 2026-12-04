@@ -37,6 +37,7 @@ mod scene;
 pub mod skp;
 pub mod solid;
 pub mod template;
+pub mod text3d;
 mod transform;
 pub mod units;
 

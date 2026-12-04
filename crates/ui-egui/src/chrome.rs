@@ -585,6 +585,10 @@ impl WoodSketchApp {
             tool_item(ui, &mut self.tools, ToolId::Protractor);
             tool_item(ui, &mut self.tools, ToolId::Dimension);
             tool_item(ui, &mut self.tools, ToolId::Text);
+            if ui.button(t!("tools-3d-text")).on_hover_text(t!("tools-3d-text-hint")).clicked() {
+                ui.close();
+                self.text_3d.start();
+            }
             ui.separator();
             if ui.button(t!("tools-cut-list")).clicked() {
                 ui.close();

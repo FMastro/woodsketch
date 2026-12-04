@@ -1691,6 +1691,18 @@ impl Tools {
         Ok(())
     }
 
+    /// Tools > 3D Text: build the letters and carry them, exactly as a template is carried.
+    /// The font is the window's -- `tools` has no idea what a font is, and `doc` only reads the
+    /// bytes it is handed.
+    pub fn place_text_3d(&mut self, doc: &mut Document, font: &[u8], text: &str, style: &woodsketch_doc::text3d::Style) -> Result<(), String> {
+        self.cancel();
+        let group = doc.add_text_3d(font, text, style)?;
+        let base = doc.context_transform().transform_point3(DVec3::ZERO);
+        self.active = ToolId::Move;
+        self.move_tool.carry(doc, vec![woodsketch_doc::Entity::Instance(group)], base);
+        Ok(())
+    }
+
     /// Paste where it was copied from.
     pub fn paste_in_place(&mut self, doc: &mut Document) {
         let Some(clip) = self.clip.clone() else {
