@@ -13,6 +13,14 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.1
+
+- **Opening the app no longer flashes a window two or three times** - with an update waiting,
+  every start applied it and relaunched itself before you saw anything. Updates now wait for
+  "Restart to update" in the status bar, as they were meant to.
+- **No black box over the drawing when a sheet opens** - printing the cut list or the build
+  sheets flashed a console window on Windows on its way to the browser.
+
 ## 0.2.0
 
 - **The Axes tool** - `Tools > Axes`: click the origin, then along red, then the side green is

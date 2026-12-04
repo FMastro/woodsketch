@@ -21,13 +21,20 @@ fn main() -> eframe::Result {
     // The hook methods themselves are `#[cfg(target_os = "windows")]` in Velopack, so this is
     // written twice rather than relying on them being no-ops elsewhere: on macOS and Linux they
     // do not exist at all.
+    // **Not on startup.** Velopack applies a downloaded update the moment the app starts
+    // (`auto_apply` defaults to true), which is why opening WoodSketch with an update waiting
+    // flashed a window two or three times before the real one: each start applied the staged
+    // package, ended the process and relaunched it. The app's own offer -- "Restart to update"
+    // in the status bar, after "Save changes?" -- is the only thing that should apply one, so
+    // that nobody's drawing is interrupted by a restart they didn't ask for.
     #[cfg(windows)]
     let mut installer = velopack::VelopackApp::build()
+        .set_auto_apply_on_startup(false)
         .on_after_install_fast_callback(|_| fileassoc::register())
         .on_after_update_fast_callback(|_| fileassoc::register())
         .on_before_uninstall_fast_callback(|_| fileassoc::unregister());
     #[cfg(not(windows))]
-    let mut installer = velopack::VelopackApp::build();
+    let mut installer = velopack::VelopackApp::build().set_auto_apply_on_startup(false);
     installer.run();
     env_logger::init();
     // A crash is saved to the settings folder, and the next start offers to report it.

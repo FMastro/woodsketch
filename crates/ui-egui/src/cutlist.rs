@@ -189,10 +189,14 @@ impl CutListWindow {
 
 /// Open a file with the system's default program (the browser, for a web page).
 fn open_with_system(path: &std::path::Path) -> std::io::Result<()> {
+    // `cmd` is a console program, so spawning it the ordinary way flashes a black window over
+    // the drawing before the browser opens. `CREATE_NO_WINDOW` is what stops that.
     #[cfg(windows)]
     let mut command = {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let mut c = std::process::Command::new("cmd");
-        c.args(["/C", "start", ""]).arg(path);
+        c.args(["/C", "start", ""]).arg(path).creation_flags(CREATE_NO_WINDOW);
         c
     };
     #[cfg(target_os = "macos")]
