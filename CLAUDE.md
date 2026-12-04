@@ -369,7 +369,20 @@ stdout, because the MCP server's stdout carries JSON-RPC.
 It protects both sides: the session keeps the exact text it last wrote or read (`Session::written`,
 compared with the file by `changed_underneath`, content rather than a timestamp so an unchanged
 re-save in the app isn't mistaken for an edit), and an edit that would write over someone else's
-change is refused whole, naming `open` and `save` as the two ways on. Only a `.woodsketch` (or
+change is refused whole, naming `open` and `save` as the two ways on. **An edit it would be wrong to make is refused rather than made** (`mcp::why_not_edit`). Every
+edit rebuilds the whole drawing from its recipe and writes the result back, which is fine for a
+piece of furniture and wrong twice over for an imported model of a site: the read-back drops
+what a recipe can't say (a drawing of a back yard came back 8 5/8" shorter and four times the
+size), and the rebuild itself took 37 minutes for one board's size, far past any client's
+patience and with nothing said while it ran. So `open` measures what it read (`recipe::weight`,
+the recipe's own serialized size, which is what separates 886 imported parts from the Small
+house's 242 boxes) and puts the drawing away as readable-but-not-editable, saying which of the
+two it is; `"anyway": true` says yes, I know. `recipe` likewise won't answer with a recipe past
+`mcp::MOST_TO_SAY`, since a 238 MB answer took the server down with it -- it writes it to a
+`to` path instead. Both are refusals, not warnings, because an edit here is not a step anybody
+watches: one call rebuilds and saves.
+
+Only a `.woodsketch` (or
 `.scraft`) file becomes the session's own (`is_drawing`): a `.skp` or recipe `.json` is a source,
 and writing drawing JSON over a SketchUp model would destroy it. `build` lets go of the file, since
 the drawing is no longer the one it holds.

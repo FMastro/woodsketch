@@ -13,6 +13,14 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.7
+
+- **An assistant can no longer quietly mangle an imported drawing** - editing one through the
+  MCP server rebuilds it from a recipe, and where that would lose something or take tens of
+  minutes the edit is refused with the reason instead of attempted.
+- **A huge drawing's recipe no longer kills the connection** - past a
+  megabyte it writes the recipe to a file you name instead of trying to say it.
+
 ## 0.2.6
 
 - **Entity Info says what its two odd controls are for** - "Free to move" (was "Fastened so it

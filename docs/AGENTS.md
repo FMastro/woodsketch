@@ -18,7 +18,14 @@ Two ways in:
   `add_profile`, `add_group`; `recipe` shows the whole recipe now), and `save` (a `.woodsketch` file; call it
   early, and every later edit is written there too, so the app shows your work as you go) and
   `cut_sheet` / `build_sheets` (HTML). `open` reads a drawing (`.woodsketch`, or a SketchUp `.skp`)
-  back as a recipe, so a design made by hand can be changed the same way. The guide and the
+  back as a recipe, so a design made by hand can be changed the same way. A drawing whose
+  read-back **loses** something, or whose recipe is so big that rebuilding it would take tens of
+  minutes (an imported model of a whole site, say), opens for reading and **refuses edits**,
+  saying which it is: every edit rebuilds the whole drawing from its recipe and saves the result
+  over the original, so on such a drawing an edit would write back something that isn't what was
+  opened. Open it with `"anyway": true` to accept that and edit regardless; for the same reason
+  `recipe` won't answer with a recipe too big to carry, so pass `"to": "<path>.json"` and it
+  writes it to a file. The guide and the
   recipe's JSON Schema are resources (`woodsketch://guide`, `woodsketch://recipe-schema`), and the
   prompt `design` starts a project.
 - **Command line**: `woodsketch-cli build recipe.json -o piece.woodsketch`, then `summary`,

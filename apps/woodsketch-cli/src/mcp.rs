@@ -28,6 +28,41 @@ pub struct Session {
     /// rather than a timestamp, so saving an unchanged drawing in the app doesn't look like an
     /// edit, and so no clock is involved.
     written: Option<String>,
+    /// Why an edit would do harm here, if it would: the drawing was read back as a recipe that
+    /// lost something, or is so big that rebuilding it from that recipe takes tens of minutes.
+    /// Every edit rebuilds and then saves, so either way the drawing that lands back in the
+    /// file is not the one that was opened. Set by `open`, cleared by `open ... "anyway": true`
+    /// and by `build`, whose recipe *is* the drawing.
+    refuse_edits: Option<String>,
+}
+
+/// Why an edit to this drawing would do harm, if it would. Two ways it can:
+///
+/// - The read-back **lost something**. Every edit rebuilds the drawing from its recipe and
+///   writes the result back, so whatever the recipe couldn't say is gone from the file the
+///   moment anything is changed. A drawing of an imported back yard came back 8 5/8" shorter
+///   and four times the size, and nobody would have known until they opened it.
+/// - It is **too big to rebuild**, which for that same drawing meant 37 minutes for one change
+///   to one board -- long past any client's patience, and the caller is told nothing while it
+///   runs.
+///
+/// Both are refusals rather than warnings because an edit here is not a step somebody watches:
+/// it rebuilds and saves in one call. `open` with `"anyway": true` says yes, I know.
+fn why_not_edit(recipe: &Recipe, notes: &[String]) -> Option<String> {
+    let weight = recipe::weight(recipe);
+    if weight.heavy() {
+        return Some(format!(
+            "{} Open it in the WoodSketch app and change it there, or `open` it again with \"anyway\": true to rebuild it regardless.",
+            weight.why_heavy()
+        ));
+    }
+    if !notes.is_empty() {
+        return Some(format!(
+            "Reading it back as a recipe lost something, and an edit would rebuild the drawing from that recipe and save it over the original, so what was lost would go out of the file: {}. Change it in the WoodSketch app instead, or `open` it again with \"anyway\": true if losing that is fine.",
+            notes.join("; ")
+        ));
+    }
+    None
 }
 
 /// Why this session mustn't write to its file, if it mustn't: someone has changed it since the
@@ -188,8 +223,8 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "recipe",
-            "The current drawing as a recipe (built from one, or read back from a file opened), with notes on anything a recipe can't say.",
-            json!({}),
+            "The current drawing as a recipe (built from one, or read back from a file opened), with notes on anything a recipe can't say. Give \"to\" to write it to a file instead, which is the only way to get the recipe of a drawing too big to say in an answer.",
+            json!({ "to": { "type": "string", "description": "Optional: a .json path to write the recipe to, instead of answering with it" } }),
             &[],
         ),
         tool("add_part", "Add a part to the drawing (a board as a box, as in the recipe's parts) and rebuild.", json!({ "part": def("PartSpec") }), &["part"]),
@@ -221,8 +256,8 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "open",
-            "Open a .woodsketch drawing, a recipe .json, or a SketchUp 2021+ .skp as the current drawing (read back as a recipe to change).",
-            json!({ "path": path }),
+            "Open a .woodsketch drawing, a recipe .json, or a SketchUp 2021+ .skp as the current drawing (read back as a recipe to change). A drawing whose read-back lost something, or that is too big to rebuild in reasonable time, opens for reading but refuses edits, saying why; \"anyway\": true opens it for editing regardless.",
+            json!({ "path": path, "anyway": { "type": "boolean", "description": "Edit it even though rebuilding it would lose something or take very long" } }),
             &["path"],
         ),
         tool("save", "Save the current drawing as a .woodsketch file (the WoodSketch app opens it).", json!({ "path": path }), &["path"]),
@@ -269,6 +304,11 @@ fn tools() -> Vec<Value> {
 }
 
 /// Text content, marked as an error or not.
+/// The most a tool will say in one answer. A recipe past this goes to a file: the Small house,
+/// the biggest thing shipped with the app, is 91 KB, so this is ten times anything a person
+/// designs and a four-hundredth of the import that found the problem.
+const MOST_TO_SAY: usize = 1024 * 1024;
+
 fn text(text: impl Into<String>, error: bool) -> Value {
     json!({ "content": [{ "type": "text", "text": text.into() }], "isError": error })
 }
@@ -289,6 +329,12 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
         // Edits: change the recipe and rebuild, or leave both as they were.
         let mut edit = |change: &dyn Fn(&mut Recipe) -> Result<String, String>| -> Result<Value, String> {
             let mut recipe = session.recipe.clone().ok_or("No drawing yet: build one from a recipe, or open a file.")?;
+            // Refused before anything is rebuilt or written, because both halves of an edit are
+            // the harm: the rebuild takes the time, and the save puts the result over the
+            // original.
+            if let Some(why) = &session.refuse_edits {
+                return Err(why.clone());
+            }
             // Checked before anything changes: an edit that would write over someone else's work
             // is refused whole, leaving this session and the file as they were. The drawing
             // follows its file in both directions, so this is the other side of that.
@@ -392,6 +438,9 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
                 })?;
                 let summary = recipe::summary(&doc);
                 (session.drawing, session.recipe) = (Some(doc), Some(parsed));
+                // Built from a recipe, so the recipe is the drawing and rebuilding it loses
+                // nothing: whatever the drawing put away before, this one can be edited.
+                session.refuse_edits = None;
                 // A different drawing now, so any file the session was writing to is no longer
                 // its own: `save` names one again, rather than this quietly overwriting it.
                 // Say so: a build that quietly stops the app following along looks like the
@@ -409,13 +458,36 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
             }
             "recipe" => {
                 let recipe = session.recipe.as_ref().ok_or("No drawing yet: build one from a recipe, or open a file.")?;
-                Ok(text(serde_json::to_string_pretty(recipe).map_err(|e| e.to_string())?, false))
+                let written = serde_json::to_string_pretty(recipe).map_err(|e| e.to_string())?;
+                // A recipe read back from an imported model can be hundreds of megabytes, and
+                // answering with it takes the server down with the message: it is held in a
+                // string, escaped into a JSON-RPC envelope, and sent to a client that has to
+                // hold it too. Write it to a file instead, which is also the only shape anyone
+                // can do anything with at that size.
+                match args["to"].as_str() {
+                    Some(to) => {
+                        std::fs::write(to, &written).map_err(|e| format!("Couldn't write {to}: {e}"))?;
+                        Ok(text(format!("Wrote the recipe to {to} ({} KB).", written.len() / 1024), false))
+                    }
+                    None if written.len() > MOST_TO_SAY => Err(format!(
+                        "This drawing's recipe is {} MB laid out to read, which is more than this answer can carry. Call `recipe` again with \"to\": \"<a path>.json\" to write it to a file, or use `summary` for what it is made of.",
+                        written.len() / (1024 * 1024)
+                    )),
+                    None => Ok(text(written, false)),
+                }
             }
             "open" => {
                 let opened = path()?;
+                let anyway = args["anyway"].as_bool().unwrap_or(false);
                 let doc = crate::load(opened)?;
                 let summary = recipe::summary(&doc);
                 let (read, notes) = woodsketch_doc::recipe_of::from_document(&doc);
+                let refusal = if anyway { None } else { why_not_edit(&read, &notes) };
+                let warning = match &refusal {
+                    Some(why) => format!("\n\nThis drawing can be looked at here but not edited. {why}"),
+                    None => String::new(),
+                };
+                session.refuse_edits = refusal;
                 let notes = if notes.is_empty() { String::new() } else { format!("\nRead back as a recipe, but:\n- {}", notes.join("\n- ")) };
                 (session.drawing, session.recipe) = (Some(doc), Some(read));
                 // Only a WoodSketch drawing becomes the file this session writes to. A SketchUp
@@ -429,7 +501,7 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
                     session.written = None;
                     "\nThis isn't a WoodSketch drawing, so it won't be written to: `save` the drawing somewhere to keep it (and to have the app follow your changes)."
                 };
-                Ok(text(format!("Opened.\n{summary}{notes}{following}"), false))
+                Ok(text(format!("Opened.\n{summary}{notes}{following}{warning}"), false))
             }
             "save" => {
                 let to = path()?;
@@ -529,6 +601,71 @@ mod tests {
 
     fn said(result: &Value) -> &str {
         result["content"][0]["text"].as_str().unwrap_or("")
+    }
+
+    /// A drawing that can't be written as a recipe without losing something must not be edited
+    /// through one. The edit path rebuilds from the recipe and saves the result over the
+    /// original in a single call, so what the read-back dropped would leave the file with it --
+    /// which is what happened to an imported drawing that came back four times the size and
+    /// 8 5/8" shorter.
+    #[test]
+    fn a_drawing_whose_recipe_loses_something_opens_to_read_but_not_to_edit() {
+        let mut session = Session::default();
+        // A part thinner than 1/64" reads back as flat and is left out, which is a note.
+        let recipe = json!({
+            "materials": [{ "id": "walnut", "library": "Walnut" }],
+            "parts": [
+                { "name": "Side", "material": "walnut", "size": [30, 11.25, 0.75], "at": [0, 0, 0] },
+                { "name": "Label", "material": "walnut", "size": [4, 2, 0.004], "at": [0, 0, 40] }
+            ]
+        });
+        assert_eq!(call_tool(&mut session, 1, "build", json!({ "recipe": recipe }))["isError"], false);
+        let dir = std::env::temp_dir().join("woodsketch-lossy-test");
+        std::fs::create_dir_all(&dir).expect("a place to write");
+        let path = dir.join("lossy.woodsketch");
+        assert_eq!(call_tool(&mut session, 2, "save", json!({ "path": path.to_string_lossy() }))["isError"], false);
+
+        // Opened again, the read-back loses the flat part, so editing is refused -- and the
+        // refusal says what would be lost rather than only that something would.
+        let opened = call_tool(&mut session, 3, "open", json!({ "path": path.to_string_lossy() }));
+        let told = said(&opened).to_owned();
+        assert!(told.contains("not edited"), "{told}");
+        assert!(told.contains("Label"), "it names what would go: {told}");
+        let refused = call_tool(&mut session, 4, "change_part", json!({ "name": "Side", "changes": { "size": [30, 10, 0.75] } }));
+        assert_eq!(refused["isError"], true, "{refused}");
+        assert!(said(&refused).contains("Label"), "{}", said(&refused));
+
+        // Saying so out loud opens it for editing anyway.
+        let again = call_tool(&mut session, 5, "open", json!({ "path": path.to_string_lossy(), "anyway": true }));
+        assert!(!said(&again).contains("not edited"), "{}", said(&again));
+        let changed = call_tool(&mut session, 6, "change_part", json!({ "name": "Side", "changes": { "size": [30, 10, 0.75] } }));
+        assert_eq!(changed["isError"], false, "{changed}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The recipe of an imported drawing can be hundreds of megabytes, which no answer can
+    /// carry: asking for it took the server down. It goes to a file instead.
+    #[test]
+    fn a_recipe_can_be_written_to_a_file_instead_of_said() {
+        let mut session = Session::default();
+        let recipe = json!({
+            "materials": [{ "id": "walnut", "library": "Walnut" }],
+            "parts": [{ "name": "Side", "material": "walnut", "size": [30, 11.25, 0.75], "at": [0, 0, 0] }]
+        });
+        assert_eq!(call_tool(&mut session, 1, "build", json!({ "recipe": recipe }))["isError"], false);
+        let dir = std::env::temp_dir().join("woodsketch-recipe-to-file-test");
+        std::fs::create_dir_all(&dir).expect("a place to write");
+        let to = dir.join("out.json");
+        let wrote = call_tool(&mut session, 2, "recipe", json!({ "to": to.to_string_lossy() }));
+        assert_eq!(wrote["isError"], false, "{wrote}");
+        assert!(said(&wrote).contains("Wrote the recipe to"), "{}", said(&wrote));
+        let written = std::fs::read_to_string(&to).expect("it is there");
+        assert!(written.contains("\"Side\""), "and it is the recipe");
+        // Small enough to say, so asking without a path still answers with it.
+        let said_out = said(&call_tool(&mut session, 3, "recipe", json!({}))).to_owned();
+        assert!(said_out.contains("\"Side\""), "{said_out}");
+        assert!(said_out.len() < MOST_TO_SAY, "a drawing of one board is nowhere near the limit");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// An agent has no selection to make, so "select all the walnut" is a question answered with
