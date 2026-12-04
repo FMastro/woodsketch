@@ -162,8 +162,9 @@ pub fn cut_list(scene: &Scene) -> CutList {
     }
     CutList { materials, loose_faces: scene.root.model.faces().count() }
 }
-/// Thinner than this (1/64") is flat, not a part.
-const FLAT: f64 = 1.0 / 64.0;
+/// Thinner than this (1/64") is flat, not a part: a 2D tree, a cut-out figure, a screen.
+/// `recipe` reads the same line to decide a part carries its own faces instead of a thickness.
+pub(crate) const FLAT: f64 = 1.0 / 64.0;
 
 /// Walk instances, inheriting materials from enclosing groups. `linear` is the enclosing
 /// groups' combined rotation and scale: a scaled group's part is measured at its scaled size.

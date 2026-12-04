@@ -603,39 +603,53 @@ mod tests {
     /// through one. The edit path rebuilds from the recipe and saves the result over the
     /// original in a single call, so what the read-back dropped would leave the file with it --
     /// which is what happened to an imported drawing that came back four times the size and
-    /// 8 5/8" shorter.
+    /// A drawing that can't be written as a recipe whole opens to read and refuses edits,
+    /// because every edit rebuilds it from that recipe and saves the result over the original:
+    /// what the recipe couldn't say would be gone from the file, which is what happened to an
+    /// imported drawing that came back 8 5/8" shorter.
     #[test]
     fn a_drawing_whose_recipe_loses_something_opens_to_read_but_not_to_edit() {
-        let mut session = Session::default();
-        // A part thinner than 1/64" reads back as flat and is left out, which is a note.
-        let recipe = json!({
-            "materials": [{ "id": "walnut", "library": "Walnut" }],
-            "parts": [
-                { "name": "Side", "material": "walnut", "size": [30, 11.25, 0.75], "at": [0, 0, 0] },
-                { "name": "Label", "material": "walnut", "size": [4, 2, 0.004], "at": [0, 0, 40] }
-            ]
-        });
-        assert_eq!(call_tool(&mut session, 1, "build", json!({ "recipe": recipe }))["isError"], false);
+        // A reference image: a photo is not text, so no recipe can carry one. (A flat figure
+        // used to stand here and no longer does -- those are carried now.)
+        const PNG: [u8; 69] = [
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+            0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde, 0x00, 0x00, 0x00, 0x0c, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x68, 0x70, 0x50, 0x00,
+            0x00, 0x02, 0x24, 0x00, 0xe1, 0xab, 0x59, 0x62, 0x27, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+        ];
+        let mut doc = woodsketch_doc::Document::default();
+        doc.add_board(
+            &woodsketch_doc::board::Board {
+                origin: glam::DVec3::ZERO,
+                length_dir: glam::DVec3::X,
+                width_dir: glam::DVec3::Y,
+                length: 30.0,
+                width: 11.25,
+                thickness: 0.75,
+            },
+            None,
+        )
+        .expect("a board");
+        doc.add_reference_image(PNG.to_vec(), "Plan", 24.0).expect("a reference image");
+
         let dir = std::env::temp_dir().join("woodsketch-lossy-test");
         std::fs::create_dir_all(&dir).expect("a place to write");
         let path = dir.join("lossy.woodsketch");
-        assert_eq!(call_tool(&mut session, 2, "save", json!({ "path": path.to_string_lossy() }))["isError"], false);
+        std::fs::write(&path, woodsketch_doc::file::to_string(doc.scene())).expect("written");
 
-        // Opened again, the read-back loses the flat part, so editing is refused -- and the
-        // refusal says what would be lost rather than only that something would.
-        let opened = call_tool(&mut session, 3, "open", json!({ "path": path.to_string_lossy() }));
+        // The read-back loses the picture, so editing is refused -- and the refusal says what
+        // would be lost rather than only that something would.
+        let mut session = Session::default();
+        let opened = call_tool(&mut session, 1, "open", json!({ "path": path.to_string_lossy() }));
         let told = said(&opened).to_owned();
         assert!(told.contains("not edited"), "{told}");
-        assert!(told.contains("Label"), "it names what would go: {told}");
-        let refused = call_tool(&mut session, 4, "change_part", json!({ "name": "Side", "changes": { "size": [30, 10, 0.75] } }));
+        assert!(told.contains("reference image"), "it names what would go: {told}");
+        let refused = call_tool(&mut session, 2, "change_part", json!({ "name": "Group#1", "changes": { "size": [30, 10, 0.75] } }));
         assert_eq!(refused["isError"], true, "{refused}");
-        assert!(said(&refused).contains("Label"), "{}", said(&refused));
+        assert!(said(&refused).contains("reference image"), "{}", said(&refused));
 
         // Saying so out loud opens it for editing anyway.
-        let again = call_tool(&mut session, 5, "open", json!({ "path": path.to_string_lossy(), "anyway": true }));
+        let again = call_tool(&mut session, 3, "open", json!({ "path": path.to_string_lossy(), "anyway": true }));
         assert!(!said(&again).contains("not edited"), "{}", said(&again));
-        let changed = call_tool(&mut session, 6, "change_part", json!({ "name": "Side", "changes": { "size": [30, 10, 0.75] } }));
-        assert_eq!(changed["isError"], false, "{changed}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

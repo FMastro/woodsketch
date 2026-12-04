@@ -13,6 +13,13 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.9
+
+- **A flat figure in an imported drawing is no longer lost** - the 2D trees, cut-out people and
+  screens a model arrives with survive being read back and built again.
+- **A drawing that would lose its setting-out lines says so** - lines with no faces can't be
+  written as a recipe, and an edit that would drop them is refused instead of made.
+
 ## 0.2.8
 
 - **Building a drawing is hundreds of times faster** - an imported model of 886 parts took 37

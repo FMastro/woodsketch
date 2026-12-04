@@ -615,7 +615,11 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
             errors.push(format!("{what}: its length and width run along the same axis ({}); they need two different ones.", p.length));
             continue;
         }
-        if l <= 0.0 || w <= 0.0 || t <= 0.0 {
+        // A flat thing -- an imported 2D tree, a cut-out figure, a screen -- has no thickness
+        // and is not a board. It is carried so that reading a drawing back and building it
+        // again doesn't quietly throw it away, and it brings its own faces with it.
+        let flat = t < crate::cutlist::FLAT && p.shape.is_some();
+        if l <= 0.0 || w <= 0.0 || (t <= 0.0 && !flat) {
             errors.push(format!("{what}: its size needs three lengths above zero."));
             continue;
         }
@@ -625,7 +629,9 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
         let (ld, wd) = (DVec3::AXES[la], DVec3::AXES[wa]);
         let td = ld.cross(wd);
         let origin = if td.min_element() < 0.0 { at - td * t } else { at };
-        let Some(id) = doc.add_board(&Board { origin, length_dir: ld, width_dir: wd, length: l, width: w, thickness: t }, mat) else {
+        let board = Board { origin, length_dir: ld, width_dir: wd, length: l, width: w, thickness: t };
+        let placed = if flat { doc.place_flat(&board, mat) } else { doc.add_board(&board, mat) };
+        let Some(id) = placed else {
             errors.push(format!("{what}: couldn't make the board."));
             continue;
         };

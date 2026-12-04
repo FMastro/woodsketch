@@ -190,6 +190,22 @@ impl Document {
         let transform = board.transform();
         self.edit_scene(|scene, path| scene.place_group(path, container, transform, material))
     }
+
+    /// Put down a group with nothing in it yet, standing where `board` would: for something
+    /// that isn't a board and is about to be given its own faces.
+    ///
+    /// A recipe carries an imported flat figure -- a 2D tree, a cut-out person, a screen -- as a
+    /// part with no thickness and its faces as its shape. [`Self::add_board`] rightly refuses a
+    /// board with no thickness, and a token one would be a lie told to every tool that reads a
+    /// part's size afterwards, so the frame is taken from the board and the geometry comes from
+    /// the shape.
+    pub fn place_flat(&mut self, board: &Board, material: Option<MaterialId>) -> Option<InstanceId> {
+        if board.length <= crate::EPS || board.width <= crate::EPS {
+            return None;
+        }
+        let transform = board.transform();
+        self.edit_scene(|scene, path| scene.place_group(path, Container::default(), transform, material))
+    }
 }
 
 #[cfg(test)]

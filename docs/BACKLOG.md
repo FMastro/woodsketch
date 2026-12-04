@@ -23,7 +23,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 2 | Joinery | 71 | Closes gaps in the core woodworking feature |
 | 3 | Templates | 134 | Fast wins on the built-in templates; the parametric ones are in |
 | 4 | Drawers, doors and hardware | 84 | Rounds out cabinets |
-| 5 | Agent-ready | 15 | Recipes still drop a reference image; and nothing is packaged for Claude |
+| 5 | Agent-ready | 18 | Recipes still drop a reference image; and nothing is packaged for Claude |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
 | 8 | Importing | 238 | DWG/DXF first; then more of what people already have |
@@ -160,18 +160,24 @@ writes every edit back to the file it was opened from or saved to (#6). A drawin
 read-back would lose something refuses edits rather than mangling them, saying so and taking
 `"anyway": true`. Building is no longer quadratic in the drawing's size (`Document::start_building`:
 no undo copy and no flattening per part), so an imported site of 886 parts rebuilds in a second
-where it took 37 minutes, and a recipe writes one copy of a shape placed many times.
+where it took 37 minutes, and a recipe writes one copy of a shape placed many times. A flat figure (an imported 2D tree or
+cut-out) is carried as a part with no thickness and its own faces, rather than dropped.
 
-1. [5] Recipes carry a reference image, so an edit made through the MCP server keeps one. A
+1. [3] Recipes carry lines with no faces (setting-out lines, an imported wireframe), so a
+   drawing holding them can be edited through the MCP server. A part is a box, a shape or an
+   outline and none of those is a bare edge, so they are left out today -- said in the
+   read-back's notes, which is what makes such a drawing open to read and refuse edits. An
+   imported deck came back 8 5/8" shallower for want of one wireframe.
+2. [5] Recipes carry a reference image, so an edit made through the MCP server keeps one. A
    recipe is text and a photo is not, and every MCP edit rebuilds the drawing from its recipe,
    so a reference image is dropped today -- said in the read-back's notes rather than in
    silence, but dropped.
-2. [2] Every MCP tool says what it is and whether it changes anything (`title`, `readOnlyHint`,
+3. [2] Every MCP tool says what it is and whether it changes anything (`title`, `readOnlyHint`,
    `destructiveHint`). Ours carry a name, a description and a schema and nothing else, which
    leaves a client no way to tell `render` from `remove` without reading the prose.
-3. [3] A one-click install for Claude Desktop: an MCP bundle (`.mcpb`) per platform beside the
+4. [3] A one-click install for Claude Desktop: an MCP bundle (`.mcpb`) per platform beside the
    CLI zips each release already carries, so nobody has to find and hand-edit a JSON file.
-4. [5] A listing in Claude's directory, which now means a plugin bundle holding a launcher for
+5. [5] A listing in Claude's directory, which now means a plugin bundle holding a launcher for
    the installed CLI -- the directory stopped taking local servers packaged as desktop
    extensions. `docs/CLAUDE-DIRECTORY.md` is what the rules are and where we'd fall foul of
    them.

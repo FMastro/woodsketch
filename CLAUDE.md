@@ -386,6 +386,15 @@ both off while `recipe::build_in` works -- a drawing being built has no history 
 nobody is looking at it, so the view is flattened once at the end, and reading `Document::view`
 in between is a `debug_assert`. 2242 seconds became 0.4, and this workspace's `doc` tests went
 from 43 to under 2. A guard on size would now be refusing something that works.
+**What a recipe can't say, it says out loud**, since `open` reads those notes to decide whether
+to refuse edits. Two things reach that list now. A *flat* thing -- an imported 2D tree, a cut-out
+figure, a screen -- used to be one of them and is carried instead: a part with no thickness
+bringing its own faces, placed by `Document::place_flat` because `add_board` rightly refuses a
+board with none (`cutlist::FLAT` is the one line both draw). *Lines with no faces* are the one
+that remains: a part is a box, a shape or an outline and none of those is a bare edge, and a
+faceless definition with nothing inside it used to fall through `recipe_of::container`'s
+group-of-parts branch without a word -- which is how a deck came back 8 5/8" shallower with
+nothing said, the wireframe that reached that deep being edges alone.
 `recipe_of::share_repeated_parts` is the other half: separate definitions holding the same
 geometry and called the same thing (what a SketchUp model is full of, since copying a group there
 copies its geometry) are written once with the rest as copies, which took that recipe from 250 MB

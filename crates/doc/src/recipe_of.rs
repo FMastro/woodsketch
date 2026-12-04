@@ -224,6 +224,16 @@ impl Reader<'_> {
                 // A group of parts: its members, then the group.
                 let inner: Vec<(InstanceId, DAffine3)> = def.container.instances().map(|(id, i)| (id, i.transform)).collect();
                 let members = self.container(&def.container, placed, &inner);
+                // Nothing came of it, yet it holds something: lines with no faces, which a
+                // recipe has no way to say -- a part is a box, a shape or an outline, and none
+                // of those is a bare edge. It used to be dropped here without a word, which is
+                // the worst way to lose something: an imported drawing came back 8 5/8"
+                // shallower and nothing said so, because the wireframe that reached that deep
+                // was edges alone. Said now, so an edit that would write the loss into
+                // somebody's file is refused rather than made (`mcp::why_not_edit`).
+                if members.is_empty() && def.container.model.vertices().next().is_some() {
+                    self.notes.push(format!("{}: lines with no faces, which a recipe can't carry. Left out.", def.name));
+                }
                 if !members.is_empty() {
                     let name = self.unique(&def.name);
                     let called = (name != def.name).then(|| def.name.clone());
@@ -309,13 +319,15 @@ impl Reader<'_> {
             self.notes.push(format!("{}: a reference image, which a recipe can't carry. Left out.", def.name));
             return None;
         }
-        if extents.min_element() < 1.0 / 64.0 {
-            self.notes.push(format!("{}: flat (a picture or cut-out figure), left out.", def.name));
-            return None;
-        }
+        // A flat thing -- an imported 2D tree, a cut-out figure, a screen -- is no sort of
+        // board, and it used to be left out with a note saying so. It is carried now: a part
+        // with no thickness, bringing its own faces. Leaving it out was how a drawing of a back
+        // yard came back 8 5/8" shorter, and every MCP edit rebuilds from the recipe, so what a
+        // read-back drops leaves somebody's drawing for good.
+        let flat = extents.min_element() < crate::cutlist::FLAT;
         // A recipe part is a box; one shaped otherwise (angled ends, curves, cuts made by hand)
         // keeps its own faces as its shape. (A profile the recipe makes again doesn't count.)
-        let boxy = model.faces().count() == 6 && model.faces().all(|(_, f)| f.normal.abs().max_element() > 1.0 - 1e-6);
+        let boxy = !flat && model.faces().count() == 6 && model.faces().all(|(_, f)| f.normal.abs().max_element() > 1.0 - 1e-6);
         let shaped = !boxy && !scene.profiles.iter().any(|p| p.part == definition);
         let rotation = DMat3::from_cols(world.matrix3.x_axis / scale.x, world.matrix3.y_axis / scale.y, world.matrix3.z_axis / scale.z);
         let (along, across) = (rotation * DVec3::AXES[l], rotation * DVec3::AXES[w]);
@@ -371,8 +383,9 @@ impl Reader<'_> {
             };
             let faces: Vec<ShapeFace> =
                 model.faces().map(|(_, f)| ShapeFace { outer: ring(&f.outer), holes: f.holes.iter().map(|h| ring(h)).collect() }).collect();
-            // (An outline only if it builds back: a loop that touches itself doesn't.)
-            match extruded(&faces, size[2]).filter(|(o, c)| crate::recipe::outline_model(o, c, 1.0, size).is_ok()) {
+            // (An outline only if it builds back: a loop that touches itself doesn't. A flat
+            // thing has no thickness to cut an outline through, so it is always its faces.)
+            match extruded(&faces, size[2]).filter(|_| !flat).filter(|(o, c)| crate::recipe::outline_model(o, c, 1.0, size).is_ok()) {
                 Some((o, c)) => (outline, cutouts) = (o, c),
                 None => shape = Some(Shape { faces }),
             }
@@ -900,6 +913,64 @@ mod tests {
             .collect();
         out.sort_unstable();
         out
+    }
+
+    /// Lines with no faces can't be written as a recipe, and what can't be written has to be
+    /// said: a drawing of a back yard came back 8 5/8" shallower than it went in, because the
+    /// wireframe that reached that deep was edges alone and nothing mentioned it.
+    #[test]
+    fn edges_with_no_faces_are_said_to_be_left_out() {
+        use glam::DVec3;
+        let mut doc = Document::default();
+        // A board, and beside it a bare line reaching well below it.
+        doc.add_board(&crate::board::Board { origin: DVec3::ZERO, length_dir: DVec3::X, width_dir: DVec3::Y, length: 24.0, width: 6.0, thickness: 0.75 }, None)
+            .expect("a board");
+        doc.edit(|m| {
+            m.add_line(DVec3::new(30.0, 0.0, 0.0), DVec3::new(30.0, 0.0, -40.0));
+        });
+        let deep: Vec<crate::Entity> = doc
+            .view()
+            .model()
+            .edges()
+            .filter(|(_, e)| doc.view().model().vertex(e.a).z < -1.0 || doc.view().model().vertex(e.b).z < -1.0)
+            .map(|(id, _)| crate::Entity::Edge(id))
+            .collect();
+        assert_eq!(deep.len(), 1, "the one line that goes down");
+        doc.selection_mut().extend(deep);
+        let group = doc.group_selection(crate::scene::DefinitionKind::Group).expect("grouped");
+        doc.rename_instance(group, "Setting out");
+
+        let (read, notes) = from_document(&doc);
+        assert_eq!(read.parts.len(), 1, "only the board can be written");
+        assert!(notes.iter().any(|n| n.contains("Setting out") && n.contains("lines with no faces")), "it says what it left: {notes:?}");
+    }
+
+    /// A flat thing is carried, not dropped. Imported models are full of them -- 2D trees,
+    /// cut-out people, a screen -- and leaving them out is what made a drawing of a back yard
+    /// come back 8 5/8" shorter than it went in.
+    #[test]
+    fn a_flat_figure_survives_a_read_back() {
+        use glam::DVec3;
+        let mut doc = Document::default();
+        // An upright square with no thickness at all, as an imported billboard is.
+        doc.edit(|m| m.add_rectangle(DVec3::new(0.0, 0.0, 0.0), DVec3::X * 10.0, DVec3::Z * 60.0, DVec3::Y));
+        let faces: Vec<_> = doc.view().model().faces().map(|(id, _)| crate::Entity::Face(id)).collect();
+        assert_eq!(faces.len(), 1, "one flat face to group");
+        doc.selection_mut().extend(faces);
+        let group = doc.group_selection(crate::scene::DefinitionKind::Group).expect("grouped");
+        doc.rename_instance(group, "Tree");
+        let tall = |d: &Document| d.scene().bounds().map(|(lo, hi)| hi.z - lo.z);
+
+        let (read, notes) = from_document(&doc);
+        assert!(!notes.iter().any(|n| n.contains("flat")), "nothing is said to be left out: {notes:?}");
+        assert_eq!(read.parts.len(), 1, "the flat figure is written as a part");
+        assert!(read.parts[0].shape.is_some(), "carrying its own faces, since it has no thickness to cut an outline through");
+
+        let again = build(&read).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(tall(&again), tall(&doc), "and it is still 60 inches tall when built again");
+        assert_eq!(again.scene().root.instances().count(), 1);
+        // It is no part of a cut list: flat things aren't cut from anything.
+        assert!(crate::cutlist::cut_list(again.scene()).materials.is_empty(), "nothing to cut");
     }
 
     /// Two definitions holding the same shape, and called the same thing, are written once.
