@@ -15,6 +15,9 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.1
 
+- **Build over a photo or a plan** - File > Import Reference Image brings a PNG or JPEG into the
+  drawing, carried on the cursor like a paste. Scale it to a dimension you know and draw on top
+  of it; it tags, hides and locks like any group, and is left out of the cut list.
 - **Opening the app no longer flashes a window two or three times** - with an update waiting,
   every start applied it and relaunched itself before you saw anything. Updates now wait for
   "Restart to update" in the status bar, as they were meant to.

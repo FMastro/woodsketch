@@ -320,6 +320,14 @@ impl WoodSketchApp {
         Ok(())
     }
 
+    /// Bring a picture in as a reference image to build over, carried on the cursor until it is
+    /// clicked down. The file's own name names the group, so the Outliner says which picture it is.
+    pub fn import_reference_image(&mut self, path: &Path) -> Result<(), String> {
+        let bytes = std::fs::read(path).map_err(|e| t!("app-image-cant-read", "detail" => e.to_string()))?;
+        let called = path.file_stem().map_or_else(|| t!("app-image-name"), |n| n.to_string_lossy().into_owned());
+        self.tools.place_reference_image(&mut self.doc, bytes, &called).map_err(|detail| t!("app-image-cant-read", "detail" => detail))
+    }
+
     /// Paste a model read from another program's file where it was, saying if faces were left out.
     fn paste_imported(&mut self, clip: &woodsketch_doc::clipboard::Clip, skipped: usize) {
         self.tools.cancel();

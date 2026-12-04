@@ -75,7 +75,7 @@ pub fn pixels(device: &wgpu::Device, queue: &wgpu::Queue, doc: &Document, option
         picked.extend(lifted.scene().root.instances().map(|(id, _)| Entity::Instance(id)));
         scene.add_selection(lifted.view(), &picked, &lifted.context_transform(), lifted.scene(), &lifted.locked_instances());
     }
-    let mut renderer = ViewportRenderer::new(device, &scene);
+    let mut renderer = ViewportRenderer::new(device, queue, &scene);
     if options.dark {
         renderer.sky = Sky::dark();
     }

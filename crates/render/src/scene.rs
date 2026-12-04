@@ -24,6 +24,16 @@ fn mix(a: Color, b: Color, t: f32) -> Color {
 pub type LineVertex = [f32; 7];
 /// Position + normal + front color + back color, 14 floats.
 pub type FaceVertex = [f32; 14];
+/// Position + texture coordinate + fade, 6 floats.
+pub type ImageVertex = [f32; 6];
+
+/// A reference image: the rectangle it is shown over, in world coordinates, as two triangles,
+/// and the picture to draw on it (see `woodsketch_doc::image`).
+#[derive(Clone, Debug)]
+pub struct SceneImage {
+    pub vertices: Vec<ImageVertex>,
+    pub picture: woodsketch_doc::image::Shown,
+}
 
 #[derive(Default)]
 pub struct Scene {
@@ -37,6 +47,8 @@ pub struct Scene {
     pub mesh_lines: Vec<LineVertex>,
     pub placements: Vec<Placement>,
     pub batches: Vec<Batch>,
+    /// Reference images: a picture each, over a rectangle of the drawing's own geometry.
+    pub images: Vec<SceneImage>,
     /// Guides, in world coordinates; turned into dashed lines each frame ([`guide_vertices`]).
     pub guides: Vec<SceneGuide>,
     /// The selection, drawn over the rest: tinted faces, blue edges and guides.
@@ -84,6 +96,23 @@ fn placement(world: &DAffine3, faded: bool) -> Placement {
     out[..16].copy_from_slice(&DMat4::from(*world).as_mat4().to_cols_array());
     out[16] = if faded { 1.0 } else { 0.0 };
     out
+}
+
+/// The rectangle a reference image is shown over, as two triangles with texture coordinates.
+///
+/// Read from the model's own bounds rather than from the order its corners were made in, so the
+/// picture lands square on the rectangle whatever has been done to it since.
+fn image_quad(model: &Model, world: &DAffine3, shown: &woodsketch_doc::image::Shown, faded: bool) -> Option<SceneImage> {
+    let (lo, hi) = model.bounds()?;
+    let fade = if faded { 1.0 } else { 0.0 };
+    let corner = |u: f64, v: f64| {
+        let flat = DVec3::new(lo.x + (hi.x - lo.x) * u, lo.y + (hi.y - lo.y) * v, (lo.z + hi.z) / 2.0);
+        let p = world.transform_point3(flat).as_vec3();
+        // A picture's rows run down from its top; the drawing's green runs up the page.
+        [p.x, p.y, p.z, u as f32, 1.0 - v as f32, fade]
+    };
+    let (a, b, c, d) = (corner(0.0, 0.0), corner(1.0, 0.0), corner(1.0, 1.0), corner(0.0, 1.0));
+    Some(SceneImage { vertices: vec![a, b, c, a, c, d], picture: shown.clone() })
 }
 
 fn line_vertex(p: Vec3, color: Color) -> LineVertex {
@@ -180,6 +209,14 @@ impl Scene {
         let model = &container.model;
         if model.faces().next().is_some() || model.edges().next().is_some() {
             uses.add((definition, paint), placement(&world, faded));
+        }
+        // A reference image: its rectangle is ordinary geometry, drawn above with everything
+        // else; the picture goes over it.
+        if let Some(shown) =
+            definition.and_then(|d| scene.definition(d)).and_then(|d| d.image).and_then(|id| scene.image(id)).and_then(woodsketch_doc::image::Reference::shown)
+            && let Some(image) = image_quad(model, &world, shown, faded)
+        {
+            self.images.push(image);
         }
         // Dimensions and text are drawn over the view by the UI (with their lengths and words).
         for (_, guide) in model.guides().filter(|(_, g)| !scene.guides_hidden && !g.is_note()) {

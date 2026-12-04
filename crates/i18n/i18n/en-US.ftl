@@ -31,6 +31,8 @@ file-save = Save
 file-save-as = Save As...
 file-import-skp = Import SketchUp Model...
 file-import-skp-hint = Adds a .skp (SketchUp 2021 or later) to this drawing
+file-import-image = Import Reference Image...
+file-import-image-hint = Brings a photo or a plan (PNG or JPEG) into the drawing to build over: click to put it down, then scale it to a dimension you know
 file-import-obj = Import OBJ Model...
 file-import-obj-hint = Adds an .obj, with the colors from its .mtl, to this drawing. Its numbers are read in the drawing's units, and a model from another program is stood up (they are written with Y up)
 file-print-build-sheets = Print Build Sheets...
@@ -823,6 +825,7 @@ files-filter-drawing = WoodSketch drawing
 files-filter-drawings-and-skp = Drawings and SketchUp models
 files-filter-sketchup = SketchUp model (2021 and later)
 files-filter-obj = OBJ model
+files-filter-picture = Picture (PNG or JPEG)
 files-filter-web-page = Web page
 
 ## Report a Problem and Send Feedback
@@ -875,6 +878,8 @@ app-opened-skipped = Opened, but { $count } faces couldn't be read and were left
 app-imported-skipped = Imported, but { $count } faces couldn't be read and were left out.
 app-skp-empty = That SketchUp model is empty.
 app-obj-empty = That OBJ model has no faces to import.
+app-image-cant-read = That file isn't a picture WoodSketch can read ({ $detail }).
+app-image-name = Reference image
 app-crash-title = WoodSketch ran into a problem
 app-crash-note = It closed unexpectedly last time ({ $version }). A report helps get it fixed: it says what went wrong and where in WoodSketch's code, and you'll see all of it before it's sent.
 # When the last run stopped leaving nothing behind at all, so there is no fault to name and

@@ -1727,6 +1727,18 @@ impl Tools {
         Ok(())
     }
 
+    /// File > Import Reference Image: bring the picture in and carry it, as 3D Text and a
+    /// template are carried, so it is put down where it is wanted rather than at the origin.
+    /// `called` names the group (the file's own name, from the window).
+    pub fn place_reference_image(&mut self, doc: &mut Document, bytes: Vec<u8>, called: &str) -> Result<(), String> {
+        self.cancel();
+        let group = doc.add_reference_image(bytes, called, woodsketch_doc::image::WIDE_AT_FIRST)?;
+        let base = doc.context_transform().transform_point3(doc.axes().origin);
+        self.active = ToolId::Move;
+        self.move_tool.carry(doc, vec![woodsketch_doc::Entity::Instance(group)], base);
+        Ok(())
+    }
+
     /// Tools > Reset Axes (SketchUp's right-click Reset on the axes): back to the world's own.
     pub fn reset_axes(&mut self, doc: &mut Document) {
         self.axes.reset(doc);

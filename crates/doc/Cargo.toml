@@ -19,6 +19,10 @@ os_info = { version = "3.15", default-features = false }
 # new to the notices; `doc` reads a font's curves, and the window hands it the bytes it draws
 # with, so nothing here knows what a font file is or where one lives.
 skrifa = "0.44"
+# Reading a reference image's pixels, and writing its bytes into the drawing. Both already ride
+# in under eframe (its own icons and clipboard), so neither adds anything to what ships.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+base64 = "0.23"
 
 [lints]
 workspace = true

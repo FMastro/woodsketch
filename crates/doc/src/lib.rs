@@ -20,6 +20,7 @@ pub mod file;
 pub mod flat;
 pub mod graphics;
 pub mod hardware;
+pub mod image;
 pub mod joinery;
 pub mod library;
 mod lines;

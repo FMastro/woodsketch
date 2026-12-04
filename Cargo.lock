@@ -1839,6 +1839,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -5092,8 +5094,10 @@ dependencies = [
 name = "woodsketch-doc"
 version = "0.2.1"
 dependencies = [
+ "base64",
  "earcut",
  "glam",
+ "image",
  "os_info",
  "schemars",
  "serde",

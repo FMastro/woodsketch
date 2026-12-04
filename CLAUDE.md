@@ -108,6 +108,28 @@ passing through the tool that sets them. `Scene::reference` draws the axes and t
 they stand, and `mcp.rs` carries them across a rebuild as it carries the camera -- a recipe
 says nothing about axes, so an assistant's edit would otherwise quietly put them back.
 
+## Building over a picture (File > Import Reference Image)
+`doc::image` holds the file as it arrived (`Reference::bytes`, written into the drawing as base64
+by a serde `from`/`into` pair) and the pixels to draw (`Shown`: the bytes hashed as a key, the
+size, RGBA), decoded with the `image` crate -- already in the tree under eframe, as `base64` is, so
+neither adds anything to what ships. **The pixels are not geometry**: what stands in the model is a
+plain rectangle the size the picture is shown at, in a group whose `Definition::image` points at
+the file, which is what makes a reference image pick, snap, scale, rotate, tag, hide and lock like
+everything else without a line of new code in any tool. The cut list, the movement check and the
+Outliner's needs-a-material flag ask `image.is_some()` and leave it alone, and `chrome::selected_part`
+answers `None` for one, so the part panels don't offer it a grain direction or an edge profile.
+The renderer draws it in its own pass (`vs_image`/`fs_image`, group 1 = texture + sampler, alpha
+blended): `Scene::walk` makes a quad from the model's **bounds** rather than its corner order, so
+the picture lands square however the rectangle has been turned or scaled since, and `Pictures`
+keeps one texture per `Shown::key` -- the drawing is rebuilt on every edit, and a photo belongs on
+the card once, not once a keystroke. A picture wider than `image::WIDEST` (2048) is scaled down for
+the card, that being `wgpu`'s own floor for a texture and the app falling back to OpenGL on the
+machines that need it; the file itself is kept whole, so the drawing loses nothing.
+`Tools::place_reference_image` carries it as 3D Text and a template are carried.
+**A recipe can't carry one**, so `recipe_of` says so in its notes rather than dropping it in
+silence -- every MCP edit rebuilds from the recipe, so an assistant's edit does lose a reference
+image (`docs/BACKLOG.md` 5.1).
+
 ## Keyboard model (SketchUp's)
 Just type: digits and length punctuation start a Measurements entry; once typing, letters go
 to the box too (so `38mm` isn't Move). Otherwise letters are tool shortcuts, Space is Select,

@@ -177,6 +177,10 @@ fn collect(scene: &Scene, container: &Container, inherited: Option<MaterialId>, 
         if definition.hardware.is_some() {
             continue;
         }
+        // A reference image is a picture to build over, not stock.
+        if definition.image.is_some() {
+            continue;
+        }
         let material = instance.material.or(inherited);
         let linear = linear * instance.transform.matrix3;
         let model = &definition.container.model;

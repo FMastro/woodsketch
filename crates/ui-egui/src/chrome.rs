@@ -333,6 +333,14 @@ impl WoodSketchApp {
                     self.files.show_error(e);
                 }
             }
+            if ui.button(t!("file-import-image")).on_hover_text(t!("file-import-image-hint")).clicked() {
+                ui.close();
+                if let Some(path) = files::picture_dialog(&ui.ctx().clone(), self.files.path.as_deref())
+                    && let Err(e) = self.import_reference_image(&path)
+                {
+                    self.files.show_error(e);
+                }
+            }
             if ui.button(t!("file-print-build-sheets")).on_hover_text(t!("file-print-build-sheets-hint")).clicked() {
                 ui.close();
                 self.cut_list.export_build_sheets(&ui.ctx().clone(), &self.doc);
@@ -825,10 +833,14 @@ impl WoodSketchApp {
 
     /// The one selected part, which Edge profile and Template sizes are about.
     fn selected_part(&self) -> Option<woodsketch_doc::InstanceId> {
-        match self.doc.selection().iter().collect::<Vec<_>>()[..] {
-            [woodsketch_doc::Entity::Instance(part)] => Some(part),
-            _ => None,
-        }
+        let part = match self.doc.selection().iter().collect::<Vec<_>>()[..] {
+            [woodsketch_doc::Entity::Instance(part)] => part,
+            _ => None?,
+        };
+        // A reference image is a picture to build over, not a part: nothing asks it for its
+        // grain, its sizes or an edge profile.
+        let definition = self.doc.container().instance(part)?.definition;
+        self.doc.scene().definition(definition)?.image.is_none().then_some(part)
     }
 
     /// Whether a panel has anything to say right now, which is what [`Shows::Auto`] follows.

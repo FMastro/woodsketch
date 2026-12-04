@@ -114,6 +114,10 @@ looking:
   [MCP server](https://github.com/FMastro/woodsketch/blob/main/docs/AGENTS.md), so an AI
   assistant can build and edit drawings and the app follows along live.
 - **Rendering.** The viewport is the view; there is no photorealistic output.
+- **Match Photo.** A photo or a plan comes in as a
+  [reference image](reference-image.md) you scale to a dimension you know and build over, which
+  is the woodworking half of it. Solving where the camera stood from the vanishing lines in a
+  photograph is the other half, and is not here.
 - **A font picker on 3D Text.** The letters are drawn in the one face the app carries, rather
   than in whatever is installed on the machine -- a drawing keeps the letters as geometry, so a
   font it was made with is not something the file could go looking for later anyway.

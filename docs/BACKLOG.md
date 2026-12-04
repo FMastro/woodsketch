@@ -8,9 +8,9 @@ when they're done (mention them in the commit); add what a feature leaves out.
 every push to main that touches it, so write items for anyone to read, and keep the summary
 table's totals right -- CI fails when a total disagrees with the items under it.
 
-**Next, after the Camera menu, 3D Text and the Axes tool:** shadows and the sun (16.1), then a
-reference image to build over and DWG/DXF in (8.1-2). They are written first in their categories
-rather than moved out of them, so each still sits beside the work it belongs with.
+**Next, after the reference image:** shadows and the sun (16.1), then DWG/DXF in (8.1). They are
+written first in their categories rather than moved out of them, so each still sits beside the
+work it belongs with.
 
 Each item has a relative effort in points (modified Fibonacci: 1, 2, 3, 5, 8, 13, 21, 40, 100).
 A 1 is a quick tweak; a 3 is about a focused hour or two; an 8 is a feature-sized change like a
@@ -23,10 +23,10 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 2 | Joinery | 71 | Closes gaps in the core woodworking feature |
 | 3 | Templates | 134 | Fast wins on the built-in templates; the parametric ones are in |
 | 4 | Drawers, doors and hardware | 84 | Rounds out cabinets |
-| 5 | Agent-ready | 0 | Nothing outstanding; the live link was dropped |
+| 5 | Agent-ready | 5 | Recipes still drop a reference image; the live link was dropped |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
-| 8 | Importing | 240 | A reference image and DWG/DXF first; then more of what people already have |
+| 8 | Importing | 238 | DWG/DXF first; then more of what people already have |
 | 9 | Cut list and materials | 179 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
@@ -37,7 +37,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1400** | |
+| | **All** | **1403** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -158,7 +158,12 @@ render highlights at any depth; build progress step by step over MCP. The app fo
 the MCP server is editing: it watches the open file, reloads it as one undo step, and the server
 writes every edit back to the file it was opened from or saved to (#6).
 
-Nothing outstanding. A live connection to the running app (MCP acting on the drawing on screen
+1. [5] Recipes carry a reference image, so an edit made through the MCP server keeps one. A
+   recipe is text and a photo is not, and every MCP edit rebuilds the drawing from its recipe,
+   so a reference image is dropped today -- said in the read-back's notes rather than in
+   silence, but dropped.
+
+A live connection to the running app (MCP acting on the drawing on screen
 rather than a copy on disk) was here and was dropped: the file-watching half already lands an
 agent's edits in the open drawing as one undo step, and making every *read* go the same way is a
 lot of socket, token and which-window-wins work to close a gap that only bites when somebody edits
@@ -273,9 +278,13 @@ tags, hidden objects on a "Hidden in SketchUp" tag, guide lines and construction
 softened edges, dimensions and text attached to geometry, lumber told from boards by the parts'
 sizes); checked against 34 real files. OBJ with its MTL colors (#25): a group per object, materials
 matched to the library by name, coplanar triangles' seams hidden, read in the drawing's units unless
-WoodSketch wrote the file.
-1. [5] A photo or drawing brought in as a reference to build over (SketchUp's File > Import
-   image): placed on a plane, scaled to a known dimension, snapped to.
+WoodSketch wrote the file. A photo or a plan as a reference image to build over (File > Import
+Reference Image): carried in like a paste, drawn as a picture over its own rectangle, so it picks,
+snaps, scales, tags, hides and locks like any group, and is left out of the cut list, the movement
+check and the build sheets.
+1. [3] A reference image placed by its two corners as it arrives, SketchUp's way (it comes in
+   two feet across now and is scaled afterwards, which is a step more for a plan whose size is
+   known up front).
 2. [13] DWG and DXF drawings in, for a plan from a client or a shop drawing someone else made
    (we write DXF already; reading one is a different job). SketchUp Pro's main way in from CAD.
 3. [2] Lumber told by size only moves parts painted as a whole; a part painted face by face stays
@@ -294,7 +303,8 @@ WoodSketch wrote the file.
 11. [3] SketchUp dimension and text details: custom dimension text, screen text (pinned to the view),
     angular and radial dimensions, and attachment types other than a vertex (2) or a point (12) are
     taken from their stored point.
-12. [8] SketchUp images (`1390` > `1f40`).
+12. [8] SketchUp images (`1390` > `1f40`) read in as reference images (there is somewhere to put
+    one now).
 13. [13] SketchUp textures (needs textured materials).
 14. [40] SketchUp 2020 and older (a different format; refused with a message now: open and save
     them in SketchUp 2021+ first, or use DAE).

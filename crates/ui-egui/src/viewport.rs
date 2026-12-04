@@ -51,7 +51,7 @@ impl Viewport {
         Self {
             camera: OrbitCamera::default(),
             history: History::new(&OrbitCamera::default()),
-            renderer: ViewportRenderer::new(&render_state.device, &Scene::reference(false, woodsketch_doc::axes::Axes::WORLD)),
+            renderer: ViewportRenderer::new(&render_state.device, &render_state.queue, &Scene::reference(false, woodsketch_doc::axes::Axes::WORLD)),
             show_grid: false,
             show_movement: false,
             movement: None,
@@ -133,7 +133,7 @@ impl Viewport {
         if self.scene_version.as_ref() != Some(&geometry) {
             let mut scene = Scene::reference(self.show_grid, doc.axes());
             scene.add_view(doc);
-            self.renderer.set_scene(&render_state.device, &scene);
+            self.renderer.set_scene(&render_state.device, &render_state.queue, &scene);
             self.scene_version = Some(geometry);
             self.selection_version = Some(doc.version());
         } else if self.selection_version != Some(doc.version()) {

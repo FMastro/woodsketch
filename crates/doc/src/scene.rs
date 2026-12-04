@@ -52,6 +52,10 @@ pub struct Definition {
     /// part to cut (see [`crate::hardware`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hardware: Option<String>,
+    /// A reference image: the picture this group shows over its rectangle (see [`crate::image`]).
+    /// Not a part, so the cut list, the movement check and the build sheets leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<crate::image::ImageId>,
     /// A drawer or door: it moves in its case, so its parts aren't checked against the case's for
     /// wood movement.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -327,6 +331,9 @@ pub struct Scene {
     /// Stock sizes and kerf for the cutting diagrams (older files get the US defaults).
     #[serde(default)]
     pub cut_settings: crate::cutplan::Settings,
+    /// Reference images, kept once each however many groups show them (see [`crate::image`]).
+    #[serde(default)]
+    images: Arena<crate::image::Reference>,
     /// Joints made between parts, for listing them (older files have none).
     #[serde(default)]
     pub joints: Vec<crate::joinery::Joint>,
@@ -389,6 +396,19 @@ impl Scene {
 
     pub fn definition_mut(&mut self, id: DefinitionId) -> Option<&mut Definition> {
         self.definitions.get_mut(id.0)
+    }
+
+    /// Keep `image` and answer which one it is, for a [`Definition::image`] to point at.
+    pub fn add_image(&mut self, image: crate::image::Reference) -> crate::image::ImageId {
+        crate::image::ImageId(self.images.insert(image))
+    }
+
+    pub fn image(&self, id: crate::image::ImageId) -> Option<&crate::image::Reference> {
+        self.images.get(id.0)
+    }
+
+    pub fn images(&self) -> impl Iterator<Item = (crate::image::ImageId, &crate::image::Reference)> {
+        self.images.iter().map(|(i, image)| (crate::image::ImageId(i), image))
     }
 
     /// Add a definition as it is (pasted from another drawing).
@@ -743,6 +763,7 @@ impl Scene {
             template: None,
             parametric: None,
             hardware: None,
+            image: None,
             moves: false,
         }));
         Some(self.container_mut(path)?.add_instance(Instance { definition, transform, tag: None, material, hidden: false, locked: false }))
@@ -810,6 +831,7 @@ impl Scene {
             template: None,
             parametric: None,
             hardware: None,
+            image: None,
             moves: false,
         }));
 

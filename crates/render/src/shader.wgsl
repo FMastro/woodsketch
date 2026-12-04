@@ -177,3 +177,31 @@ fn vs_face_placed(
     out.back = fade_to(back, p.fade, 0.7);
     return out;
 }
+
+// A reference image: a picture drawn over a rectangle of the drawing's own geometry. The texture
+// is sRGB, so the sample arrives linear, as everything else here is. Faded (the rectangle is
+// outside the group being edited) it goes translucent rather than pale, so it reads as a ghost
+// against a dark sky as well as a light one.
+@group(1) @binding(0) var picture: texture_2d<f32>;
+@group(1) @binding(1) var picture_sampler: sampler;
+
+struct ImageOut {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+    @location(1) fade: f32,
+}
+
+@vertex
+fn vs_image(@location(0) position: vec3<f32>, @location(1) uv: vec2<f32>, @location(2) fade: f32) -> ImageOut {
+    var out: ImageOut;
+    out.position = globals.view_proj * vec4<f32>(position, 1.0);
+    out.uv = uv;
+    out.fade = fade;
+    return out;
+}
+
+@fragment
+fn fs_image(in: ImageOut) -> @location(0) vec4<f32> {
+    let color = textureSample(picture, picture_sampler, in.uv);
+    return vec4<f32>(color.rgb, color.a * (1.0 - 0.65 * in.fade));
+}

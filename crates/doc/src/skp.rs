@@ -256,6 +256,7 @@ impl Reader {
                 template: None,
                 parametric: None,
                 hardware: None,
+                image: None,
                 moves: false,
             };
             let new = self.scene.add_definition(definition);

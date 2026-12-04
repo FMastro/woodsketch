@@ -107,7 +107,8 @@ fn rows(ui: &mut egui::Ui, doc: &Document, at: &[InstanceId], inherited: Option<
         here.push(id);
         let material = inst.material.or(inherited);
         let model = &def.container.model;
-        let needs_material = model.faces().next().is_some() && material.is_none() && model.faces().all(|(_, f)| f.material.is_none());
+        // A reference image isn't cut from anything, so it is never short of a material.
+        let needs_material = def.image.is_none() && model.faces().next().is_some() && material.is_none() && model.faces().all(|(_, f)| f.material.is_none());
         let icon = match def.kind {
             DefinitionKind::Group => ph::CUBE,
             DefinitionKind::Component => ph::PUZZLE_PIECE,

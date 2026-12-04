@@ -4782,3 +4782,74 @@ fn model_info_counts_the_drawing_and_purges_what_nothing_uses() {
     harness.run();
     assert!(harness.state().tools().status().contains("Nothing to purge"), "{}", harness.state().tools().status());
 }
+
+/// A 4 x 2 PNG, half red and half blue, written out byte by byte so the test needs no fixture
+/// file and no image library of its own.
+const TINY_PNG: &[u8] = &[
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 4, 0, 0, 0, 2, 8, 2, 0, 0, 0, 240, 202, 234, 52, 0, 0, 0, 19, 73, 68, 65, 84, 120,
+    218, 99, 248, 207, 192, 0, 68, 96, 226, 63, 3, 50, 7, 0, 103, 178, 7, 249, 247, 146, 86, 130, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+];
+
+/// File > Import Reference Image: a photo or a plan to build over. It arrives carried on the
+/// cursor like a paste, lands where it is clicked, and is drawn as a picture over its own
+/// rectangle -- which is also what makes it pick, snap and scale like everything else.
+#[test]
+fn import_a_picture_to_build_over_and_put_it_down() {
+    use egui_kittest::kittest::Queryable;
+    let dir = std::env::temp_dir().join(format!("woodsketch-reference-image-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("floorplan.png");
+    std::fs::write(&path, TINY_PNG).unwrap();
+
+    let mut harness = app();
+    harness.get_by_label("File").click();
+    harness.run();
+    harness.get_by_label("Import Reference Image...");
+    harness.key_press(Key::Escape);
+    harness.run();
+
+    // The dialog is the operating system's, so the test hands the app the file the way the
+    // dialog would.
+    harness.state_mut().import_reference_image(&path).unwrap();
+    harness.run();
+    assert_eq!(harness.state().tools().active(), ToolId::Move, "carried, like a paste or a template");
+
+    // Put it down a foot along red.
+    let target = harness.state().to_window(glam::DVec3::new(12.0, 0.0, 0.0)).unwrap();
+    harness.hover_at(target);
+    harness.run();
+    click(&mut harness, target);
+    harness.run();
+
+    let doc = harness.state().document();
+    let (id, instance) = doc.container().instances().next().expect("the picture is in the drawing");
+    let definition = doc.scene().definition(instance.definition).expect("its group");
+    assert_eq!(definition.name, "floorplan", "named after the file, so the Outliner says which picture it is");
+    let image = definition.image.expect("the group points at a picture");
+    assert!(doc.scene().image(image).expect("the picture is kept with the drawing").shown().is_some(), "with pixels to draw");
+    let (lo, hi) = doc.bounds().unwrap();
+    assert!((hi.x - lo.x - 24.0).abs() < 1e-9, "two feet across: {}", hi.x - lo.x);
+    assert!((hi.y - lo.y - 12.0).abs() < 1e-9, "and the shape the picture is: {}", hi.y - lo.y);
+    assert!(lo.x > 1.0, "put down where it was clicked, not at the origin: {}", lo.x);
+
+    // What the renderer is handed: one quad over the rectangle, with the picture's top at the
+    // high-green edge (a picture's rows run down the page; green runs up it).
+    let mut scene = woodsketch_render::Scene::default();
+    scene.add_drawing(doc.scene(), &[]);
+    assert_eq!(scene.images.len(), 1, "one picture to draw");
+    let quad = &scene.images[0];
+    assert_eq!(quad.vertices.len(), 6, "two triangles");
+    let corner = |u: f32, v: f32| quad.vertices.iter().find(|p| (p[3] - u).abs() < 1e-6 && (p[4] - v).abs() < 1e-6).expect("that corner is drawn");
+    assert!((corner(0.0, 1.0)[1] - lo.y as f32).abs() < 1e-3, "the picture's bottom-left sits at the low-green corner");
+    assert!((corner(0.0, 0.0)[1] - hi.y as f32).abs() < 1e-3, "and its top-left at the high-green one");
+    assert_eq!(quad.picture.size, [4, 2], "the pixels are the file's");
+
+    snapshot(&mut harness, "reference-image");
+
+    // Selectable and erasable like anything else, and bringing it in was one undo step.
+    harness.state_mut().document_mut().selection_mut().extend([woodsketch_doc::Entity::Instance(id)]);
+    assert_eq!(harness.state().document().selection().len(), 1, "it can be picked");
+    harness.state_mut().document_mut().undo();
+    assert!(harness.state().document().bounds().is_none(), "one undo takes the picture out");
+    std::fs::remove_dir_all(&dir).ok();
+}

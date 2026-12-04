@@ -195,8 +195,8 @@ fn collect(scene: &Scene, container: &Container, inherited: Option<MaterialId>, 
             continue;
         }
         let Some(def) = scene.definition(instance.definition) else { continue };
-        // Hardware doesn't move with the wood or hold it.
-        if def.hardware.is_some() {
+        // Hardware doesn't move with the wood or hold it, and neither does a picture.
+        if def.hardware.is_some() || def.image.is_some() {
             continue;
         }
         let unit = if def.moves {

@@ -326,6 +326,18 @@ pub fn import_dialog(ctx: &egui::Context, current: Option<&Path>) -> Option<Path
     asking(ctx, || dialog.pick_file())
 }
 
+/// The pictures a reference image can be read from: what `doc::image` can decode.
+pub const PICTURES: [&str; 4] = ["png", "jpg", "jpeg", "jpe"];
+
+/// The native dialog for choosing a picture to build over.
+pub fn picture_dialog(ctx: &egui::Context, current: Option<&Path>) -> Option<PathBuf> {
+    let mut dialog = rfd::FileDialog::new().add_filter(t!("files-filter-picture"), &PICTURES);
+    if let Some(dir) = current.and_then(Path::parent) {
+        dialog = dialog.set_directory(dir);
+    }
+    asking(ctx, || dialog.pick_file())
+}
+
 /// OBJ's file extension.
 pub const OBJ: &str = "obj";
 

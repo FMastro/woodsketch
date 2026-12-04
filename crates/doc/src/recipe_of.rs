@@ -230,6 +230,13 @@ impl Reader<'_> {
         let scale = DVec3::new(world.matrix3.x_axis.length(), world.matrix3.y_axis.length(), world.matrix3.z_axis.length());
         let extents = (hi - lo) * scale;
         let [l, w, t] = crate::part::axes(extents, &def.part);
+        // A recipe says nothing about pictures, so a reference image can't be written into one.
+        // It is said rather than dropped in silence, because an edit made through a recipe (the
+        // MCP server rebuilds from one) would otherwise take it out of somebody's drawing.
+        if def.image.is_some() {
+            self.notes.push(format!("{}: a reference image, which a recipe can't carry. Left out.", def.name));
+            return None;
+        }
         if extents.min_element() < 1.0 / 64.0 {
             self.notes.push(format!("{}: flat (a picture or cut-out figure), left out.", def.name));
             return None;
