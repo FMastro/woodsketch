@@ -46,6 +46,9 @@ pub struct Plan {
     pub attempts: Vec<Option<&'static str>>,
     /// A backend being left behind, to say so rather than change in silence.
     pub after: Option<String>,
+    /// How often each backend has gone wrong, carried forward so that the retry a new version
+    /// buys is one retry and not one per release (#32).
+    pub strikes: Vec<(String, u32)>,
 }
 
 /// Which backend to draw with, from the note the last run left in `dir`.
@@ -55,17 +58,23 @@ pub fn plan(dir: Option<&Path>) -> Plan {
     // backend asked for by hand shouldn't decide what the next run does.
     if let Some(asked) = asked_for() {
         log::info!("drawing with {asked}, as WGPU_BACKEND asks");
-        return Plan { attempts: vec![None], after: None };
+        return Plan { attempts: vec![None], after: None, strikes: Vec::new() };
     }
     let last = dir.and_then(left);
     if let Some(dir) = dir {
         keep(dir, last.as_ref());
     }
+    let strikes = Tried::carried(last.as_ref());
     let start = rule::start(order(), last.as_ref(), crate::updates::VERSION);
+    for (backend, count) in &strikes {
+        if *count >= rule::ENOUGH {
+            log::warn!("not offering {} again: it has gone wrong {count} times", rule::said(backend));
+        }
+    }
     if let Some(failed) = &start.after {
         log::warn!("{} went wrong last time; drawing with {} instead", rule::said(failed), rule::said(start.order[0]));
     }
-    Plan { attempts: start.order.into_iter().map(Some).collect(), after: start.after }
+    Plan { attempts: start.order.into_iter().map(Some).collect(), after: start.after, strikes }
 }
 
 /// Draw with `backend`, where one was chosen. eframe would otherwise take whichever wgpu likes,
@@ -124,9 +133,10 @@ fn asked_for() -> Option<String> {
 /// while wgpu is starting it leaves nothing behind to learn from, and the next run would try the
 /// same backend and die the same way. [`Record`] writes it again with the backend that actually
 /// started.
-pub fn trying(dir: Option<&Path>, backend: Option<&str>) {
+pub fn trying(dir: Option<&Path>, backend: Option<&str>, strikes: &[(String, u32)]) {
     if let (Some(dir), Some(backend)) = (dir, backend) {
-        write(dir, &Tried::starting(backend, crate::updates::VERSION));
+        let note = Tried { strikes: strikes.to_vec(), ..Tried::starting(backend, crate::updates::VERSION) };
+        write(dir, &note);
     }
 }
 
@@ -181,7 +191,11 @@ impl Record {
     /// Starts the note for a run drawing on `backend` -- the one wgpu really gave us, which is
     /// the one worth writing down.
     pub fn new(dir: Option<&Path>, backend: wgpu::Backend) -> Self {
-        let tried = Tried::starting(backend.to_str(), crate::updates::VERSION);
+        // Keep the strike table `trying` wrote moments ago. This note replaces that one, and
+        // losing it would leave every run's count at nothing -- a backend's second failure would
+        // read as its first for ever, and nothing would ever be settled.
+        let strikes = dir.and_then(left).map(|note| note.strikes).unwrap_or_default();
+        let tried = Tried { strikes, ..Tried::starting(backend.to_str(), crate::updates::VERSION) };
         let record =
             Self { dir: dir.filter(|_| asked_for().is_none()).map(Path::to_owned), backend: backend.to_str().to_owned(), tried: Arc::new(Mutex::new(tried)) };
         record.save();
@@ -249,7 +263,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("woodsketch-graphics-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(left(&dir), None);
-        trying(Some(&dir), Some(rule::VULKAN));
+        trying(Some(&dir), Some(rule::VULKAN), &[]);
         let started = left(&dir).expect("the attempt is written down before the window opens");
         assert!(started.failed() && started.backend == rule::VULKAN);
         let mut record = Record::new(Some(&dir), wgpu::Backend::Dx12);
@@ -303,10 +317,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The strike table has to survive the handover: `trying` writes the note before the window
+    /// opens, `Record::new` writes it again with the backend wgpu really gave us, and a count
+    /// dropped in between would mean no backend is ever settled.
+    #[test]
+    fn the_strikes_survive_the_note_being_written_twice() {
+        let dir = std::env::temp_dir().join(format!("woodsketch-strikes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let carried = vec![(rule::VULKAN.to_owned(), 1)];
+        trying(Some(&dir), Some(rule::DX12), &carried);
+        assert_eq!(left(&dir).expect("written").strikes, carried);
+        let record = Record::new(Some(&dir), wgpu::Backend::Dx12);
+        assert_eq!(record.backend(), rule::DX12);
+        assert_eq!(left(&dir).expect("written again").strikes, carried, "the count outlives the second write");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Without a settings folder (every test that drives the app) nothing is written anywhere.
     #[test]
     fn a_run_with_nowhere_to_write_writes_nothing() {
-        trying(None, Some(rule::VULKAN));
+        trying(None, Some(rule::VULKAN), &[]);
         let mut record = Record::new(None, wgpu::Backend::Vulkan);
         record.drew();
         record.trouble("Validation Error");

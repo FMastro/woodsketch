@@ -245,7 +245,7 @@ mod tests {
     fn the_report_reads_the_note_the_dead_run_left_behind() {
         let at = Folder::new("stopped-graphics");
         // The run that dies: it says it is trying Vulkan, then draws a few frames.
-        crate::graphics::trying(Some(&at.0), Some(woodsketch_doc::graphics::VULKAN));
+        crate::graphics::trying(Some(&at.0), Some(woodsketch_doc::graphics::VULKAN), &[]);
         let mut record = crate::graphics::Record::new(Some(&at.0), wgpu::Backend::Vulkan);
         for _ in 0..3 {
             record.drew();
@@ -254,7 +254,7 @@ mod tests {
         // It goes away without a word. The next run works out what to draw with, which is where
         // the note is put aside, and then overwrites it with its own.
         let _ = crate::graphics::plan(Some(&at.0));
-        crate::graphics::trying(Some(&at.0), Some(woodsketch_doc::graphics::DX12));
+        crate::graphics::trying(Some(&at.0), Some(woodsketch_doc::graphics::DX12), &[]);
         running(&at.0);
 
         let crash = stopped(&at.0).expect("a stop to report");

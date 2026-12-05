@@ -69,9 +69,11 @@ fn main() -> eframe::Result {
 fn draw(open: Option<&Path>, dir: Option<&Path>) -> eframe::Result {
     let plan = graphics::plan(dir);
     let mut after = plan.after;
+    // Carried into the note this run writes, so a backend's failures add up across versions.
+    let strikes = plan.strikes;
     let (last, rest) = plan.attempts.split_last().expect("there is always a backend to try");
     for backend in rest {
-        match run(*backend, after.as_deref(), open, dir) {
+        match run(*backend, after.as_deref(), open, dir, &strikes) {
             // This one can't start here. Try the next now, in this same run: a backend that
             // isn't there is no reason to leave somebody with an app that won't open.
             Err(eframe::Error::Wgpu(error)) => {
@@ -81,11 +83,11 @@ fn draw(open: Option<&Path>, dir: Option<&Path>) -> eframe::Result {
             result => return result,
         }
     }
-    run(*last, after.as_deref(), open, dir)
+    run(*last, after.as_deref(), open, dir, &strikes)
 }
 
 /// Open the window and run until it closes, drawing with `backend` where one was chosen.
-fn run(backend: Option<&str>, after: Option<&str>, open: Option<&Path>, dir: Option<&Path>) -> eframe::Result {
+fn run(backend: Option<&str>, after: Option<&str>, open: Option<&Path>, dir: Option<&Path>, strikes: &[(String, u32)]) -> eframe::Result {
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("WoodSketch")
@@ -115,7 +117,7 @@ fn run(backend: Option<&str>, after: Option<&str>, open: Option<&Path>, dir: Opt
     // Written down before the window opens, not after: a driver that takes the whole process
     // down while wgpu is starting it leaves nothing behind otherwise, and the next run would
     // choose the same backend and go the same way.
-    graphics::trying(dir, backend);
+    graphics::trying(dir, backend, strikes);
     let (open, after) = (open.map(Path::to_owned), after.map(str::to_owned));
     // Owned for the closure, which outlives this call: the settings folder, so applying an update
     // can say the run ended before it ends the process.

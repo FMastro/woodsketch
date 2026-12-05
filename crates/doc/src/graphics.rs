@@ -11,9 +11,19 @@
 //! far as a second frame, and a run whose graphics card complained. Either one moves the next run
 //! on to the backend after it; nothing else does, so a machine where Vulkan works keeps Vulkan.
 //!
-//! A new version of WoodSketch starts from the top of the list again. It brings a new wgpu with
-//! it, and nobody should be left on a fall-back for ever by a bug that has since been fixed
+//! A new version of WoodSketch gives the preferred backend one more go. It brings a new wgpu
+//! with it, and nobody should be left on a fall-back for ever by a bug that has since been fixed
 //! elsewhere.
+//!
+//! **One more go, not one every release.** That rule assumes the fault was ours, and plenty of
+//! them aren't: a half-removed Wallpaper Engine Vulkan layer on one machine (#32) is not fixed
+//! by a new wgpu, so every release walked that machine back onto Vulkan and into the same
+//! validation error. So a failure is counted, not just noticed. The first one steps off the
+//! backend and a new version tries it again; a second failure, under any version, is taken as
+//! settled and that backend is skipped from then on -- while one that fails once and then works
+//! is forgiven, because [`Tried::strikes`] only grows on a run that actually went wrong. The app
+//! cannot tell our bug from somebody's broken layer, and this needs it not to: whatever the
+//! cause, it is tried twice and then believed.
 
 /// How a backend is named in the note and in `WGPU_BACKEND`: wgpu's own spelling.
 pub const VULKAN: &str = "vulkan";
@@ -52,17 +62,56 @@ pub struct Tried {
     pub frames: u32,
     /// What the graphics card complained about, if it did.
     pub trouble: Option<String>,
+    /// How many times each backend has gone wrong, carried from run to run and across versions.
+    /// Two is enough: see the rule at the top of this file. Kept as a list rather than a map so
+    /// that the note is written and read in a fixed order and two runs never disagree about it.
+    pub strikes: Vec<(String, u32)>,
 }
+
+/// How many failures settle it. The first steps off the backend and a new version retries it;
+/// the second is taken as the machine's answer rather than ours.
+pub const ENOUGH: u32 = 2;
+
+/// The line that carries the strike table, marked so that a note written before this existed --
+/// where the fourth line is whatever the driver said -- is still read correctly.
+const STRIKES: &str = "strikes: ";
 
 impl Tried {
     /// The note a run starts with: this backend, this version, nothing drawn yet.
     pub fn starting(backend: &str, version: &str) -> Self {
-        Self { backend: backend.to_owned(), version: version.to_owned(), frames: 0, trouble: None }
+        Self { backend: backend.to_owned(), version: version.to_owned(), frames: 0, trouble: None, strikes: Vec::new() }
     }
 
-    /// As saved: the backend, the version, the frames, then anything the card said.
+    /// The strike table the next run should carry: this one's, with the backend of a run that
+    /// went wrong counted once more. Called with the note the *last* run left, so a run that
+    /// never came back to write anything still has its failure counted by the run after it.
+    pub fn carried(last: Option<&Self>) -> Vec<(String, u32)> {
+        let Some(last) = last else { return Vec::new() };
+        let mut strikes = last.strikes.clone();
+        if last.failed() {
+            match strikes.iter_mut().find(|(backend, _)| *backend == last.backend) {
+                Some((_, count)) => *count = count.saturating_add(1),
+                None => strikes.push((last.backend.clone(), 1)),
+            }
+        }
+        strikes
+    }
+
+    /// Whether this backend has gone wrong often enough to stop offering it.
+    pub fn settled(strikes: &[(String, u32)], backend: &str) -> bool {
+        strikes.iter().any(|(named, count)| named == backend && *count >= ENOUGH)
+    }
+
+    /// As saved: the backend, the version, the frames, the strike table where there is one, then
+    /// anything the card said.
     pub fn to_text(&self) -> String {
         let mut text = format!("{}\n{}\n{}\n", self.backend, self.version, self.frames);
+        if !self.strikes.is_empty() {
+            let said: Vec<String> = self.strikes.iter().map(|(backend, count)| format!("{backend}={count}")).collect();
+            text.push_str(STRIKES);
+            text.push_str(&said.join(","));
+            text.push('\n');
+        }
         if let Some(trouble) = &self.trouble {
             text.push_str(trouble);
         }
@@ -70,12 +119,25 @@ impl Tried {
     }
 
     pub fn from_text(text: &str) -> Option<Self> {
-        let mut lines = text.lines();
+        let mut lines = text.lines().peekable();
         let backend = lines.next()?.trim().to_owned();
         let version = lines.next()?.trim().to_owned();
         let frames = lines.next()?.trim().parse().ok()?;
+        // Only when it is marked as one: in a note written before strikes existed this line is
+        // the first line of what the driver said, and everybody has one of those on disk.
+        let mut strikes = Vec::new();
+        if let Some(line) = lines.peek().and_then(|l| l.trim().strip_prefix(STRIKES)).map(str::to_owned) {
+            lines.next();
+            for part in line.split(',').filter(|p| !p.trim().is_empty()) {
+                if let Some((backend, count)) = part.trim().split_once('=')
+                    && let Ok(count) = count.trim().parse()
+                {
+                    strikes.push((backend.trim().to_owned(), count));
+                }
+            }
+        }
         let trouble = lines.collect::<Vec<_>>().join("\n").trim().to_owned();
-        Some(Self { backend, version, frames, trouble: (!trouble.is_empty()).then_some(trouble) })
+        Some(Self { backend, version, frames, trouble: (!trouble.is_empty()).then_some(trouble), strikes })
     }
 
     /// A frame went by. True where the count is worth writing down: the moment the run has drawn
@@ -105,7 +167,23 @@ pub struct Start<'a> {
 /// Which backend to start on, given those worth trying here (best first), what the last run left
 /// behind, and the version running now.
 pub fn start<'a>(order: &[&'a str], last: Option<&Tried>, version: &str) -> Start<'a> {
-    let from_the_top = Start { order: order.to_vec(), after: None };
+    // A backend that has gone wrong twice is not offered again, whatever version is running: the
+    // retry a new version buys is one retry, not one per release (#32).
+    let strikes = Tried::carried(last);
+    let worth_trying: Vec<&'a str> = order.iter().copied().filter(|backend| !Tried::settled(&strikes, backend)).collect();
+    // Unless that leaves nothing, in which case the whole list is as good a guess as none of it.
+    let trying: &[&'a str] = if worth_trying.is_empty() { order } else { &worth_trying };
+    // A backend left behind is said out loud wherever this run isn't starting on it, so that
+    // being put onto DirectX because Vulkan is struck out reads the same as any other fall-back
+    // rather than happening in silence. Only one of these, though: a note naming a backend that
+    // isn't on this machine's list at all says nothing about the choice being made here.
+    let left_behind = last
+        .filter(|last| last.failed())
+        .map(|last| last.backend.clone())
+        .filter(|backend| order.iter().any(|known| known == backend))
+        .filter(|backend| !trying.first().is_some_and(|first| first == backend));
+    let from_the_top = Start { order: trying.to_vec(), after: left_behind };
+    let order = trying;
     // Nothing tried yet, or tried by another version of WoodSketch, which brought another wgpu:
     // let the preferred backend prove itself again.
     let Some(last) = last.filter(|last| last.version == version) else { return from_the_top };
@@ -148,6 +226,93 @@ mod tests {
     #[test]
     fn the_first_run_tries_the_best_backend_first() {
         assert_eq!(start(&WINDOWS, None, "0.1.75"), Start { order: vec![VULKAN, DX12, GL], after: None });
+    }
+
+    /// The whole point of #32: a new version gives the preferred backend one more go, and if it
+    /// goes wrong again that is taken as the answer. Walked through release by release.
+    #[test]
+    fn a_backend_that_fails_twice_is_left_alone_for_good() {
+        // 0.1.75, Vulkan, the card complains.
+        let bad = Tried { trouble: Some("Validation Error".to_owned()), frames: 600, ..Tried::starting(VULKAN, "0.1.75") };
+        // Same version: step off it, as it always did.
+        let next = start(&WINDOWS, Some(&bad), "0.1.75");
+        assert_eq!(next, Start { order: vec![DX12, GL, VULKAN], after: Some(VULKAN.to_owned()) });
+        // The note that run writes carries the strike.
+        let strikes = Tried::carried(Some(&bad));
+        assert_eq!(strikes, vec![(VULKAN.to_owned(), 1)]);
+        // 0.1.76 arrives. One more go, because a new version brings a new wgpu.
+        let dx = Tried { frames: 4_000, strikes: strikes.clone(), ..Tried::starting(DX12, "0.1.75") };
+        assert_eq!(start(&WINDOWS, Some(&dx), "0.1.76"), Start { order: vec![VULKAN, DX12, GL], after: None });
+        // And it goes wrong again, on the new version. That is the second strike.
+        let again = Tried { trouble: Some("Validation Error".to_owned()), frames: 600, strikes, ..Tried::starting(VULKAN, "0.1.76") };
+        assert_eq!(Tried::carried(Some(&again)), vec![(VULKAN.to_owned(), 2)]);
+        // So it is not offered again -- and 0.1.77, a new version, doesn't bring it back.
+        assert_eq!(start(&WINDOWS, Some(&again), "0.1.76"), Start { order: vec![DX12, GL], after: Some(VULKAN.to_owned()) });
+        assert_eq!(start(&WINDOWS, Some(&again), "0.1.77"), Start { order: vec![DX12, GL], after: Some(VULKAN.to_owned()) });
+    }
+
+    /// A strike is for a run that went wrong. One bad run followed by a good one is not a machine
+    /// saying no, so nothing is held against it.
+    #[test]
+    fn a_backend_that_went_wrong_once_and_then_drew_is_forgiven() {
+        let drew = Tried { frames: 9_000, strikes: vec![(VULKAN.to_owned(), 1)], ..Tried::starting(VULKAN, "0.1.75") };
+        assert_eq!(Tried::carried(Some(&drew)), vec![(VULKAN.to_owned(), 1)], "the count stands, but doesn't grow");
+        assert_eq!(start(&WINDOWS, Some(&drew), "0.1.75"), Start { order: vec![VULKAN, DX12, GL], after: None });
+        // Which is the difference that matters: one more bad run would settle it, a good one won't.
+        assert!(!Tried::settled(&Tried::carried(Some(&drew)), VULKAN));
+    }
+
+    /// With every backend struck out there is nothing left to choose from, so the whole list is
+    /// offered again: the machine has to draw with something, and the driver may have been fixed.
+    #[test]
+    fn with_everything_struck_out_the_whole_list_is_tried_again() {
+        let strikes = WINDOWS.iter().map(|backend| ((*backend).to_owned(), 2)).collect();
+        let spent = Tried { frames: 9_000, strikes, ..Tried::starting(GL, "0.1.75") };
+        assert_eq!(start(&WINDOWS, Some(&spent), "0.1.75"), Start { order: vec![GL, VULKAN, DX12], after: None });
+    }
+
+    /// The strike table goes through the note and comes back as itself.
+    #[test]
+    fn the_strikes_read_back_as_they_were_written() {
+        let note = Tried {
+            frames: 600,
+            trouble: Some(
+                "Validation Error
+  in vkQueueSubmit"
+                    .to_owned(),
+            ),
+            strikes: vec![(VULKAN.to_owned(), 2), (GL.to_owned(), 1)],
+            ..Tried::starting(DX12, "0.1.76")
+        };
+        assert_eq!(Tried::from_text(&note.to_text()), Some(note.clone()));
+        // And what the card said is still whole, under the strikes rather than mixed into them.
+        let read = Tried::from_text(&note.to_text()).expect("reads");
+        assert_eq!(
+            read.trouble.as_deref(),
+            Some(
+                "Validation Error
+  in vkQueueSubmit"
+            )
+        );
+    }
+
+    /// Everybody already has a note on disk from before strikes existed, where the fourth line is
+    /// whatever the driver said. It has to keep reading as trouble and not as a strike table.
+    #[test]
+    fn a_note_from_before_strikes_existed_still_reads_as_itself() {
+        let old = "vulkan
+0.2.10
+600
+Validation Error
+";
+        let read = Tried::from_text(old).expect("reads");
+        assert_eq!(read.backend, VULKAN);
+        assert_eq!(read.frames, 600);
+        assert_eq!(read.trouble.as_deref(), Some("Validation Error"));
+        assert!(read.strikes.is_empty(), "no strikes to read, and the trouble is not mistaken for one");
+        // And such a run counts as a first strike, so the machine that reported #32 gets its retry
+        // on this version and is then believed.
+        assert_eq!(Tried::carried(Some(&read)), vec![(VULKAN.to_owned(), 1)]);
     }
 
     /// A backend that worked is kept -- which is every machine where nothing is wrong.
