@@ -353,7 +353,19 @@ writes no note: a backend asked for by hand shouldn't decide what the next run d
   change would go out unmentioned. CI runs it (the `unreleased` job). When it fails, raise the
   version in `Cargo.toml`, `cargo update --workspace`, and open a new `## <version>` section.
   Changes under `crates/*/tests` don't count: they build the website's screenshots and ship to
-  nobody.
+  nobody, **and nor does a commit that changes only `#[cfg(test)]` code**, which the compiler
+  leaves out of the binary just as completely. That second one is the same rule read inside a
+  file rather than off its path, and it needed the script to read Rust: `structural` walks the
+  text skipping strings, char literals and comments, because a `{` in a format string or a `}`
+  in a doc comment would move where a test module is reckoned to end -- in the direction that
+  passes shipped code off as test code, which is the one failure that matters here. So every
+  doubt counts as shipped: a file it can't read cleanly, a file added or deleted whole,
+  anything that isn't Rust. `--selftest` checks the reading against written-out cases **and
+  against every source file in the workspace**, and CI runs it before the check itself, since
+  a misreading would fail quietly by passing. It exists because the version-as-words fix in
+  `releases.rs` was test-only and had nothing a release note could honestly say about it, and
+  the alternatives were cutting a release for nothing or writing a note describing a bug no
+  user ever had.
 
 ## Following a drawing another program is editing
 The app watches the open drawing's file (`ui-egui::watch`, polled every `watch::INTERVAL` by
