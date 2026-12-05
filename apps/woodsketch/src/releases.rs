@@ -262,6 +262,26 @@ mod tests {
     /// Off by default because it needs the network and spends GitHub's unauthenticated rate limit.
     ///
     /// A channel whose first release hasn't been published yet has no feed anywhere, and that is
+    /// A version in the order versions go, which is not the order their words go: as a `str`,
+    /// "0.2.9" comes after "0.2.10", because `9` is past `1`. This test read the feed that way
+    /// for its whole life and nobody could tell, every release until 0.2.10 having had one digit
+    /// to compare. Nothing but this test ever asks -- the app hands the feed to Velopack, whose
+    /// own reckoning picks the update -- so this is as much of the question as is needed: the
+    /// numbers in a release's version, as numbers.
+    fn version_key(version: &str) -> Vec<u64> {
+        version.split(['.', '-', '+']).map(|part| part.parse().unwrap_or(0)).collect()
+    }
+
+    /// The case that went unseen, and the two either side of it.
+    #[test]
+    fn a_version_is_read_as_numbers_rather_than_as_words() {
+        assert!(version_key("0.2.10") > version_key("0.2.9"), "ten is past nine");
+        assert!(version_key("0.2.9") > version_key("0.2.8"));
+        assert!(version_key("0.3.0") > version_key("0.2.10"));
+        assert!(version_key("1.0.0") > version_key("0.99.99"));
+        assert_eq!(version_key("0.2.10"), vec![0, 2, 10]);
+    }
+
     /// said rather than failed: the Arm channels were in the matrix before any release carried
     /// them. A channel that *has* a feed must have a whole package in it.
     #[test]
@@ -283,7 +303,7 @@ mod tests {
                 println!("{channel}: no release has carried this channel yet");
                 continue;
             }
-            let newest = feed.Assets.iter().filter(|a| a.Type.eq_ignore_ascii_case("Full")).max_by(|a, b| a.Version.cmp(&b.Version));
+            let newest = feed.Assets.iter().filter(|a| a.Type.eq_ignore_ascii_case("Full")).max_by_key(|a| version_key(&a.Version));
             let newest = newest.unwrap_or_else(|| panic!("{channel} has no full package in {} assets", feed.Assets.len()));
             println!("{channel}: {} {} ({} bytes)", newest.FileName, newest.Version, newest.Size);
             assert!(newest.FileName.ends_with(".nupkg"), "{channel}: {}", newest.FileName);
