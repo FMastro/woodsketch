@@ -16,8 +16,8 @@ use crate::joinery::JointKind;
 use crate::part::Cut;
 use crate::profile::{Edges, Profile};
 use crate::recipe::{
-    CopySpec, GroupSpec, JointSpec, Length, MaterialSpec, OutlinePoint, PartSpec, ProfileSpec, Recipe, Reference, Shape, ShapeFace, TagSpec, TemplateSpec,
-    Turn, Turns,
+    CopySpec, GroupSpec, GuideSpec, JointSpec, Length, MaterialSpec, OutlinePoint, PartSpec, ProfileSpec, Recipe, Reference, Shape, ShapeFace, TagSpec,
+    TemplateSpec, Turn, Turns,
 };
 use crate::{DefinitionId, DefinitionKind, Document, InstanceId, MaterialId, MaterialKind, Scene};
 
@@ -39,6 +39,7 @@ pub fn from_document(doc: &Document) -> (Recipe, Vec<String>) {
     let root: Vec<(InstanceId, DAffine3)> = scene.root.instances().map(|(id, i)| (id, i.transform)).collect();
     out.container(&scene.root, DAffine3::IDENTITY, &root);
     out.loose();
+    out.guides();
     out.profiles();
     out.joints();
     share_repeated_parts(&mut out.recipe);
@@ -245,6 +246,7 @@ impl Reader<'_> {
                         called,
                         tag: self.tag_name(instance.tag),
                         moves: def.moves,
+                        guides: marks_in(&def.container, placed),
                     });
                     names.push(name);
                 }
@@ -271,6 +273,9 @@ impl Reader<'_> {
                         called,
                         tag: self.tag_name(instance.tag),
                         moves: def.moves,
+                        // Its faces went out as a part just above, and the part carries the marks
+                        // in this container. Writing them here as well would double them.
+                        guides: Vec::new(),
                     });
                     names.push(name);
                 }
@@ -418,6 +423,8 @@ impl Reader<'_> {
             shape,
             outline,
             cutouts,
+            // In the part's own frame, which is the frame they are already kept in.
+            guides: def.container.model.guides().map(|(_, g)| guide_spec(g)).collect(),
         })
     }
 
@@ -483,14 +490,40 @@ impl Reader<'_> {
         if !spec.faces.is_empty() || !spec.lines.is_empty() {
             self.recipe.loose = Some(spec);
         }
-        // Guides are a different thing again and still go: a recipe has no way to say a
-        // construction line, a dimension or a piece of text (`docs/BACKLOG.md` 5.5). Said here
-        // rather than dropped quietly, which is the rule the two above were written for.
-        let guides = model.guides().count();
-        if guides > 0 {
-            self.notes.push(match guides {
-                1 => "A guide, dimension or text, which a recipe can't carry. Left out.".to_string(),
-                n => format!("{n} guides, dimensions or pieces of text, which a recipe can't carry. Left out."),
+    }
+
+    /// The marks on the drawing: guides laid out against, dimensions, text. The ones at the top
+    /// level, where `loose` geometry stands; the ones inside a group were written with the group
+    /// (`marks_in`), which is why this runs after `container`.
+    ///
+    /// A dimension and a piece of text hold the points they were hung on rather than a reference
+    /// into the drawing (`Guide::Dimension`, `Guide::Text`; the `.skp` reader resolves SketchUp's
+    /// own references into points as it reads, in `skp::Places`), so there is nothing here that
+    /// has to be looked up and nothing that can fail to resolve. That is what made this cheap
+    /// where the backlog had it down as mostly hard.
+    ///
+    /// What is still left out is counted rather than assumed: every mark standing in the drawing
+    /// against every mark written down. A template or a parametric component holding a mark
+    /// somebody added inside it by hand is the case left, and the sentence says no more than that
+    /// -- the reader needs to know one is going, not the shape of the gap.
+    fn guides(&mut self) {
+        for (_, guide) in self.scene.root.model.guides() {
+            self.recipe.guides.push(guide_spec(guide));
+        }
+        // A part's marks are written once and rebuilt at every placement, as its geometry is, so
+        // its copies count too -- `guides_placed` counts what stands in the drawing.
+        let written = self.recipe.guides.len()
+            + self.recipe.parts.iter().map(|p| p.guides.len() * (1 + p.copies.len())).sum::<usize>()
+            + self.recipe.groups.iter().map(|g| g.guides.len()).sum::<usize>()
+            + self.recipe.components.iter().map(|c| c.recipe.guides.len()).sum::<usize>();
+        let left = self.scene.guides_placed().saturating_sub(written);
+        if left > 0 {
+            self.notes.push(match left {
+                1 => "A guide, dimension or text somewhere a recipe can't carry it, which is anywhere but the drawing itself and a group of parts. Left out."
+                    .to_string(),
+                n => format!(
+                    "{n} guides, dimensions or pieces of text somewhere a recipe can't carry them, which is anywhere but the drawing itself and a group of parts. Left out."
+                ),
             });
         }
     }
@@ -793,6 +826,49 @@ fn round(v: f64) -> f64 {
 }
 
 /// A point as a recipe writes raw geometry: three numbers, rounded as every other length is.
+/// A container's own marks, written where they stand in the drawing (`placed` is what takes its
+/// coordinates to the drawing's), so a group's marks read like a part's corner rather than in a
+/// frame nobody outside the group can see.
+fn marks_in(container: &crate::Container, placed: DAffine3) -> Vec<GuideSpec> {
+    container.model.guides().map(|(_, g)| guide_spec(&g.transformed(&placed))).collect()
+}
+
+/// One mark as a recipe writes it. Positions are rounded as every other position is; a line's
+/// direction isn't, being a direction rather than a length -- rounded, a line at 45 degrees would
+/// come back at very slightly less than 45.
+fn guide_spec(guide: &crate::Guide) -> GuideSpec {
+    let mut spec = GuideSpec::default();
+    match guide {
+        crate::Guide::Line { point, dir } => {
+            spec.kind = "line".into();
+            spec.at = round3(*point);
+            spec.along = Some([dir.x, dir.y, dir.z]);
+        }
+        crate::Guide::Point(p) => {
+            spec.kind = "point".into();
+            spec.at = round3(*p);
+        }
+        crate::Guide::Segment { a, b } => {
+            spec.kind = "segment".into();
+            spec.at = round3(*a);
+            spec.to = Some(round3(*b));
+        }
+        crate::Guide::Dimension { a, b, offset } => {
+            spec.kind = "dimension".into();
+            spec.at = round3(*a);
+            spec.to = Some(round3(*b));
+            spec.offset = Some(round3(*offset));
+        }
+        crate::Guide::Text { at, offset, text } => {
+            spec.kind = "text".into();
+            spec.at = round3(*at);
+            spec.offset = Some(round3(*offset));
+            spec.text = Some(text.clone());
+        }
+    }
+    spec
+}
+
 fn round3(p: DVec3) -> [f64; 3] {
     [round(p.x), round(p.y), round(p.z)]
 }
@@ -1037,16 +1113,156 @@ mod tests {
         assert_eq!(crate::roundtrip::differences(&doc, &read), Vec::<String>::new(), "and the round trip holds");
     }
 
-    /// Guides are the thing that still goes, and says so (`docs/BACKLOG.md` 5.5).
+    /// Somebody's setting-out: all five marks, read back and built again as themselves. A
+    /// dimension says no length, so what is checked is the two points it was hung on and how far
+    /// off them it is written -- the length is measured when it is drawn.
     #[test]
-    fn a_guide_is_said_to_be_left_out() {
+    fn the_marks_on_a_drawing_are_carried_and_come_back() {
         use glam::DVec3;
         let mut doc = Document::default();
         doc.add_board(&crate::board::Board { origin: DVec3::ZERO, length_dir: DVec3::X, width_dir: DVec3::Y, length: 24.0, width: 6.0, thickness: 0.75 }, None)
             .expect("a board");
-        doc.edit(|m| m.add_guide(crate::Guide::Point(DVec3::new(4.0, 4.0, 0.0))));
-        let (_, notes) = from_document(&doc);
-        assert!(notes.iter().any(|n| n == "A guide, dimension or text, which a recipe can't carry. Left out."), "{notes:?}");
+        let marks = [
+            crate::Guide::Line { point: DVec3::new(0.0, 4.0, 0.0), dir: DVec3::X },
+            crate::Guide::Point(DVec3::new(4.0, 4.0, 0.0)),
+            crate::Guide::Segment { a: DVec3::new(0.0, 8.0, 0.0), b: DVec3::new(24.0, 8.0, 0.0) },
+            crate::Guide::Dimension { a: DVec3::new(0.0, 0.0, 0.0), b: DVec3::new(24.0, 0.0, 0.0), offset: DVec3::new(0.0, -2.0, 0.0) },
+            crate::Guide::Text { at: DVec3::new(12.0, 3.0, 0.75), offset: DVec3::new(0.0, 6.0, 4.0), text: "Mortise here".into() },
+        ];
+        for mark in &marks {
+            doc.edit(|m| m.add_guide(mark.clone()));
+        }
+
+        let (read, notes) = from_document(&doc);
+        assert!(notes.is_empty(), "nothing is left behind now: {notes:?}");
+        let kinds: Vec<&str> = read.guides.iter().map(|g| g.kind.as_str()).collect();
+        assert_eq!(kinds, ["line", "point", "segment", "dimension", "text"]);
+        assert_eq!(read.guides[3].offset, Some([0.0, -2.0, 0.0]), "the dimension stands 2\" off the edge it measures");
+        assert_eq!(read.guides[4].text.as_deref(), Some("Mortise here"));
+
+        let again = build(&read).unwrap_or_else(|e| panic!("{e:?}"));
+        let back: Vec<crate::Guide> = again.scene().root.model.guides().map(|(_, g)| g.clone()).collect();
+        assert_eq!(back, marks, "every one of them, as it was");
+        assert_eq!(crate::roundtrip::differences(&doc, &read), Vec::<String>::new(), "and the round trip holds");
+    }
+
+    /// A mark inside a group of parts, which is where somebody laying out an assembly puts one.
+    /// The group's own origin is wherever the group was made, so what is checked is that the mark
+    /// comes back standing in the same place in the **drawing** -- the frame it is written in is
+    /// the recipe's business, not the reader's.
+    #[test]
+    fn a_mark_inside_a_group_comes_back_inside_it_and_in_the_same_place() {
+        use glam::DVec3;
+        let mut doc = Document::default();
+        fn board(doc: &mut Document, x: f64) -> crate::InstanceId {
+            doc.add_board(
+                &crate::board::Board { origin: DVec3::new(x, 4.0, 0.0), length_dir: DVec3::X, width_dir: DVec3::Y, length: 24.0, width: 6.0, thickness: 0.75 },
+                None,
+            )
+            .expect("a board")
+        }
+        let (a, b) = (board(&mut doc, 10.0), board(&mut doc, 10.0 + 24.0));
+        doc.selection_mut().extend([crate::Entity::Instance(a), crate::Entity::Instance(b)]);
+        let frame = doc.group_selection(DefinitionKind::Group).expect("grouped");
+        doc.rename_instance(frame, "Frame");
+        doc.edit(|m| m.add_guide(crate::Guide::Point(DVec3::ZERO)));
+        assert!(doc.enter(frame), "into the group");
+        // Where the joint goes. Inside a group, a point is in the group's own coordinates, and
+        // the group's origin is its lowest corner (10, 4, 0), so this stands at 34, 7 in the
+        // drawing -- which is the number the recipe has to write, since nothing outside the group
+        // can see its frame.
+        doc.edit(|m| m.add_guide(crate::Guide::Point(DVec3::new(24.0, 3.0, 0.75))));
+        doc.exit();
+
+        let (read, notes) = from_document(&doc);
+        assert!(notes.is_empty(), "nothing is left behind: {notes:?}");
+        assert_eq!(read.guides.len(), 1, "the one in the drawing itself");
+        let group = read.groups.iter().find(|g| g.name == "Frame").expect("the group");
+        assert_eq!(group.guides.len(), 1, "and the group's own mark with it");
+        assert_eq!(group.guides[0].at, [34.0, 7.0, 0.75], "written where it stands in the drawing");
+
+        let again = build(&read).unwrap_or_else(|e| panic!("{e:?}"));
+        let scene = again.scene();
+        assert_eq!(scene.root.model.guides().count(), 1, "the drawing's own");
+        let (_, placed) = scene.root.instances().next().expect("the group");
+        let def = scene.definition(placed.definition).expect("its definition");
+        let marks: Vec<&crate::Guide> = def.container.model.guides().map(|(_, g)| g).collect();
+        assert_eq!(marks.len(), 1, "inside the group, not loose in the drawing");
+        assert_eq!(marks[0].transformed(&placed.transform), crate::Guide::Point(DVec3::new(34.0, 7.0, 0.75)), "and standing where it did");
+        assert_eq!(crate::roundtrip::differences(&doc, &read), Vec::<String>::new());
+    }
+
+    /// A mark on a part: a line marking out where a mortise goes, drawn inside the board. On the
+    /// real drawing this round-trip check was written for, that is every mark it was still losing
+    /// -- two boards with a construction line in each, seven placements between them.
+    ///
+    /// A part's marks go on its **definition**, in the part's own frame, so a copy of the part is
+    /// marked out the same way, as a copy of a part is cut the same way.
+    #[test]
+    fn a_mark_on_a_part_comes_back_on_it() {
+        use glam::DVec3;
+        let mut doc = Document::default();
+        let board = doc
+            .add_board(
+                &crate::board::Board {
+                    origin: DVec3::new(9.0, 2.0, 0.0),
+                    length_dir: DVec3::X,
+                    width_dir: DVec3::Y,
+                    length: 24.0,
+                    width: 6.0,
+                    thickness: 0.75,
+                },
+                None,
+            )
+            .expect("a board");
+        doc.edit(|m| m.add_guide(crate::Guide::Point(DVec3::new(2.0, 3.0, 0.0))));
+        assert!(doc.enter(board), "into the board");
+        // 3" in from its end, across its face: in the board's own frame, which is where a recipe
+        // writes it, so the part reads the same wherever it is standing.
+        doc.edit(|m| m.add_guide(crate::Guide::Segment { a: DVec3::new(3.0, 0.0, 0.75), b: DVec3::new(3.0, 6.0, 0.75) }));
+        doc.exit();
+        assert_eq!(doc.scene().guides_placed(), 2, "the drawing's own and the board's");
+
+        let (read, notes) = from_document(&doc);
+        assert!(notes.is_empty(), "nothing is left behind: {notes:?}");
+        assert_eq!(read.guides.len(), 1, "the drawing's own");
+        assert_eq!(read.parts.len(), 1);
+        assert_eq!(read.parts[0].guides.len(), 1, "and the board's, on the part");
+        assert_eq!(read.parts[0].guides[0].at, [3.0, 0.0, 0.75], "in the board's own frame, not the drawing's");
+
+        let again = build(&read).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(again.scene().guides_placed(), 2);
+        assert_eq!(crate::roundtrip::differences(&doc, &read), Vec::<String>::new());
+    }
+
+    /// What is still left out is counted rather than assumed, and a template is where a recipe
+    /// runs out of room: it is written as a few sizes, which have nowhere to keep a mark somebody
+    /// drew inside it. The table's four legs are one definition placed four times, so one mark
+    /// drawn on a leg is four marks standing in the drawing and four that go.
+    #[test]
+    fn a_mark_a_recipe_still_has_nowhere_for_is_said_and_measured() {
+        use glam::DVec3;
+        let mut doc = Document::default();
+        let made = doc.add_template(&crate::template::Template::Table(crate::template::Table::default()), None).expect("a table");
+        assert!(doc.enter(made), "into the table");
+        let leg = doc.container().instances().next().expect("a leg").0;
+        assert!(doc.enter(leg), "into one of its legs");
+        doc.edit(|m| m.add_guide(crate::Guide::Point(DVec3::new(1.0, 1.0, 1.0))));
+        doc.exit();
+        doc.exit();
+        assert_eq!(doc.scene().guides_placed(), 4, "one leg marked out, four legs placed");
+
+        let (read, notes) = from_document(&doc);
+        assert_eq!(read.templates.len(), 1, "the table is a template, marks and all");
+        assert!(read.guides.is_empty() && read.parts.is_empty());
+        assert!(
+            notes.iter().any(|n| n
+                == "4 guides, dimensions or pieces of text somewhere a recipe can't carry them, which is anywhere but the drawing itself and a group of parts. Left out."),
+            "{notes:?}"
+        );
+        // And measured, because a note alone was twice not enough.
+        let said = crate::roundtrip::differences(&doc, &read);
+        assert!(said.contains(&"4 guides, dimensions and pieces of text come back missing".to_string()), "{said:?}");
     }
 
     /// A flat thing is carried, not dropped. Imported models are full of them -- 2D trees,

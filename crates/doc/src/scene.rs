@@ -1009,6 +1009,33 @@ impl Scene {
         Some((lo, hi))
     }
 
+    /// How many guides, dimensions and pieces of text stand in the drawing, counted **once per
+    /// placement**: a group holding a dimension and placed twice shows that dimension twice, and
+    /// what is on the drawing is what a reader would miss.
+    ///
+    /// One answer rather than two, because two things ask it and they have to agree: the
+    /// round-trip measurement ([`crate::roundtrip::Facts`]) counts all of them, and the read-back
+    /// takes the top level away from this to say how many are somewhere a recipe can't reach
+    /// ([`crate::recipe_of`]).
+    pub fn guides_placed(&self) -> usize {
+        self.guides_in(&self.root, 0)
+    }
+
+    fn guides_in(&self, container: &Container, depth: usize) -> usize {
+        let mut found = container.model.guides().count();
+        // A drawing can't hold a group inside itself, but a hand-edited file could say so, and
+        // counting is not worth a stack overflow.
+        if depth >= 64 {
+            return found;
+        }
+        for (_, instance) in container.instances() {
+            if let Some(def) = self.definition(instance.definition) {
+                found += self.guides_in(&def.container, depth + 1);
+            }
+        }
+        found
+    }
+
     /// Bounds of everything, in world coordinates.
     pub fn bounds(&self) -> Option<(DVec3, DVec3)> {
         let mut points: Vec<DVec3> = self.root.model.vertices().map(|(_, p)| p).collect();

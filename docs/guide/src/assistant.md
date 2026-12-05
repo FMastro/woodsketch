@@ -115,6 +115,11 @@ A few things worth knowing, whoever the assistant is:
 - **It can read what you drew.** Point it at a drawing you made by hand (or a SketchUp `.skp`)
   and it reads it back as a recipe, so "make this one 4 inches wider" is a thing you can say
   about your own work.
+- **Some drawings it will only read.** Before it edits, it rebuilds the drawing from what it
+  read and measures the result against what you gave it. If something wouldn't survive the trip
+  it says what, and edits that drawing in the app rather than through the assistant. Imported
+  models are where this happens: paint laid on one face at a time has nowhere to go in a recipe,
+  where a part is one material all through.
 - **Say what matters and let it choose the rest.** Overall size, the wood, and how the carcase
   goes together are worth being specific about; it will pick stock thicknesses and joint sizes
   that suit if you don't.

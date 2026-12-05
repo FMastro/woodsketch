@@ -362,6 +362,17 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
             if let Some(axes) = session.drawing.as_ref().map(Document::axes) {
                 doc.set_axes(axes);
             }
+            // And whether guides, dimensions and text are put away (View > Guides and its two
+            // neighbours). Those are saved with the drawing and a recipe says nothing about them
+            // either, so a rebuild would show somebody every mark they had just hidden. Carrying
+            // them is also why they are no part of `roundtrip::Facts`: an edit doesn't lose them,
+            // so measuring them would refuse an edit that is fine.
+            if let Some(theirs) = session.drawing.as_ref().map(Document::scene) {
+                let (guides, dimensions, text) = (theirs.guides_hidden, theirs.dimensions_hidden, theirs.text_hidden);
+                doc.set_guides_hidden(guides);
+                doc.set_dimensions_hidden(dimensions);
+                doc.set_text_hidden(text);
+            }
             let summary = recipe::summary(&doc);
             (session.drawing, session.recipe) = (Some(doc), Some(recipe));
             // Write it back to its file, so the app beside you shows the change. Nothing to
@@ -1015,7 +1026,7 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_leaves_the_view_and_the_axes_the_drawing_was_left_with_alone() {
+    fn an_edit_leaves_the_view_the_axes_and_what_was_put_away_as_the_drawing_was_left() {
         // A drawing remembers where its camera stood (`doc::file`), and an edit here rebuilds it
         // from the recipe, which says nothing about cameras. Without carrying it over, every
         // assistant edit would quietly write the person's view out of their own file -- and
@@ -1030,8 +1041,8 @@ mod tests {
         let camera = woodsketch_view::OrbitCamera { target: glam::Vec3::new(4.0, -9.0, 2.0), distance: 52.0, yaw: 1.7, pitch: 0.6, fov_y: 0.6 };
         let axes = woodsketch_doc::axes::Axes::new(glam::DVec3::new(2.0, 0.0, 0.0), glam::DVec3::new(1.0, 1.0, 0.0), glam::DVec3::Y).unwrap();
         let mut doc = woodsketch_doc::Document::default();
-        // A board, not a loose rectangle: geometry in no group can't be carried by a recipe, so
-        // `open` would refuse to edit it and this test is about the camera, not about loss.
+        // A board rather than loose geometry: this test is about what a recipe can't say at all,
+        // and loose geometry is carried now.
         doc.add_board(
             &woodsketch_doc::board::Board {
                 origin: glam::DVec3::ZERO,
@@ -1046,6 +1057,11 @@ mod tests {
         .expect("a board");
         doc.set_camera(camera.clone());
         doc.set_axes(axes);
+        // A mark to lay out against, and the marks put away (View > Guides and its neighbours):
+        // the guide itself is in the recipe, whether it is shown is not.
+        doc.edit(|m| m.add_guide(woodsketch_doc::Guide::Point(glam::DVec3::new(6.0, 3.0, 0.75))));
+        doc.set_guides_hidden(true);
+        doc.set_text_hidden(true);
         woodsketch_doc::file::save(doc.scene(), &path).unwrap();
 
         let view_in = |p: &std::path::Path| woodsketch_doc::file::from_str(&std::fs::read_to_string(p).unwrap()).unwrap().camera;
@@ -1058,7 +1074,12 @@ mod tests {
         assert_eq!(added["isError"], false, "{added}");
 
         assert_eq!(view_in(&path), Some(camera), "the edit wrote the drawing's view away");
-        assert_eq!(session.drawing.as_ref().map(woodsketch_doc::Document::axes), Some(axes), "and its axes with it");
+        let after = session.drawing.as_ref().expect("the drawing is open");
+        assert_eq!(after.axes(), axes, "and its axes with it");
+        assert_eq!(after.scene().root.model.guides().count(), 1, "the guide came through the rebuild");
+        assert!(after.scene().guides_hidden, "and is still put away");
+        assert!(after.scene().text_hidden);
+        assert!(!after.scene().dimensions_hidden, "which was never hidden");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

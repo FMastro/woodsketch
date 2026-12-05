@@ -39,6 +39,9 @@ pub struct Facts {
     /// Faces carrying paint of their own, at every placement. A recipe has nowhere to put these:
     /// a part in one carries a single material, so each of them comes back bare.
     pub painted: usize,
+    /// Guides, dimensions and text, at every placement ([`Scene::guides_placed`]). A recipe
+    /// carries the ones at the top level; the ones inside a group have nowhere to go.
+    pub guides: usize,
 }
 
 /// Measure `doc`, to compare with the same drawing built again (see [`compare`]).
@@ -48,7 +51,7 @@ pub fn facts(doc: &Document) -> Facts {
     let parts = crate::cutlist::cut_list(scene).materials.iter().map(crate::cutlist::MaterialParts::part_count).sum();
     let mut painted = 0;
     paint_in(scene, &scene.root, 0, &mut painted);
-    Facts { size, parts, painted }
+    Facts { size, parts, painted, guides: scene.guides_placed() }
 }
 
 /// Faces painted one at a time, counted once per placement -- what stands in the drawing, rather
@@ -97,6 +100,12 @@ pub fn compare(before: &Facts, after: &Facts) -> Vec<String> {
             before.painted - after.painted
         )),
         std::cmp::Ordering::Less => said.push(format!("{} faces come back painted that aren't painted now", after.painted - before.painted)),
+    }
+    match before.guides.cmp(&after.guides) {
+        std::cmp::Ordering::Equal => {}
+        std::cmp::Ordering::Greater if before.guides - after.guides == 1 => said.push("one guide, dimension or piece of text comes back missing".to_string()),
+        std::cmp::Ordering::Greater => said.push(format!("{} guides, dimensions and pieces of text come back missing", before.guides - after.guides)),
+        std::cmp::Ordering::Less => said.push(format!("{} marks come back that aren't on the drawing now", after.guides - before.guides)),
     }
     said
 }
@@ -195,17 +204,26 @@ mod tests {
 
     #[test]
     fn a_drawing_that_comes_back_shorter_says_by_how_much_and_which_way() {
-        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0 };
-        let after = Facts { size: DVec3::new(12.0, 377.0 - 8.625, 40.0), parts: 656, painted: 0 };
+        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0, guides: 33 };
+        let after = Facts { size: DVec3::new(12.0, 377.0 - 8.625, 40.0), parts: 656, painted: 0, guides: 33 };
         let said = compare(&before, &after);
         assert_eq!(said.len(), 2, "{said:?}");
         assert_eq!(said[0], "it comes back 8 5/8\" shorter along green (368 3/8\" where the drawing is 377\")");
         assert_eq!(said[1], "the cut list comes back with 656 parts instead of 886");
     }
 
+    /// Guides change no size and no part count -- the deck's 33 of them are not in its bounds --
+    /// so they are counted in their own right or nothing would notice them going.
+    #[test]
+    fn the_marks_on_a_drawing_are_counted_because_no_other_number_moves_when_they_go() {
+        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0, guides: 33 };
+        let after = Facts { guides: 0, ..before };
+        assert_eq!(compare(&before, &after), ["33 guides, dimensions and pieces of text come back missing"]);
+    }
+
     #[test]
     fn a_sixty_fourth_is_near_enough_to_say_nothing() {
-        let before = Facts { size: DVec3::new(12.0, 24.0, 1.0), parts: 1, painted: 0 };
+        let before = Facts { size: DVec3::new(12.0, 24.0, 1.0), parts: 1, painted: 0, guides: 0 };
         let after = Facts { size: DVec3::new(12.0, 24.0 + CLOSE / 2.0, 1.0), ..before };
         assert_eq!(compare(&before, &after), Vec::<String>::new());
     }

@@ -23,7 +23,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 2 | Joinery | 71 | Closes gaps in the core woodworking feature |
 | 3 | Templates | 134 | Fast wins on the built-in templates; the parametric ones are in |
 | 4 | Drawers, doors and hardware | 84 | Rounds out cabinets |
-| 5 | Agent-ready | 29 | An imported model comes back white; and nothing is packaged for Claude |
+| 5 | Agent-ready | 27 | An imported model comes back white; and nothing is packaged for Claude |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
 | 8 | Importing | 238 | DWG/DXF first; then more of what people already have |
@@ -37,7 +37,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1429** | |
+| | **All** | **1427** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -168,7 +168,11 @@ carrying their own paint), so a loss nobody thought of in advance is caught and 
 than discovered in somebody's file. Geometry in no group -- a face nobody has grouped yet,
 setting-out lines, an imported wireframe -- is carried as `Recipe::loose` and comes back loose
 rather than as parts, since a part is a group and would put rows in somebody's cut list that
-aren't in their drawing.
+aren't in their drawing. And somebody's setting-out survives: guides, dimensions and text are
+carried on the drawing, on a group and on a part (`Recipe::guides`, in the part's own frame and on
+its definition, so a copy is marked out the way a copy is cut), which on that imported deck is all
+40 of them where it was losing every one. Whether marks are put away is not in a recipe either,
+so an edit carries that over as it carries the camera and the axes.
 
 1. [3] Recipes carry lines with no faces (setting-out lines, an imported wireframe), so a
    drawing holding them can be edited through the MCP server. A part is a box, a shape or an
@@ -184,11 +188,11 @@ aren't in their drawing.
    deck's faces are painted one at a time, and a rebuild leaves every one of them bare. The
    materials themselves survive and so does what each part is painted; it is the per-face paint
    that has nowhere to go. The biggest single reason an imported drawing can't be edited.
-3. [3] Recipes carry guides: a construction line or point, a dimension, a piece of text. A
-   recipe has no word for any of them, so somebody's setting-out goes when an edit rebuilds the
-   drawing -- said in the read-back's notes now rather than dropped quietly. The guide lines and
-   points are the easy half; dimensions and text hang on references into the drawing
-   (`Places`, `Guide::Dimension`), which is most of the work.
+3. [1] Recipes carry a mark inside a template or a parametric component. Guides, dimensions
+   and text are carried everywhere else now -- on the drawing, on a group and on a part -- but a
+   template and a parametric component are written as their sizes, and a mark somebody drew
+   inside one has nowhere to go. Said in the read-back's notes and measured by the round-trip
+   check, so it is caught rather than lost quietly.
 4. [5] Recipes carry a reference image, so an edit made through the MCP server keeps one. A
    recipe is text and a photo is not, and every MCP edit rebuilds the drawing from its recipe,
    so a reference image is dropped today -- said in the read-back's notes rather than in

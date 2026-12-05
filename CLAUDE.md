@@ -146,7 +146,7 @@ machines that need it; the file itself is kept whole, so the drawing loses nothi
 `Tools::place_reference_image` carries it as 3D Text and a template are carried.
 **A recipe can't carry one**, so `recipe_of` says so in its notes rather than dropping it in
 silence -- every MCP edit rebuilds from the recipe, so an assistant's edit does lose a reference
-image (`docs/BACKLOG.md` 5.1).
+image (`docs/BACKLOG.md` 5.4).
 
 ## Keyboard model (SketchUp's)
 Just type: digits and length punctuation start a Measurements entry; once typing, letters go
@@ -387,17 +387,15 @@ nobody is looking at it, so the view is flattened once at the end, and reading `
 in between is a `debug_assert`. 2242 seconds became 0.4, and this workspace's `doc` tests went
 from 43 to under 2. A guard on size would now be refusing something that works.
 **What a recipe can't say, it says out loud**, since `open` reads those notes to decide whether
-to refuse edits. Two things reach that list now. A *flat* thing -- an imported 2D tree, a cut-out
-figure, a screen -- used to be one of them and is carried instead: a part with no thickness
-bringing its own faces, placed by `Document::place_flat` because `add_board` rightly refuses a
-board with none (`cutlist::FLAT` is the one line both draw). *Lines with no faces* are the first
-that remains: a part is a box, a shape or an outline and none of those is a bare edge, and a
-faceless definition with nothing inside it used to fall through `recipe_of::container`'s
-group-of-parts branch without a word -- which is how a deck came back 8 5/8" shallower with
-nothing said, the wireframe that reached that deep being edges alone. *Guides* are the second:
-a construction line, a dimension or a piece of text, which a recipe has no word for at all
-(`docs/BACKLOG.md` 5.5).
-*Geometry in no group* was a third and is **carried** instead, as `Recipe::loose` --
+to refuse edits. One thing reaches that list now. A *flat* thing -- an imported 2D tree, a cut-out
+figure, a screen -- used to be on it and is carried instead: a part with no thickness bringing its
+own faces, placed by `Document::place_flat` because `add_board` rightly refuses a board with none
+(`cutlist::FLAT` is the one line both draw). *Lines with no faces* are what remains: a part is a
+box, a shape or an outline and none of those is a bare edge, and a faceless definition with
+nothing inside it used to fall through `recipe_of::container`'s group-of-parts branch without a
+word -- which is how a deck came back 8 5/8" shallower with nothing said, the wireframe that
+reached that deep being edges alone.
+*Geometry in no group* was on it and is **carried** instead, as `Recipe::loose` --
 `recipe_of::loose` writes the faces (with the paint on each, which a part can't have) and the
 lines that stand on their own, and `recipe::raw_model` builds them straight into the drawing's
 own model. Not as parts, though parts would have been easier: a part is a group, so grouping
@@ -405,11 +403,29 @@ them to carry them would put rows in somebody's cut list that aren't in their dr
 cut list has always called these "not parts until grouped". `raw_model` is also what a part's
 `shape` is built with, since welding a recipe's raw corners two ways would be two ways to be
 wrong.
+*Guides* were on it too -- a construction line, a dimension or a piece of text -- and are carried
+now, as `Recipe::guides` on the drawing, on a `GroupSpec` and on a `PartSpec`. The backlog had
+dimensions and text down as most of the work because they hang on references into the drawing;
+they don't, once they are in a `Model`. `skp::Places` resolves SketchUp's references into points
+as it reads, so `Guide::Dimension` and `Guide::Text` hold plain points and a `GuideSpec` is five
+kinds of a few numbers. **A dimension says no length**, because it is measured where it is drawn.
+Which frame each is written in follows what is around it: a part's marks are in the part's own
+frame, as its `shape` is, so two of the same part standing in different places are still one part
+and `share_repeated_parts` still merges them -- and they go on the *definition*, so a copy is
+marked out the way a copy is cut. A group's and the drawing's are where they stand, as a part's
+`at` is. What a recipe still has nowhere for is a mark inside a template or a parametric
+component, which are written as their sizes (`docs/BACKLOG.md` 5.3); `recipe_of::guides` counts
+every mark standing in the drawing against every mark written down, rather than assuming which
+cases those are. Whether marks are *put away* (View > Guides and its two neighbours) is saved with
+the drawing and is no part of a recipe, so `mcp.rs` carries it across a rebuild as it carries the
+camera and the axes -- and it is deliberately no part of `roundtrip::Facts` for that reason:
+measuring it would refuse an edit that doesn't lose it.
 **And a list of known gaps is not the guard, only the first half of it.** `doc::roundtrip`
 is the second: `open` builds the recipe it has just read and measures the drawing that comes out
-against the one that went in -- overall size, cut-list parts, faces carrying paint of their own
-(`roundtrip::facts`, `compare`, `differences`; `CLOSE` is a sixty-fourth, so re-cut joints
-don't cry wolf) -- and `mcp::why_not_edit` refuses on either half. It exists because the first
+against the one that went in -- overall size, cut-list parts, faces carrying paint of their own,
+guides and dimensions and text at every placement (`roundtrip::facts`, `compare`, `differences`;
+`CLOSE` is a sixty-fourth, so re-cut joints don't cry wolf) -- and `mcp::why_not_edit` refuses on
+either half. It exists because the first
 half was twice not enough on the same drawing: the bare edges were a note nobody had written,
 and then with that note in place the deck reported no losses at all and still came back white,
 because 1,021,458 of its faces are painted one at a time and a recipe part carries one material

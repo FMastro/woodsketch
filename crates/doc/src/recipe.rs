@@ -62,6 +62,10 @@ pub struct Recipe {
     /// imported wireframe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loose: Option<LooseSpec>,
+    /// Marks on the drawing that aren't part of any solid: guides to lay out against, dimensions
+    /// and text notes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guides: Vec<GuideSpec>,
 }
 
 /// Geometry lying loose at the top level, in the drawing's own coordinates.
@@ -93,6 +97,45 @@ pub struct LooseFace {
     /// What it is painted with, by `id` (see `materials`); left out, it shows the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<String>,
+}
+
+/// A mark on the drawing that isn't part of any solid, in the drawing's own coordinates: a guide
+/// to lay out against (what the Tape Measure and the Protractor leave), a dimension, or a piece
+/// of text. Marks stand at the top level, as [`LooseSpec`] geometry does.
+///
+/// `kind` says which it is, and decides which of the rest are read:
+///
+/// | `kind`      | reads                  | is                                                   |
+/// |-------------|------------------------|------------------------------------------------------|
+/// | `line`      | `at`, `along`          | an endless line through `at`, running `along`        |
+/// | `point`     | `at`                   | a guide point                                        |
+/// | `segment`   | `at`, `to`             | a construction line between two points               |
+/// | `dimension` | `at`, `to`, `offset`   | the distance from `at` to `to`, written `offset` away |
+/// | `text`      | `at`, `offset`, `text` | a note at `at + offset`, with a leader back to `at`  |
+///
+/// A dimension's length is measured and never written down, so that it stays right when the
+/// drawing changes; there is nothing here to say it with for the same reason.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GuideSpec {
+    /// `line`, `point`, `segment`, `dimension` or `text`.
+    pub kind: String,
+    /// Where it is, as `[x, y, z]`: the point a `line` runs through, the `point` itself, the first
+    /// end of a `segment` or a `dimension`, or what a `text` is about.
+    pub at: [f64; 3],
+    /// The other end of a `segment` or a `dimension`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<[f64; 3]>,
+    /// Which way an endless `line` runs. Any length will do; it is read as a direction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub along: Option<[f64; 3]>,
+    /// How far a `dimension`'s line, or a `text`'s words, stand off what they mark. Left out of a
+    /// `text`, the words sit on the spot with no leader line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<[f64; 3]>,
+    /// What a `text` says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 /// A tag, or a folder of tags (`"folder": true`), `inside` a folder, `hidden` or shown.
@@ -213,6 +256,11 @@ pub struct PartSpec {
     /// Holes cut through it, each an outline like `outline` (a hand hold, a cut-out).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cutouts: Vec<Vec<OutlinePoint>>,
+    /// Marks on the part: guides to lay out against, dimensions, text -- where a mortise goes,
+    /// how long a tenon is. In the part's own frame, as `shape` is, so that two of the same part
+    /// standing in different places are still the same part.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guides: Vec<GuideSpec>,
 }
 
 /// A point of an outline (see [`PartSpec::outline`]).
@@ -401,6 +449,10 @@ pub struct GroupSpec {
     /// against the case's.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub moves: bool,
+    /// Marks inside the group: guides to lay out against, dimensions, text. Written where they
+    /// stand in the drawing, as a part's `at` is, and put inside the group when it is made.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guides: Vec<GuideSpec>,
 }
 
 /// Piece-by-piece edits, for agents changing a drawing without rewriting its whole recipe. Each
@@ -706,6 +758,26 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
                 }
             });
         }
+        // Its marks, after the shape: a shape replaces the model whole, and these live in it.
+        // Already in the part's own frame, so nothing to turn -- and placed on the definition, so
+        // every copy of the part is marked out the same way, as every copy is cut the same way.
+        if !p.guides.is_empty()
+            && let Some(def) = doc.scene().root.instance(id).map(|i| i.definition)
+        {
+            let marks: Vec<crate::Guide> = p
+                .guides
+                .iter()
+                .enumerate()
+                .filter_map(|(k, mark)| guide_mark(mark, &format!("{what}: guides[{k}]"), if mm { 25.4 } else { 1.0 }, &mut errors))
+                .collect();
+            doc.edit_scene(|scene, _| {
+                if let Some(d) = scene.definition_mut(def) {
+                    for mark in marks {
+                        d.container.model.add_guide(mark);
+                    }
+                }
+            });
+        }
         doc.rename_instance(id, p.called.as_deref().unwrap_or(&p.name));
         if p.free_to_move {
             doc.edit_part(id, |info| info.free_to_move = true);
@@ -1008,6 +1080,29 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
                 {
                     errors.push(format!("{what}: couldn't tag it \"{tag}\"."));
                 }
+                // Its own marks. The recipe writes them where they stand in the drawing, as it
+                // writes a part's corner, and `Scene::group` puts the group's origin at its
+                // lowest corner -- so each one comes in through the placement's inverse and
+                // lands where the recipe says however the group is sitting.
+                if !g.guides.is_empty()
+                    && let Some(instance) = doc.scene().root.instance(id).copied()
+                {
+                    let into = instance.transform.inverse();
+                    let marks: Vec<crate::Guide> = g
+                        .guides
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(k, mark)| guide_mark(mark, &format!("{what}: guides[{k}]"), if mm { 25.4 } else { 1.0 }, &mut errors))
+                        .map(|mark| mark.transformed(&into))
+                        .collect();
+                    doc.edit_scene(|scene, _| {
+                        if let Some(def) = scene.definition_mut(instance.definition) {
+                            for mark in marks {
+                                def.container.model.add_guide(mark);
+                            }
+                        }
+                    });
+                }
                 for name in &g.parts {
                     named.remove(name);
                 }
@@ -1034,6 +1129,18 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
             errors.push(format!("loose.faces[{i}]: needs three points that aren't in a line."));
         }
         doc.edit_scene(|scene, _| scene.root.model.append(&model, &glam::DAffine3::IDENTITY));
+    }
+
+    // Marks on the drawing: guides laid out against, dimensions, text. Not geometry, so they go
+    // in on their own rather than through `raw_model`.
+    let marks: Vec<crate::Guide> =
+        recipe.guides.iter().enumerate().filter_map(|(i, g)| guide_mark(g, &format!("guides[{i}]"), if mm { 25.4 } else { 1.0 }, &mut errors)).collect();
+    if !marks.is_empty() {
+        doc.edit_scene(|scene, _| {
+            for mark in marks {
+                scene.root.model.add_guide(mark);
+            }
+        });
     }
 
     // Hidden last, so what's on them could be tagged and grouped.
@@ -1159,6 +1266,52 @@ pub(crate) fn outline_model(outline: &[OutlinePoint], cutouts: &[Vec<OutlinePoin
     let face = model.add_face_with_holes(&outer, &holes).ok_or("its outline crosses itself or folds back.")?;
     model.push_pull(face, size[2]).map_err(|e| format!("couldn't cut its outline through its thickness ({e:?})."))?;
     Ok(model)
+}
+
+/// One [`GuideSpec`] as the mark it describes, or nothing with the trouble named: `where_` is
+/// the item it is, so a problem is reported where the author can find it. `unit` is what the
+/// numbers are written in, as [`raw_model`] takes it.
+fn guide_mark(spec: &GuideSpec, where_: &str, unit: f64, errors: &mut Vec<String>) -> Option<crate::Guide> {
+    let point = |p: [f64; 3]| DVec3::new(p[0], p[1], p[2]) / unit;
+    let at = point(spec.at);
+    // A direction, not a length, so the units don't come into it.
+    let along = spec.along.map(|a| DVec3::new(a[0], a[1], a[2]));
+    let offset = spec.offset.map_or(DVec3::ZERO, point);
+    let kind = spec.kind.as_str();
+    let missing = |field: &str, errors: &mut Vec<String>| errors.push(format!("{where_}: a \"{kind}\" needs \"{field}\"."));
+    match kind {
+        "line" => match along {
+            Some(dir) if dir.length() > crate::EPS => Some(crate::Guide::Line { point: at, dir: dir.normalize() }),
+            Some(_) => {
+                errors.push(format!("{where_}: \"along\" has to point somewhere."));
+                None
+            }
+            None => {
+                missing("along", errors);
+                None
+            }
+        },
+        "point" => Some(crate::Guide::Point(at)),
+        "segment" | "dimension" => match spec.to.map(point) {
+            Some(to) if kind == "segment" => Some(crate::Guide::Segment { a: at, b: to }),
+            Some(to) => Some(crate::Guide::Dimension { a: at, b: to, offset }),
+            None => {
+                missing("to", errors);
+                None
+            }
+        },
+        "text" => match &spec.text {
+            Some(words) => Some(crate::Guide::Text { at, offset, text: words.clone() }),
+            None => {
+                missing("text", errors);
+                None
+            }
+        },
+        other => {
+            errors.push(format!("{where_}: \"{other}\" isn't a mark. Use line, point, segment, dimension or text."));
+            None
+        }
+    }
 }
 
 /// A face as a recipe writes it, ready for [`raw_model`].
@@ -1646,11 +1799,105 @@ mod tests {
         build(&recipe).unwrap_or_else(|e| panic!("{e:?}"));
     }
 
+    /// Marks written by hand, in millimeters, so the numbers divide: a recipe's lengths are in
+    /// its own units and a mark's are no different.
+    #[test]
+    fn marks_are_built_where_the_recipe_says_in_the_units_it_says() {
+        let recipe = parse(
+            r#"{
+                "name": "Setting out",
+                "units": "mm",
+                "guides": [
+                    { "kind": "line", "at": [0, 254, 0], "along": [1, 0, 0] },
+                    { "kind": "point", "at": [254, 254, 0] },
+                    { "kind": "segment", "at": [0, 0, 0], "to": [254, 0, 0] },
+                    { "kind": "dimension", "at": [0, 0, 0], "to": [254, 0, 0], "offset": [0, -50.8, 0] },
+                    { "kind": "text", "at": [127, 0, 0], "offset": [0, 0, 101.6], "text": "Mortise here" }
+                ]
+            }"#,
+        )
+        .unwrap();
+        let doc = build(&recipe).unwrap_or_else(|e| panic!("{e:?}"));
+        let marks: Vec<&crate::Guide> = doc.scene().root.model.guides().map(|(_, g)| g).collect();
+        assert_eq!(marks.len(), 5);
+        // 254 mm is 10 inches, 50.8 is 2, 101.6 is 4.
+        assert_eq!(marks[0], &crate::Guide::Line { point: DVec3::new(0.0, 10.0, 0.0), dir: DVec3::X });
+        assert_eq!(marks[1], &crate::Guide::Point(DVec3::new(10.0, 10.0, 0.0)));
+        assert_eq!(marks[2], &crate::Guide::Segment { a: DVec3::ZERO, b: DVec3::new(10.0, 0.0, 0.0) });
+        assert_eq!(marks[3], &crate::Guide::Dimension { a: DVec3::ZERO, b: DVec3::new(10.0, 0.0, 0.0), offset: DVec3::new(0.0, -2.0, 0.0) });
+        assert_eq!(marks[4], &crate::Guide::Text { at: DVec3::new(5.0, 0.0, 0.0), offset: DVec3::new(0.0, 0.0, 4.0), text: "Mortise here".into() });
+    }
+
+    /// A part's marks go on its definition, so every copy of it is marked out the same way -- a
+    /// copy of a part is cut the same way, and the layout is part of how it is cut.
+    #[test]
+    fn a_copy_of_a_marked_part_is_marked_out_the_same_way() {
+        let recipe = parse(
+            r#"{
+                "name": "Two rails",
+                "parts": [{
+                    "name": "Rail", "size": [24, 3, 0.75], "at": [0, 0, 0],
+                    "copies": [{ "name": "Rail 2", "at": [0, 10, 0] }],
+                    "guides": [{ "kind": "segment", "at": [3, 0, 0.75], "to": [3, 3, 0.75] }]
+                }]
+            }"#,
+        )
+        .unwrap();
+        let doc = build(&recipe).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(doc.scene().root.instances().count(), 2, "the rail and its copy");
+        assert_eq!(doc.scene().guides_placed(), 2, "each one marked out");
+        // Written once, in the part's own frame, and standing 10" apart in the drawing.
+        let marked: Vec<DVec3> = doc
+            .scene()
+            .root
+            .instances()
+            .filter_map(|(_, i)| {
+                let def = doc.scene().definition(i.definition)?;
+                let (_, mark) = def.container.model.guides().next()?;
+                match mark.transformed(&i.transform) {
+                    crate::Guide::Segment { a, .. } => Some(a),
+                    _ => None,
+                }
+            })
+            .collect();
+        assert_eq!(marked, [DVec3::new(3.0, 0.0, 0.75), DVec3::new(3.0, 10.0, 0.75)]);
+    }
+
+    /// A mark that doesn't say enough is named as the item it is, like everything else a recipe
+    /// can't build, rather than taken as something else or dropped.
+    #[test]
+    fn a_mark_that_cant_be_made_says_which_one_and_what_it_needs() {
+        let recipe = parse(
+            r#"{
+                "guides": [
+                    { "kind": "line", "at": [0, 0, 0] },
+                    { "kind": "line", "at": [0, 0, 0], "along": [0, 0, 0] },
+                    { "kind": "dimension", "at": [0, 0, 0] },
+                    { "kind": "text", "at": [0, 0, 0] },
+                    { "kind": "arrow", "at": [0, 0, 0] },
+                    { "kind": "point", "at": [1, 2, 3] }
+                ]
+            }"#,
+        )
+        .unwrap();
+        let Err(problems) = build(&recipe) else { panic!("five of the six can't be made") };
+        assert_eq!(
+            problems,
+            [
+                "guides[0]: a \"line\" needs \"along\".",
+                "guides[1]: \"along\" has to point somewhere.",
+                "guides[2]: a \"dimension\" needs \"to\".",
+                "guides[3]: a \"text\" needs \"text\".",
+                "guides[4]: \"arrow\" isn't a mark. Use line, point, segment, dimension or text.",
+            ]
+        );
+    }
+
     #[test]
     fn the_schema_describes_every_part_of_a_recipe() {
         let schema = schema();
         let text = schema.to_string();
-        for key in ["parts", "joints", "profiles", "templates", "groups", "copies", "reference", "turn"] {
+        for key in ["parts", "joints", "profiles", "templates", "groups", "copies", "reference", "turn", "guides", "loose"] {
             assert!(text.contains(&format!("\"{key}\"")), "{key}");
         }
         let part = &schema["$defs"]["PartSpec"];

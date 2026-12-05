@@ -24,8 +24,9 @@ Two ways in:
   and saves the result over the original, so on such a drawing an edit would write back something
   that isn't what was opened. `open` finds that out by **doing** it: it builds the recipe it just
   read and measures the drawing that comes out against the one that went in -- overall size, how
-  many parts the cut list holds, how many faces carry paint of their own -- so what it tells you
-  is measured rather than guessed at, and a loss nobody thought of in advance is caught too.
+  many parts the cut list holds, how many faces carry paint of their own, how many guides,
+  dimensions and pieces of text stand in it -- so what it tells you is measured rather than
+  guessed at, and a loss nobody thought of in advance is caught too.
   Open it with `"anyway": true` to accept that and edit regardless;
   `recipe` won't answer with a recipe too big to carry, so pass `"to": "<path>.json"` and it
   writes it to a file. The guide and the
@@ -297,6 +298,27 @@ A face's own sides come back with the face, so `lines` is for lines that stand o
 You will mostly see this from `open` rather than write it: it is how a drawing read back keeps
 what somebody drew and hasn't grouped. **It stays loose**, which means it is not a part and not
 a row in the cut list -- group it (`add_group`) if it should be.
+
+### guides
+
+Marks on the drawing that aren't part of any solid: guides to lay out against, dimensions, and
+text notes. Each is a `kind` and the fields that kind reads.
+
+| `kind`      | reads                  | is                                                    |
+|-------------|------------------------|-------------------------------------------------------|
+| `line`      | `at`, `along`          | an endless line through `at`, running `along`         |
+| `point`     | `at`                   | a guide point                                         |
+| `segment`   | `at`, `to`             | a construction line between two points                |
+| `dimension` | `at`, `to`, `offset`   | the distance from `at` to `to`, written `offset` away  |
+| `text`      | `at`, `offset`, `text` | a note at `at + offset`, with a leader line back to `at` |
+
+`"guides": [{ "kind": "dimension", "at": [0, 0, 0], "to": [24, 0, 0], "offset": [0, -2, 0] }]`
+marks the drawing itself. A **part** and a **group** each take their own `guides` too: a part's
+are in the part's own frame (as `shape` is), so every copy of it is marked out the same way, and a
+group's are where they stand in the drawing (as a part's `at` is).
+
+A dimension says no length: it is measured where it is drawn, so it stays right when the drawing
+changes. Marks inside a template or a parametric component can't be carried, and `open` says so.
 
 ## A frame-and-panel door
 

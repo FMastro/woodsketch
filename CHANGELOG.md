@@ -16,12 +16,12 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 ## 0.2.10
 
 - **An assistant won't edit a drawing that wouldn't come back the same** - opening one builds
-  its recipe and measures what comes out, and says what would go: paint on single faces,
-  geometry in no group, reach that goes missing.
+  its recipe and measures what comes out, and says what would go: paint on single faces, reach
+  that goes missing, marks that wouldn't come back.
 - **Something drawn and never grouped survives an assistant's edit** - loose faces and
   setting-out lines are carried now, and come back loose rather than as parts in your cut list.
-- **A drawing with guides in it says so before an assistant edits it** - a recipe has no way to
-  carry a construction line, a dimension or a piece of text, so the edit is refused instead.
+- **Your setting-out survives an assistant's edit** - guides, dimensions and text notes are
+  carried now, on the drawing, on a group and on a part, and they stay hidden if you hid them.
 
 ## 0.2.9
 
