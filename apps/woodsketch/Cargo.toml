@@ -16,10 +16,12 @@ ureq.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 log = { workspace = true, default-features = false }
+# The log goes to a file as well as stderr (`logfile.rs`); `jiff` stamps it and is already
+# here under env_logger, and `doc` holds the reading of it (`logbook`).
+jiff = { version = "0.2", default-features = false, features = ["std"] }
+woodsketch-doc.workspace = true
 
 [dev-dependencies]
-# `tests/packaging.rs` holds the Linux desktop and MIME files to what a drawing really is.
-woodsketch-doc.workspace = true
 
 [lints]
 workspace = true

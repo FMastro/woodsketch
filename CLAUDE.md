@@ -497,6 +497,34 @@ Only a `.woodsketch` (or
 and writing drawing JSON over a SketchUp model would destroy it. `build` lets go of the file, since
 the drawing is no longer the one it holds.
 
+## The log has to reach the disk
+`env_logger` writes to stderr and a release build is `windows_subsystem = "windows"` with no
+console, so for the whole life of the app everything written with `log::` went nowhere. That is
+not a missing feature, it is a missing *diagnosis*: `gpu::Trouble` logs the whole of what the
+card said and keeps only the first line for the screen, so a report of a graphics fault read
+`Last error shown: ... Validation Error` and stopped, with the lines under it -- the ones naming
+the call and the resource -- already gone (#32). It is the third thing lost the same way, after
+the graphics line that read `(Vulkan, ? ?)` (#13) and the `.pdb` that `vpk pack` excluded by
+default, which made every backtrace frame `<unknown>`. **What survives is only what reached the
+disk**, and the log was the one place that rule hadn't been applied.
+`apps/woodsketch/src/logfile.rs` writes it to a file *as well as* stderr -- as well, because
+`env_logger` is still what a developer reads and still what makes `RUST_LOG` mean per-module
+filters. It flushes every line, since the run that most needs its log is the run a driver is
+about to take down. `doc::logbook` holds everything testable about it: `log.txt` for the run
+under way and `log-before.txt` for the one before, rolled at start exactly as the graphics note
+is and for the same reason (the run worth reading is the one that has ended); `MOST` (256 KB)
+caps it and it **stops** at the cap rather than rolling, because a fault happens once and is
+then repeated, so keeping the end would drop the first thing that went wrong in favour of the
+thousandth copy of it.
+**A report carries the warnings and errors, never the log.** A report is published -- the relay
+opens a public issue -- and `info` from wgpu, winit and egui names files, adapters and window
+geometry nobody offered to share. `logbook::worth_reporting` keeps `WARN` and `ERROR` and the
+indented lines under them (a validation error runs to several and its first line is the part
+that was never the problem), caps them at `LINES`, and everything carried goes through
+`feedback::scrub` like the rest of a report. Reading the level is done by looking for the word
+rather than taking the first field: `env_logger` puts the timestamp first, and taking that for
+the level answered "not a warning" for every line in the file.
+
 ## Crash reports: the symbols have to ship
 Nothing in a release build names a Rust function to the symbolizer on Windows: without the `.pdb`
 beside the exe, every frame of a backtrace is `<unknown>`, `own_frames` finds nothing of

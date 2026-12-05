@@ -988,7 +988,7 @@ impl eframe::App for WoodSketchApp {
             // on. They are areas, so they float above the page rather than behind it.
             self.about_window(&ctx);
             self.changes_window(&ctx);
-            self.feedback.show(&ctx, &self.doc, &self.graphics, self.files.last_error.as_deref());
+            self.feedback.show(&ctx, &self.doc, &self.graphics, self.files.last_error.as_deref(), self.crash_dir.as_deref());
             // A Cut List left open stays open: it is about the drawing underneath, which is
             // still there, and having it vanish on opening the Start page would be its own
             // small mystery.
@@ -1016,7 +1016,7 @@ impl eframe::App for WoodSketchApp {
         }
         self.about_window(&ctx);
         self.changes_window(&ctx);
-        self.feedback.show(&ctx, &self.doc, &self.graphics, self.files.last_error.as_deref());
+        self.feedback.show(&ctx, &self.doc, &self.graphics, self.files.last_error.as_deref(), self.crash_dir.as_deref());
 
         egui::CentralPanel::no_frame().show(ui, |ui| self.viewport.show(ui, frame, &mut self.doc, &mut self.tools));
     }

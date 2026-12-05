@@ -24,6 +24,7 @@ pub mod image;
 pub mod joinery;
 pub mod library;
 mod lines;
+pub mod logbook;
 mod model;
 pub mod movement;
 pub mod obj;

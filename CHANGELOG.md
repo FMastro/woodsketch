@@ -13,6 +13,11 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.11
+
+- **A problem report says what the graphics card actually said** - the app keeps a log
+  now, and a report carries the warnings and errors out of it instead of one bare headline.
+
 ## 0.2.10
 
 - **A finely detailed model keeps its detail when an assistant edits it** - a part drawn much

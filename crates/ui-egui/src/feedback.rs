@@ -113,7 +113,7 @@ impl FeedbackWindow {
     }
 
     /// The form. `graphics` is the card and driver; `last_error` the last error shown.
-    pub fn show(&mut self, ctx: &egui::Context, doc: &Document, graphics: &str, last_error: Option<&str>) {
+    pub fn show(&mut self, ctx: &egui::Context, doc: &Document, graphics: &str, last_error: Option<&str>, dir: Option<&std::path::Path>) {
         if !self.open {
             return;
         }
@@ -181,7 +181,12 @@ impl FeedbackWindow {
             let drawing = (!self.skip_drawing).then(|| Drawing::of(doc.scene()));
             let error = last_error.filter(|_| self.kind == Kind::Problem).map(|e| scrub(e, home.as_deref(), user.as_deref()));
             let crash = self.crash.as_ref().filter(|_| self.kind == Kind::Problem);
-            let text = details(&system, drawing.as_ref(), error.as_deref(), crash);
+            // Which run's log: a crash is reported at the *next* start, so the run worth
+            // reading is the one that ended, and `log-before.txt` is where it was put.
+            let log = (self.kind == Kind::Problem)
+                .then(|| dir.and_then(|d| woodsketch_doc::logbook::for_report(d, crash.is_some(), home.as_deref(), user.as_deref())))
+                .flatten();
+            let text = details(&system, drawing.as_ref(), error.as_deref(), crash, log.as_deref());
             ui.add_space(4.0);
             ui.label(t!("feedback-sent-with"));
             egui::Frame::group(ui.style()).show(ui, |ui| {

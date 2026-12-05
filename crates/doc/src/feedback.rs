@@ -283,7 +283,7 @@ pub fn scrub(text: &str, home: Option<&str>, user: Option<&str>) -> String {
 }
 
 /// The details that go with a report, as shown to the user and sent.
-pub fn details(system: &System, drawing: Option<&Drawing>, last_error: Option<&str>, crash: Option<&Crash>) -> String {
+pub fn details(system: &System, drawing: Option<&Drawing>, last_error: Option<&str>, crash: Option<&Crash>, log: Option<&str>) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "WoodSketch {}", system.version);
     let _ = writeln!(s, "System: {}", system.os);
@@ -301,6 +301,12 @@ pub fn details(system: &System, drawing: Option<&Drawing>, last_error: Option<&s
         for frame in &crash.frames {
             let _ = writeln!(s, "  from {frame}");
         }
+    }
+    // Last, because it is the longest and the least often read, and because a reader skimming
+    // for the version and the card should not have to scroll past it to find them.
+    if let Some(log) = log.filter(|l| !l.trim().is_empty()) {
+        let _ = writeln!(s, "Warnings and errors from the log:");
+        let _ = write!(s, "{log}");
     }
     s
 }
@@ -407,7 +413,7 @@ mod tests {
         };
         assert_eq!(Crash::from_text(&crash.to_text()), Some(crash.clone()));
         assert_eq!(crash.title(), "Crash: index out of bounds: the len is 3 but the index is 7");
-        let text = details(&System::here("0.1.47", "GPU", "Inches"), None, None, Some(&crash));
+        let text = details(&System::here("0.1.47", "GPU", "Inches"), None, None, Some(&crash), None);
         assert!(text.contains("Crashed (in 0.1.47): index out of bounds") && text.contains("  at crates/doc/src/model.rs:12:5"), "{text}");
         assert!(
             text.contains("  from woodsketch_doc::model::Model::push_pull (crates/doc/src/push_pull.rs:62:13)\n  from woodsketch_tools::Tools::key"),
@@ -497,12 +503,23 @@ mod tests {
         assert_eq!((drawing.joints, drawing.templates), (8, 1));
         assert_eq!(drawing.materials.get("solid wood"), Some(&1));
         let system = System::here("0.1.21", "NVIDIA RTX 4060 (Vulkan, driver 560)", "Inches");
-        let text = details(&system, Some(&drawing), Some("Something failed"), None);
+        let text = details(
+            &system,
+            Some(&drawing),
+            Some("Something failed"),
+            None,
+            Some(
+                "  [.. ERROR gpu] Validation Error
+",
+            ),
+        );
         assert!(
             text.contains("WoodSketch 0.1.21")
                 && text.contains("Graphics: NVIDIA")
                 && text.contains("8 joints")
-                && text.contains("Last error shown: Something failed"),
+                && text.contains("Last error shown: Something failed")
+                && text.contains("Warnings and errors from the log:")
+                && text.contains("Validation Error"),
             "{text}"
         );
         assert!(!text.contains("Cherry") && !text.contains("Leg"), "no names of materials or parts");

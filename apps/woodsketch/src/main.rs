@@ -9,6 +9,7 @@ use woodsketch_ui_egui::{WoodSketchApp, graphics};
 // Windows only: Velopack's install hooks, and the registry, exist nowhere else.
 #[cfg(windows)]
 mod fileassoc;
+mod logfile;
 mod releases;
 mod update;
 
@@ -36,9 +37,11 @@ fn main() -> eframe::Result {
     #[cfg(not(windows))]
     let mut installer = velopack::VelopackApp::build().set_auto_apply_on_startup(false);
     installer.run();
-    env_logger::init();
     // A crash is saved to the settings folder, and the next start offers to report it.
     let dir = eframe::storage_dir("WoodSketch");
+    // The log goes there too, because stderr is nowhere in a release build on Windows and
+    // everything logged was being thrown away, the graphics card's own words included (#32).
+    logfile::start(dir.as_deref(), woodsketch_ui_egui::updates::VERSION);
     if let Some(dir) = dir.clone() {
         woodsketch_ui_egui::crash::install(dir);
     }
