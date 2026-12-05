@@ -202,9 +202,17 @@ pub struct PartSpec {
     /// called "Stile": `name`s `Stile` and `Stile 2`, both `called` "Stile").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub called: Option<String>,
-    /// A material's `id`.
+    /// A material's `id`: what the part itself is painted, which is how a board is walnut.
     #[serde(default)]
     pub material: Option<String>,
+    /// A material's `id`: what its **faces** are painted, when every one of them is painted the
+    /// same. That is the other place paint can be, and where an imported model usually keeps it;
+    /// faces that say otherwise (`shape`'s own `material`) keep what they say. A part painted
+    /// this way and a part made of the material look alike and are not the same thing -- Entity
+    /// Info says so, "select all the walnut" tells them apart, and a drawing read back has to
+    /// give back the one it found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paint: Option<String>,
     /// `[length, width, thickness]`.
     pub size: [Length; 3],
     /// Its lowest corner (smallest x, y and z).
@@ -309,6 +317,11 @@ pub struct ShapeFace {
     pub outer: Vec<[f64; 3]>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holes: Vec<Vec<[f64; 3]>>,
+    /// What this one face is painted, by `id` (see `materials`), where the part's faces aren't
+    /// all painted alike -- which an imported model is full of. Left out, it takes the part's
+    /// `paint`, and failing that shows what the part is made of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<String>,
 }
 
 /// A turn about an axis: `{"axis": "z", "degrees": 90}` (counter-clockwise looking down the axis).
@@ -343,6 +356,11 @@ pub struct CopySpec {
     /// Its own tag, when it isn't the part's (`""` for none).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<String>,
+    /// What this copy itself is painted, when that isn't what the part is (`""` for nothing). A
+    /// copy is the part made again, so it starts out painted the same; this is for the one that
+    /// isn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<String>,
 }
 
 /// An edge profile on a part: `around` a face (its edges all round: `top`, `front`...), or `along`
@@ -440,6 +458,10 @@ pub struct GroupSpec {
     pub parts: Vec<String>,
     #[serde(default)]
     pub component: bool,
+    /// A material's `id`: what the group itself is painted. Everything inside it with no paint of
+    /// its own shows this, which is how a whole assembly is made oak in one go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<String>,
     /// The name it shows, when that isn't `name` (as for parts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub called: Option<String>,
@@ -729,10 +751,15 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
                 None
             }
             (Some(shape), true) => {
-                // A part has one material for the whole of it, so its faces carry no paint of
-                // their own, and its shape is in the part's own frame (always inches: the
-                // read-back writes it so, and nobody writes one by hand).
-                let raw: Vec<Raw> = shape.faces.iter().map(|f| Raw { outer: &f.outer, holes: &f.holes, paint: None }).collect();
+                // Its shape is in the part's own frame (always inches: the read-back writes it
+                // so, and nobody writes one by hand). A face may carry paint of its own, which is
+                // how an imported model is painted; `paint` below fills in the rest.
+                let raw: Vec<Raw> = shape
+                    .faces
+                    .iter()
+                    .enumerate()
+                    .map(|(k, f)| Raw { outer: &f.outer, holes: &f.holes, paint: material(&f.material, &format!("{what}: shape.faces[{k}]"), &mut errors) })
+                    .collect();
                 Some(raw_model(&raw, &[], 1.0).0)
             }
             (None, false) => match outline_model(&p.outline, &p.cutouts, if mm { 25.4 } else { 1.0 }, [l, w, t]) {
@@ -755,6 +782,23 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
             doc.edit_scene(|scene, _| {
                 if let Some(d) = scene.definition_mut(def) {
                     d.container.model = model;
+                }
+            });
+        }
+        // Paint on its faces, rather than on the part: the other place paint can be, and where an
+        // imported model keeps it. Every face that doesn't say otherwise, so a shape's own
+        // per-face materials stand and this fills in around them -- and after the shape, which
+        // replaces the model whole.
+        if let Some(name) = &p.paint
+            && let Some(coat) = material(&Some(name.clone()), &format!("{what}: paint"), &mut errors)
+            && let Some(def) = doc.scene().root.instance(id).map(|i| i.definition)
+        {
+            doc.edit_scene(|scene, _| {
+                if let Some(d) = scene.definition_mut(def) {
+                    let bare: Vec<crate::FaceId> = d.container.model.faces().filter(|(_, f)| f.material.is_none()).map(|(id, _)| id).collect();
+                    for face in bare {
+                        d.container.model.set_face_material(face, Some(coat));
+                    }
                 }
             });
         }
@@ -851,6 +895,13 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
                 let lo = lowest(&doc, copy);
                 place(&mut doc, copy, |t| DAffine3::from_translation(to - lo) * t);
                 doc.rename_instance(copy, p.called.as_deref().unwrap_or(&p.name));
+                // A copy is made from the part and starts out painted as the part is, so this
+                // only speaks where the copy is its own colour -- `""` for a copy of a painted
+                // part that isn't painted itself.
+                if let Some(name) = &c.material {
+                    let coat = if name.is_empty() { None } else { material(&Some(name.clone()), &what, &mut errors) };
+                    doc.paint(&[Entity::Instance(copy)], coat);
+                }
                 if named.insert(c.name.clone(), copy).is_some() {
                     errors.push(format!("{what}: another part or template is named \"{}\"; names must be unique.", c.name));
                 }
@@ -1066,6 +1117,9 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
         match doc.group_selection(if g.component { DefinitionKind::Component } else { DefinitionKind::Group }) {
             Some(id) => {
                 doc.rename_instance(id, g.called.as_deref().unwrap_or(&g.name));
+                if let Some(coat) = material(&g.material, &what, &mut errors) {
+                    doc.paint(&[Entity::Instance(id)], Some(coat));
+                }
                 if g.moves
                     && let Some(def) = doc.scene().root.instance(id).map(|i| i.definition)
                 {
@@ -1897,7 +1951,7 @@ mod tests {
     fn the_schema_describes_every_part_of_a_recipe() {
         let schema = schema();
         let text = schema.to_string();
-        for key in ["parts", "joints", "profiles", "templates", "groups", "copies", "reference", "turn", "guides", "loose"] {
+        for key in ["parts", "joints", "profiles", "templates", "groups", "copies", "reference", "turn", "guides", "loose", "paint"] {
             assert!(text.contains(&format!("\"{key}\"")), "{key}");
         }
         let part = &schema["$defs"]["PartSpec"];

@@ -15,6 +15,10 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.10
 
+- **An imported model doesn't come back white when an assistant edits it** - paint laid on one
+  face at a time is carried now, which on one deck is a million faces of it.
+- **A painted group comes back painted** - it used to come back bare, and so did a copy of a
+  painted part that you had left unpainted.
 - **An assistant won't edit a drawing that wouldn't come back the same** - opening one builds
   its recipe and measures what comes out, and says what would go: paint on single faces, reach
   that goes missing, marks that wouldn't come back.

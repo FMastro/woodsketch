@@ -11,9 +11,11 @@
 //! back 8 5/8" shallower with no note at all -- the wireframe that reached that deep was edges
 //! alone, which nothing had thought to mention. Then with that note in place the same drawing
 //! reported no losses and still came back white: 1,021,458 of its faces carry paint of their own,
-//! and a recipe part carries one material for the whole part, so there was nothing in the recipe
+//! and a recipe part carried one material for the whole part, so there was nothing in the recipe
 //! for the paint to be in -- and so nothing for a note to be written *from*. A measurement
 //! notices both; a list of known gaps notices neither until somebody has lost the drawing once.
+//! Both of those are carried now, which is what the measurement was for: it named the work, and
+//! it is what says the work is still done.
 //!
 //! It is affordable only because building stopped being quadratic (see
 //! [`crate::Document::start_building`]): rebuilding that 84 MB yard takes about a second now,
@@ -36,9 +38,13 @@ pub struct Facts {
     pub size: DVec3,
     /// Cut-list parts, counting copies.
     pub parts: usize,
-    /// Faces carrying paint of their own, at every placement. A recipe has nowhere to put these:
-    /// a part in one carries a single material, so each of them comes back bare.
+    /// Faces carrying paint of their own, at every placement. A recipe had nowhere to put these
+    /// and they all came back bare; it carries them now, and this is what proves it still does.
     pub painted: usize,
+    /// Groups and components carrying paint of their own, at every placement -- the other place
+    /// paint can be. Counted because it was the loss this measurement itself was blind to: a
+    /// painted group came back bare, no note said so, and no size or count moved.
+    pub objects: usize,
     /// Guides, dimensions and text, at every placement ([`Scene::guides_placed`]). A recipe
     /// carries the ones at the top level; the ones inside a group have nowhere to go.
     pub guides: usize,
@@ -49,24 +55,27 @@ pub fn facts(doc: &Document) -> Facts {
     let scene = doc.scene();
     let size = doc.bounds().map_or(DVec3::ZERO, |(lo, hi)| hi - lo);
     let parts = crate::cutlist::cut_list(scene).materials.iter().map(crate::cutlist::MaterialParts::part_count).sum();
-    let mut painted = 0;
-    paint_in(scene, &scene.root, 0, &mut painted);
-    Facts { size, parts, painted, guides: scene.guides_placed() }
+    let mut paint = (0, 0);
+    paint_in(scene, &scene.root, 0, &mut paint);
+    Facts { size, parts, painted: paint.0, objects: paint.1, guides: scene.guides_placed() }
 }
 
 /// Faces painted one at a time, counted once per placement -- what stands in the drawing, rather
 /// than what is written in it, so sharing one definition between two places (which is what
 /// [`crate::recipe_of::share_repeated_parts`] does, legitimately) doesn't read as a loss.
-fn paint_in(scene: &Scene, container: &Container, depth: usize, painted: &mut usize) {
-    *painted += container.model.faces().filter(|(_, f)| f.material.is_some()).count();
+fn paint_in(scene: &Scene, container: &Container, depth: usize, found: &mut (usize, usize)) {
+    found.0 += container.model.faces().filter(|(_, f)| f.material.is_some()).count();
     // A drawing can't hold a group inside itself, but a hand-edited file could say so, and
     // counting is not worth a stack overflow.
     if depth >= 64 {
         return;
     }
     for (_, instance) in container.instances() {
+        if instance.material.is_some() {
+            found.1 += 1;
+        }
         if let Some(def) = scene.definition(instance.definition) {
-            paint_in(scene, &def.container, depth + 1, painted);
+            paint_in(scene, &def.container, depth + 1, found);
         }
     }
 }
@@ -92,14 +101,15 @@ pub fn compare(before: &Facts, after: &Facts) -> Vec<String> {
     }
     match before.painted.cmp(&after.painted) {
         std::cmp::Ordering::Equal => {}
-        std::cmp::Ordering::Greater if before.painted - after.painted == 1 => {
-            said.push("one face is painted on its own, and a part in a recipe carries one material for the whole part, so it comes back bare".to_string());
-        }
-        std::cmp::Ordering::Greater => said.push(format!(
-            "{} faces are painted one at a time, and a part in a recipe carries one material for the whole part, so they come back bare",
-            before.painted - after.painted
-        )),
+        std::cmp::Ordering::Greater if before.painted - after.painted == 1 => said.push("one face is painted on its own and comes back bare".to_string()),
+        std::cmp::Ordering::Greater => said.push(format!("{} faces are painted one at a time and come back bare", before.painted - after.painted)),
         std::cmp::Ordering::Less => said.push(format!("{} faces come back painted that aren't painted now", after.painted - before.painted)),
+    }
+    match before.objects.cmp(&after.objects) {
+        std::cmp::Ordering::Equal => {}
+        std::cmp::Ordering::Greater if before.objects - after.objects == 1 => said.push("one group is painted and comes back bare".to_string()),
+        std::cmp::Ordering::Greater => said.push(format!("{} groups and components are painted and come back bare", before.objects - after.objects)),
+        std::cmp::Ordering::Less => said.push(format!("{} come back painted that aren't painted now", after.objects - before.objects)),
     }
     match before.guides.cmp(&after.guides) {
         std::cmp::Ordering::Equal => {}
@@ -147,12 +157,15 @@ mod tests {
         assert_eq!(differences(&doc, &recipe), Vec::<String>::new());
     }
 
-    /// The loss nothing leaves a note about: a face painted on its own. A recipe part carries one
-    /// material for the whole part, so there is nowhere in the recipe for that paint to be, and
-    /// the read-back has nothing to report -- the drawing simply comes back bare. Measuring it is
-    /// the only way to know.
+    /// The loss nothing ever left a note about, because there was nothing in the recipe for the
+    /// paint to be in and so nothing for a note to be written *from*: a face painted on its own.
+    /// Measuring it is what found it, and a recipe carries it now -- `shape`'s own `material` per
+    /// face, or `paint` where every face is alike.
+    ///
+    /// Painting one face and painting the whole board are different things that look the same, so
+    /// what is checked is that each comes back as itself rather than as the other.
     #[test]
-    fn paint_on_one_face_is_lost_with_nothing_said_until_it_is_measured() {
+    fn paint_on_one_face_comes_back_on_that_face_and_not_on_the_board() {
         let mut doc = Document::default();
         let board = board_at(&mut doc, 0.0, 24.0);
         let walnut = doc.edit_scene(|scene, _| scene.add_material(Material::new("Walnut", [90, 60, 40], MaterialKind::SolidWood, true)));
@@ -163,10 +176,43 @@ mod tests {
         assert_eq!(facts(&doc).painted, 1, "one face carries paint of its own");
 
         let (recipe, notes) = crate::recipe_of::from_document(&doc);
-        assert!(notes.is_empty(), "the read-back has nothing to say about it: {notes:?}");
-        let said = differences(&doc, &recipe);
-        assert_eq!(said.len(), 1, "{said:?}");
-        assert_eq!(said[0], "one face is painted on its own, and a part in a recipe carries one material for the whole part, so it comes back bare");
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(recipe.parts[0].material, None, "the board itself is made of nothing in particular");
+        assert_eq!(recipe.parts[0].paint, None, "and isn't painted all over");
+        let shape = recipe.parts[0].shape.as_ref().expect("its own faces, so each can say what it is painted");
+        assert_eq!(shape.faces.iter().filter(|f| f.material.is_some()).count(), 1, "the one painted face");
+        assert_eq!(differences(&doc, &recipe), Vec::<String>::new());
+    }
+
+    /// The other side of it: a board painted all over keeps its paint on its faces rather than
+    /// coming back as a board *made of* walnut, and says it once instead of once per face.
+    #[test]
+    fn a_board_painted_all_over_says_so_once_and_stays_painted_rather_than_made_of_it() {
+        let mut doc = Document::default();
+        let board = board_at(&mut doc, 0.0, 24.0);
+        let walnut = doc.edit_scene(|scene, _| scene.add_material(Material::new("Walnut", [90, 60, 40], MaterialKind::SolidWood, true)));
+        assert!(doc.enter(board), "into the board's group");
+        let faces: Vec<Entity> = doc.container().model.faces().map(|(id, _)| Entity::Face(id)).collect();
+        assert_eq!(doc.paint(&faces, Some(walnut)), 6);
+        doc.exit();
+        assert_eq!(facts(&doc).painted, 6);
+
+        let (recipe, _) = crate::recipe_of::from_document(&doc);
+        assert_eq!(recipe.parts[0].paint.as_deref(), Some("walnut"), "said once, for all six faces");
+        assert_eq!(recipe.parts[0].material, None, "it is painted walnut, not made of walnut");
+        assert!(recipe.parts[0].shape.is_none(), "and is still written as a box");
+        assert_eq!(differences(&doc, &recipe), Vec::<String>::new());
+
+        // And a board that really is made of walnut comes back that way, not painted.
+        let mut made = Document::default();
+        let plank = board_at(&mut made, 0.0, 24.0);
+        let walnut = made.edit_scene(|scene, _| scene.add_material(Material::new("Walnut", [90, 60, 40], MaterialKind::SolidWood, true)));
+        assert_eq!(made.paint(&[Entity::Instance(plank)], Some(walnut)), 1);
+        assert_eq!(facts(&made).painted, 0, "nothing is painted face by face");
+        let (recipe, _) = crate::recipe_of::from_document(&made);
+        assert_eq!(recipe.parts[0].material.as_deref(), Some("walnut"));
+        assert_eq!(recipe.parts[0].paint, None);
+        assert_eq!(differences(&made, &recipe), Vec::<String>::new());
     }
 
     /// The back yard's shape: bare lines reaching past everything with faces. The read-back
@@ -204,8 +250,8 @@ mod tests {
 
     #[test]
     fn a_drawing_that_comes_back_shorter_says_by_how_much_and_which_way() {
-        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0, guides: 33 };
-        let after = Facts { size: DVec3::new(12.0, 377.0 - 8.625, 40.0), parts: 656, painted: 0, guides: 33 };
+        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0, objects: 0, guides: 33 };
+        let after = Facts { size: DVec3::new(12.0, 377.0 - 8.625, 40.0), parts: 656, painted: 0, objects: 0, guides: 33 };
         let said = compare(&before, &after);
         assert_eq!(said.len(), 2, "{said:?}");
         assert_eq!(said[0], "it comes back 8 5/8\" shorter along green (368 3/8\" where the drawing is 377\")");
@@ -216,14 +262,14 @@ mod tests {
     /// so they are counted in their own right or nothing would notice them going.
     #[test]
     fn the_marks_on_a_drawing_are_counted_because_no_other_number_moves_when_they_go() {
-        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0, guides: 33 };
+        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0, objects: 0, guides: 33 };
         let after = Facts { guides: 0, ..before };
         assert_eq!(compare(&before, &after), ["33 guides, dimensions and pieces of text come back missing"]);
     }
 
     #[test]
     fn a_sixty_fourth_is_near_enough_to_say_nothing() {
-        let before = Facts { size: DVec3::new(12.0, 24.0, 1.0), parts: 1, painted: 0, guides: 0 };
+        let before = Facts { size: DVec3::new(12.0, 24.0, 1.0), parts: 1, painted: 0, objects: 0, guides: 0 };
         let after = Facts { size: DVec3::new(12.0, 24.0 + CLOSE / 2.0, 1.0), ..before };
         assert_eq!(compare(&before, &after), Vec::<String>::new());
     }

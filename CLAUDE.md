@@ -423,18 +423,38 @@ measuring it would refuse an edit that doesn't lose it.
 **And a list of known gaps is not the guard, only the first half of it.** `doc::roundtrip`
 is the second: `open` builds the recipe it has just read and measures the drawing that comes out
 against the one that went in -- overall size, cut-list parts, faces carrying paint of their own,
-guides and dimensions and text at every placement (`roundtrip::facts`, `compare`, `differences`;
-`CLOSE` is a sixty-fourth, so re-cut joints don't cry wolf) -- and `mcp::why_not_edit` refuses on
-either half. It exists because the first
-half was twice not enough on the same drawing: the bare edges were a note nobody had written,
-and then with that note in place the deck reported no losses at all and still came back white,
-because 1,021,458 of its faces are painted one at a time and a recipe part carries one material
-for the whole part, so there is nothing for a note to be written *from*. Measuring that deck is
-also what turned up the loose geometry: one line, at the top level, in no group. The two halves catch
-different things and both are needed: a note names a cause the measurement can't see (loose
-faces inside the reach of the parts around them change no number at all), and the measurement
-catches the loss nobody thought of. It is affordable only because building stopped being
+groups and components carrying paint of their own, guides and dimensions and text, each at every
+placement (`roundtrip::facts`, `compare`, `differences`; `CLOSE` is a sixty-fourth, so re-cut
+joints don't cry wolf) -- and `mcp::why_not_edit` refuses on either half. It exists because the
+first half was twice not enough on the same drawing: the bare edges were a note nobody had
+written, and then with that note in place the deck reported no losses at all and still came back
+white, because 1,021,458 of its faces were painted one at a time and a recipe part carried one
+material for the whole part, so there was nothing for a note to be written *from*. Measuring that
+deck is also what turned up the loose geometry: one line, at the top level, in no group. The two
+halves catch different things and both are needed: a note names a cause the measurement can't see
+(loose faces inside the reach of the parts around them change no number at all), and the
+measurement catches the loss nobody thought of. Every one of those three is carried now, which is
+what a measurement is *for*: it named the work, and it is what says the work is still done.
+**It counts painted groups because it once didn't**, and a painted group came back bare with no
+note, no size change and no part count change -- the measurement's own blind spot, found by
+reading its list and asking what paint it wasn't looking at. It is affordable only because building stopped being
 quadratic -- `open` on that 84 MB deck takes a second, rebuild included.
+**Paint sits in one of two places and a recipe says which.** `Instance::material` is what a
+board is *made of*; `Face::material` is paint laid on face by face, which is how a SketchUp model
+arrives -- 1,021,458 of one deck's faces. They look identical on screen and are not the same
+thing (Entity Info says which, `Document::select_painted` tells them apart), so writing one as
+the other is a loss even where nothing looks different. `PartSpec::material` is the first and
+`PartSpec::paint` the second, and the read-back no longer takes a face's colour for the part's.
+Which one `recipe_of` writes is decided by asking the faces: the distinct `Option<MaterialId>`
+over them. One answer means `paint`, said once however many faces there are (one deck definition
+has 4,803); more than one has to be said face by face, which only `ShapeFace::material` has room
+for, so such a part is written as its own faces even where an outline would have described its
+shape. A profiled part is the one place it still goes, since there the recipe says the profile
+and the faces are the build's to cut; that is a note. `GroupSpec::material` and
+`CopySpec::material` are the same story one level out -- a group painted in one go, and the copy
+of a painted part that was left bare (a copy is built from the part, so it comes out painted the
+same unless it says `""`).
+
 `recipe_of::share_repeated_parts` is the other half of the size story: separate definitions holding the same
 geometry and called the same thing (what a SketchUp model is full of, since copying a group there
 copies its geometry) are written once with the rest as copies, which took that recipe from 250 MB

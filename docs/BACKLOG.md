@@ -23,7 +23,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 2 | Joinery | 71 | Closes gaps in the core woodworking feature |
 | 3 | Templates | 134 | Fast wins on the built-in templates; the parametric ones are in |
 | 4 | Drawers, doors and hardware | 84 | Rounds out cabinets |
-| 5 | Agent-ready | 27 | An imported model comes back white; and nothing is packaged for Claude |
+| 5 | Agent-ready | 21 | Nothing is packaged for Claude; and an imported model nearly round-trips |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
 | 8 | Importing | 238 | DWG/DXF first; then more of what people already have |
@@ -37,7 +37,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1427** | |
+| | **All** | **1421** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -168,7 +168,13 @@ carrying their own paint), so a loss nobody thought of in advance is caught and 
 than discovered in somebody's file. Geometry in no group -- a face nobody has grouped yet,
 setting-out lines, an imported wireframe -- is carried as `Recipe::loose` and comes back loose
 rather than as parts, since a part is a group and would put rows in somebody's cut list that
-aren't in their drawing. And somebody's setting-out survives: guides, dimensions and text are
+aren't in their drawing. And paint comes back where it was: `Instance::material` (what a board
+is made of) and `Face::material` (paint laid on face by face, how an imported model arrives) look
+alike and are not the same thing, and a recipe says which -- `PartSpec::paint` for a part painted
+all over, `ShapeFace::material` for one painted unevenly, and the same again for a group painted
+in one go and for the copy of a painted part that was left bare. On the imported deck that is
+1,021,458 painted faces where every one of them used to come back bare. And somebody's
+setting-out survives: guides, dimensions and text are
 carried on the drawing, on a group and on a part (`Recipe::guides`, in the part's own frame and on
 its definition, so a copy is marked out the way a copy is cut), which on that imported deck is all
 40 of them where it was losing every one. Whether marks are put away is not in a recipe either,
@@ -182,12 +188,15 @@ so an edit carries that over as it carries the camera and the axes.
    `Componente#9` (a two-light window, 2000 x 1600) reads 150 mm thick and comes back 80: two
    of its 26 vertices are on no face, and the bare edges reaching them stand 35 mm proud either
    side.
-2. [8] Recipes carry paint on single faces, so an imported model edited through the MCP server
-   doesn't come back white. A part in a recipe carries one material for the whole part, which is
-   right for a board and wrong for everything a SketchUp model arrives as: 1,021,458 of one
-   deck's faces are painted one at a time, and a rebuild leaves every one of them bare. The
-   materials themselves survive and so does what each part is painted; it is the per-face paint
-   that has nowhere to go. The biggest single reason an imported drawing can't be edited.
+2. [2] A part's faces come back one for one. On that same deck 154 of its 1,094,057 faces go
+   missing in a rebuild -- a face written as part of a `shape` that `recipe::raw_model` doesn't
+   make again -- which is now the only thing between it and an assistant being able to edit it,
+   the bare edges above aside. Not degenerate geometry: every face of every definition builds
+   back from its corners alone when checked on its own, so the loss is in the frame a part's
+   shape is written in (`recipe_of`'s `to_local` and its rounding) or in a part written as an
+   outline whose faces the build makes differently. `raw_model` hands back the faces it couldn't
+   make and the part's shape **throws that list away**, where the loose-geometry path reports it;
+   start there.
 3. [1] Recipes carry a mark inside a template or a parametric component. Guides, dimensions
    and text are carried everywhere else now -- on the drawing, on a group and on a part -- but a
    template and a parametric component are written as their sizes, and a mark somebody drew

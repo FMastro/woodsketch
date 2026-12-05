@@ -142,6 +142,12 @@ Lumber, Cedar Lumber, Pressure-Treated Lumber (dimensional lumber: 2x4s and such
 - `free_to_move`: true for a solid top held by tabletop buttons or slotted screws, so the wood
   movement check knows it can move.
 - `grain`: `length` (the default) or `width`; `cut`: `flat_sawn` or `quartersawn`.
+- `paint`: what its **faces** are painted, where that isn't what the part is made of. Paint sits
+  in one of two places and they look alike: `material` is the paint on the part, which is how a
+  board is walnut, and `paint` is on every one of its faces, which is where an imported model
+  keeps it. Entity Info says which, "select all the walnut" tells them apart, and reading a
+  drawing back gives back the one it found. Faces painted *differently* say so one at a time,
+  on `shape`'s own faces.
 - `turn`: `{ "axis": "y", "degrees": -45 }` turns it about that axis through `at` (its lowest
   corner before turning): a brace, a splayed leg. Positive is counter-clockwise looking down the axis.
   A list turns it about each in order, for a compound angle (a leg splayed two ways):
@@ -157,12 +163,15 @@ Lumber, Cedar Lumber, Pressure-Treated Lumber (dimensional lumber: 2x4s and such
   build sheets measure from them.
 - `copies`: `[{ "name": "Leg 2", "at": [20, 0, 0], "turn": 90 }]` places more of the same part
   (a component: a joint or profile made on one is on all), each turned about z, then put at
-  its lowest corner. Joints name each copy. A copy takes the part's tag, or its own `tag`.
+  its lowest corner. Joints name each copy. A copy takes the part's tag and paint, or its own
+  `tag` and `material` (`""` for a copy of a painted part that isn't painted itself).
 - `shape`: a part more shaped than an outline can say (chamfers, a taper in thickness, cuts made
   by hand) keeps its faces here: `{ "faces": [{ "outer": [[x, y, z], ...], "holes": [...] }] }`, in its own frame
   (x along its length, y its width, z its thickness, from its box's corner; each outline wound
   around the face's front). Reading a drawing back writes it, so changing other parts (or moving
-  this one) keeps the shape; `size` is then just its box.
+  this one) keeps the shape; `size` is then just its box. A face takes a `material` of its own,
+  which is how a part painted unevenly is said: `{ "outer": [...], "material": "grey" }`. Where
+  every face is painted alike, use the part's `paint` instead and don't repeat it per face.
 ### profiles
 
 `{ "part": "Top", "profile": "roundover", "size": 0.25, "around": "top" }` rounds over every edge
@@ -275,7 +284,9 @@ has edited by hand refuses to rebuild until told twice, so read it back before y
 `{ "name": "Case", "parts": ["Left side", "Right side"], "component": false }`, made last (joints
 are made between parts side by side first). A group's parts can be templates' names too.
 Groups and templates take a `tag` too. `"moves": true` marks a group that's a drawer or a door,
-so the wood movement check doesn't hold its parts against the case's.
+so the wood movement check doesn't hold its parts against the case's. A group takes a `material`
+of its own: everything inside it with no paint of its own shows that, which is how a whole
+assembly is made oak in one go.
 
 To group parts that are already drawn, use `add_group` with their names rather than rebuilding
 the recipe: `build` replaces the drawing and lets go of its file, so the app stops following the

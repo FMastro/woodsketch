@@ -679,12 +679,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The loss nothing left a note about. A drawing whose faces are painted one at a time reads
-    /// back clean -- there is no note to write, because a recipe part carries one material and so
-    /// has nowhere for that paint to be -- and comes back white. `open` builds the recipe and
-    /// measures what comes out, which is the only guard that could have caught this.
+    /// The measurement is a guard in its own right, not a second opinion on the notes. Paint on
+    /// single faces is the case it was written for -- it read back with nothing to say, because a
+    /// recipe part carried one material and so had nowhere for that paint to be, and the drawing
+    /// came back white. A recipe carries it now, and what is left is the part a recipe describes
+    /// by its *profile* rather than by its faces: there the faces are the build's to cut, so
+    /// their paint has nowhere to go. `open` builds the recipe and measures what comes out, and
+    /// refuses on what it finds.
     #[test]
-    fn a_loss_no_note_knows_about_is_measured_and_refused() {
+    fn a_difference_the_recipe_cant_carry_is_measured_and_refused() {
         let dir = std::env::temp_dir().join(format!("woodsketch-mcp-measured-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("a place to write");
@@ -704,6 +707,18 @@ mod tests {
                 None,
             )
             .expect("a board");
+        // A roundover run along its top edges, so the recipe says the profile and the build cuts
+        // the faces again.
+        assert!(
+            doc.profile_edges(
+                board,
+                woodsketch_doc::profile::Profile::Roundover,
+                0.25,
+                woodsketch_doc::profile::Edges::AroundFace { axis: 2, positive: true, sides: [true, true, true, true] },
+            )
+            .is_ok(),
+            "profiled"
+        );
         let walnut =
             doc.edit_scene(|scene, _| scene.add_material(woodsketch_doc::Material::new("Walnut", [90, 60, 40], woodsketch_doc::MaterialKind::SolidWood, true)));
         assert!(doc.enter(board));
@@ -712,14 +727,11 @@ mod tests {
         doc.exit();
         woodsketch_doc::file::save(doc.scene(), &path).unwrap();
 
-        // Nothing is wrong with the read-back, and the drawing still can't be edited.
-        let (_, notes) = woodsketch_doc::recipe_of::from_document(&doc);
-        assert!(notes.is_empty(), "no note says this: {notes:?}");
         let mut session = Session::default();
         let opened = call_tool(&mut session, 1, "open", json!({ "path": path.to_string_lossy() }));
         let told = said(&opened).to_owned();
         assert!(told.contains("not edited"), "{told}");
-        assert!(told.contains("painted on its own"), "it says what the measurement found: {told}");
+        assert!(told.contains("painted on its own and comes back bare"), "it says what the measurement found: {told}");
         let refused = call_tool(&mut session, 2, "change_part", json!({ "name": "Board", "changes": { "size": [30, 10, 0.75] } }));
         assert_eq!(refused["isError"], true, "{refused}");
         let _ = std::fs::remove_dir_all(&dir);

@@ -108,7 +108,9 @@ fn share_repeated_parts(recipe: &mut Recipe) {
             Some(&index) => {
                 let tag = (part.tag != keep[index].tag).then(|| part.tag.clone().unwrap_or_default());
                 let mut copies = part.copies;
-                keep[index].copies.push(CopySpec { name: part.name, at: part.at, turn: 0.0, tag });
+                // Paint is part of what is compared above, so these two are painted alike and
+                // the copy has nothing of its own to say.
+                keep[index].copies.push(CopySpec { name: part.name, at: part.at, turn: 0.0, tag, material: None });
                 keep[index].copies.append(&mut copies);
             }
             None => {
@@ -243,6 +245,7 @@ impl Reader<'_> {
                         name: name.clone(),
                         parts: members,
                         component: def.kind == DefinitionKind::Component,
+                        material: instance.material.and_then(|m| self.materials.get(&m).cloned()),
                         called,
                         tag: self.tag_name(instance.tag),
                         moves: def.moves,
@@ -255,9 +258,10 @@ impl Reader<'_> {
             // Faces of its own and groups inside: its faces as a part, in a group with what's inside.
             if def.container.instances().next().is_some() {
                 let inner: Vec<(InstanceId, DAffine3)> = def.container.instances().map(|(id, i)| (id, i.transform)).collect();
-                let paint = instance.material.or_else(|| def.container.model.faces().next().and_then(|(_, f)| f.material));
                 let mut members = Vec::new();
-                if let Some(part) = self.part(instance.definition, placed, paint, None) {
+                // The material is on this placement, which is the group below, not on the faces
+                // that come out as a part.
+                if let Some(part) = self.part(instance.definition, placed, None, None) {
                     members.push(part.name.clone());
                     self.parts.push(Placed { definition: instance.definition, world: placed, name: part.name.clone() });
                     self.recipe.parts.push(part);
@@ -270,6 +274,7 @@ impl Reader<'_> {
                         name: name.clone(),
                         parts: members,
                         component: def.kind == DefinitionKind::Component,
+                        material: instance.material.and_then(|m| self.materials.get(&m).cloned()),
                         called,
                         tag: self.tag_name(instance.tag),
                         moves: def.moves,
@@ -290,13 +295,20 @@ impl Reader<'_> {
                 // Its own tag, if not the part's (`""`: none, where the part has one).
                 let own = self.tag_name(instance.tag);
                 let tag = (own != self.recipe.parts[index].tag).then(|| own.unwrap_or_default());
-                self.recipe.parts[index].copies.push(CopySpec { name: name.clone(), at: length3(lo), turn, tag });
+                // And its own paint, if it isn't the part's: a copy is built from the part and
+                // comes out painted the same, so an unpainted copy of a painted part has to say so.
+                let coat = instance.material.and_then(|m| self.materials.get(&m).cloned());
+                let material = (coat != self.recipe.parts[index].material).then(|| coat.unwrap_or_default());
+                self.recipe.parts[index].copies.push(CopySpec { name: name.clone(), at: length3(lo), turn, tag, material });
                 self.parts.push(Placed { definition: instance.definition, world: placed, name: name.clone() });
                 names.push(name);
                 continue;
             }
-            let paint = instance.material.or_else(|| def.container.model.faces().next().and_then(|(_, f)| f.material));
-            if let Some(part) = self.part(instance.definition, placed, paint, instance.tag) {
+            // The part's own material, and nothing read off its faces: the faces are written as
+            // the part's `paint` now, and taking the first face's colour for the part would turn
+            // a painted face into a painted board -- which looks the same and isn't, and which is
+            // what made an imported deck come back with its million painted faces bare.
+            if let Some(part) = self.part(instance.definition, placed, instance.material, instance.tag) {
                 first.insert(instance.definition, (self.recipe.parts.len(), placed));
                 names.push(part.name.clone());
                 self.parts.push(Placed { definition: instance.definition, world: placed, name: part.name.clone() });
@@ -334,7 +346,22 @@ impl Reader<'_> {
         // A recipe part is a box; one shaped otherwise (angled ends, curves, cuts made by hand)
         // keeps its own faces as its shape. (A profile the recipe makes again doesn't count.)
         let boxy = !flat && model.faces().count() == 6 && model.faces().all(|(_, f)| f.normal.abs().max_element() > 1.0 - 1e-6);
-        let shaped = !boxy && !scene.profiles.iter().any(|p| p.part == definition);
+        // Where the paint is. A part carries one material and that is right for a board, which is
+        // *made of* walnut; an imported model paints the faces instead, and the two look alike
+        // and are not the same thing. So the faces are asked what they say, and the answer
+        // decides how the part is written: all of them alike is `paint`, however many there are,
+        // and anything else has to be said face by face, which only a `shape` has room for.
+        let coats: HashSet<Option<MaterialId>> = model.faces().map(|(_, f)| f.material).collect();
+        let per_face = coats.len() > 1;
+        let profiled = scene.profiles.iter().any(|p| p.part == definition);
+        let own = !per_face && !profiled;
+        let shaped = (!boxy || per_face) && !profiled;
+        // A profiled part is the one place paint on faces still goes: the recipe says the profile
+        // and lets the build cut it again, so the faces are not the recipe's to describe and
+        // there is nowhere to hang their paint. Said rather than dropped quietly.
+        if profiled && coats.iter().any(Option::is_some) {
+            self.notes.push(format!("{}: paint on the faces of a part with an edge profile, which a recipe can't carry. Left out.", def.name));
+        }
         let rotation = DMat3::from_cols(world.matrix3.x_axis / scale.x, world.matrix3.y_axis / scale.y, world.matrix3.z_axis / scale.z);
         let (along, across) = (rotation * DVec3::AXES[l], rotation * DVec3::AXES[w]);
         let name = self.unique(&def.name);
@@ -387,11 +414,21 @@ impl Reader<'_> {
                 }
                 points
             };
-            let faces: Vec<ShapeFace> =
-                model.faces().map(|(_, f)| ShapeFace { outer: ring(&f.outer), holes: f.holes.iter().map(|h| ring(h)).collect() }).collect();
+            let faces: Vec<ShapeFace> = model
+                .faces()
+                .map(|(_, f)| ShapeFace {
+                    outer: ring(&f.outer),
+                    holes: f.holes.iter().map(|h| ring(h)).collect(),
+                    // Only where they differ; alike, they are the part's `paint` below and are
+                    // not repeated once per face (one deck definition has 4,803 of them).
+                    material: per_face.then(|| f.material.and_then(|m| self.materials.get(&m).cloned())).flatten(),
+                })
+                .collect();
             // (An outline only if it builds back: a loop that touches itself doesn't. A flat
             // thing has no thickness to cut an outline through, so it is always its faces.)
-            match extruded(&faces, size[2]).filter(|_| !flat).filter(|(o, c)| crate::recipe::outline_model(o, c, 1.0, size).is_ok()) {
+            // An outline has one face list and no room for paint face by face, so a part painted
+            // unevenly keeps its own faces even where an outline would have described its shape.
+            match extruded(&faces, size[2]).filter(|_| !flat && !per_face).filter(|(o, c)| crate::recipe::outline_model(o, c, 1.0, size).is_ok()) {
                 Some((o, c)) => (outline, cutouts) = (o, c),
                 None => shape = Some(Shape { faces }),
             }
@@ -404,6 +441,10 @@ impl Reader<'_> {
             called: (name != def.name).then(|| def.name.clone()),
             name,
             material: paint.and_then(|m| self.materials.get(&m).cloned()),
+            // Painted all over with one material: said once rather than on every face. (`own` is
+            // false when the faces differ, so this and their own materials never both speak, and
+            // false for a profiled part, whose geometry the recipe makes again.)
+            paint: own.then(|| coats.iter().next().copied().flatten().and_then(|m| self.materials.get(&m).cloned())).flatten(),
             size: size.map(|v| Length::Number(round(v))),
             at: length3(at),
             length: ["x", "y", "z"][length_axis].into(),
@@ -1263,6 +1304,86 @@ mod tests {
         // And measured, because a note alone was twice not enough.
         let said = crate::roundtrip::differences(&doc, &read);
         assert!(said.contains(&"4 guides, dimensions and pieces of text come back missing".to_string()), "{said:?}");
+    }
+
+    /// A copy of a painted part that isn't painted itself. A copy is the part made again, so it
+    /// comes out painted the way the part is; the one that was left bare has to say so, or it
+    /// comes back the colour of its neighbour.
+    #[test]
+    fn a_copy_painted_differently_from_the_part_says_so() {
+        use glam::DVec3;
+        let mut doc = Document::default();
+        let board = |doc: &mut Document, x: f64| {
+            doc.add_board(
+                &crate::board::Board { origin: DVec3::new(x, 0.0, 0.0), length_dir: DVec3::X, width_dir: DVec3::Y, length: 24.0, width: 6.0, thickness: 0.75 },
+                None,
+            )
+            .expect("a board")
+        };
+        let first = board(&mut doc, 0.0);
+        let walnut = doc.edit_scene(|scene, _| scene.add_material(crate::Material::new("Walnut", [90, 60, 40], MaterialKind::SolidWood, true)));
+        assert_eq!(doc.paint(&[crate::Entity::Instance(first)], Some(walnut)), 1);
+        // The same board again 30" along -- one definition, two placements, which is what a
+        // recipe writes as a part and its copy -- and this one left bare.
+        let made =
+            doc.transform_entities(&[crate::Entity::Instance(first)], &[glam::DAffine3::from_translation(DVec3::new(30.0, 0.0, 0.0))], true).expect("copied");
+        let Some(crate::Entity::Instance(second)) = made.first().copied() else { panic!("an instance") };
+        assert_eq!(doc.paint(&[crate::Entity::Instance(second)], None), 1);
+        assert_eq!(crate::roundtrip::facts(&doc).objects, 1, "one of the two is painted");
+
+        let (read, notes) = from_document(&doc);
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(read.parts.len(), 1, "one part and a copy of it");
+        assert_eq!(read.parts[0].material.as_deref(), Some("walnut"));
+        assert_eq!(read.parts[0].copies[0].material.as_deref(), Some(""), "the copy says it is painted with nothing");
+
+        let again = build(&read).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(crate::roundtrip::facts(&again).objects, 1, "and still only one of them is painted");
+        assert_eq!(crate::roundtrip::differences(&doc, &read), Vec::<String>::new());
+    }
+
+    /// A painted group. This was the loss the round-trip measurement was itself blind to: the
+    /// group's own material went, no note said so, and no size, part count or painted face moved,
+    /// so the drawing came back by every number the same and with two bare boards where there had
+    /// been two walnut ones. It is carried now, and counted, so the same thing can't happen twice.
+    #[test]
+    fn a_painted_group_comes_back_painted_and_is_counted_so_it_cant_go_quietly() {
+        use glam::DVec3;
+        let mut doc = Document::default();
+        let mut boards = Vec::new();
+        for y in [0.0, 8.0] {
+            boards.push(crate::Entity::Instance(
+                doc.add_board(
+                    &crate::board::Board {
+                        origin: DVec3::new(0.0, y, 0.0),
+                        length_dir: DVec3::X,
+                        width_dir: DVec3::Y,
+                        length: 24.0,
+                        width: 6.0,
+                        thickness: 0.75,
+                    },
+                    None,
+                )
+                .expect("a board"),
+            ));
+        }
+        doc.selection_mut().extend(boards);
+        let group = doc.group_selection(DefinitionKind::Group).expect("grouped");
+        doc.rename_instance(group, "Frame");
+        let walnut = doc.edit_scene(|scene, _| scene.add_material(crate::Material::new("Walnut", [90, 60, 40], MaterialKind::SolidWood, true)));
+        assert_eq!(doc.paint(&[crate::Entity::Instance(group)], Some(walnut)), 1);
+        assert_eq!(crate::roundtrip::facts(&doc).objects, 1, "one thing in the drawing is painted");
+
+        let (read, notes) = from_document(&doc);
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(read.groups[0].material.as_deref(), Some("walnut"), "the group's own paint");
+        assert!(read.parts.iter().all(|p| p.material.is_none() && p.paint.is_none()), "and not moved onto the boards inside it");
+
+        let again = build(&read).unwrap_or_else(|e| panic!("{e:?}"));
+        let painted: Vec<&str> =
+            again.scene().root.instances().filter_map(|(_, i)| i.material).filter_map(|m| again.scene().material(m).map(|m| m.name.as_str())).collect();
+        assert_eq!(painted, ["Walnut"], "the group comes back walnut");
+        assert_eq!(crate::roundtrip::differences(&doc, &read), Vec::<String>::new());
     }
 
     /// A flat thing is carried, not dropped. Imported models are full of them -- 2D trees,
