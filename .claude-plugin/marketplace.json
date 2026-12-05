@@ -1,0 +1,15 @@
+{
+  "name": "woodsketch",
+  "description": "The WoodSketch plugin: design furniture and woodworking projects with Claude.",
+  "owner": {
+    "name": "Fred Mastropasqua",
+    "url": "https://woodsketch.net"
+  },
+  "plugins": [
+    {
+      "name": "woodsketch",
+      "source": "./plugin/woodsketch",
+      "description": "Design furniture and woodworking projects in WoodSketch: build a piece from a recipe, cut joinery, read a cut list, check wood movement, and render it."
+    }
+  ]
+}

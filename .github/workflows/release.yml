@@ -61,15 +61,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, channel: win-x64, runtime: win-x64, exe: woodsketch.exe, cli: woodsketch-cli.exe }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, channel: win-x64, runtime: win-x64, exe: woodsketch.exe, cli: woodsketch-cli.exe, mcpb: win32 }
           # Built on the Arm runners rather than cross-compiled: `ring` wants a C toolchain for
           # the target. Both labels are free for public repositories. Signing there needs
           # DOTNET_ROOT_X64, which a step below sets; see "Signing on Windows on Arm".
-          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, channel: win-arm64, runtime: win-arm64, exe: woodsketch.exe, cli: woodsketch-cli.exe }
-          - { os: macos-latest, target: aarch64-apple-darwin, channel: osx-arm64, runtime: osx-arm64, exe: woodsketch, cli: woodsketch-cli }
-          - { os: macos-latest, target: x86_64-apple-darwin, channel: osx-x64, runtime: osx-x64, exe: woodsketch, cli: woodsketch-cli }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, channel: win-arm64, runtime: win-arm64, exe: woodsketch.exe, cli: woodsketch-cli.exe, mcpb: win32 }
+          - { os: macos-latest, target: aarch64-apple-darwin, channel: osx-arm64, runtime: osx-arm64, exe: woodsketch, cli: woodsketch-cli, mcpb: darwin }
+          - { os: macos-latest, target: x86_64-apple-darwin, channel: osx-x64, runtime: osx-x64, exe: woodsketch, cli: woodsketch-cli, mcpb: darwin }
           # `deb` is the Debian architecture name, and the only Linux-only key: it is what says to
-          # build a .deb and an .rpm beside the AppImage.
+          # build a .deb and an .rpm beside the AppImage. `mcpb` is the other such key, naming the
+          # platform an MCP bundle is built for where Claude Desktop runs at all.
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, channel: linux-x64, runtime: linux-x64, exe: woodsketch, cli: woodsketch-cli, deb: amd64 }
           - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, channel: linux-arm64, runtime: linux-arm64, exe: woodsketch, cli: woodsketch-cli, deb: arm64 }
     runs-on: ${{ matrix.os }}
@@ -207,6 +208,17 @@ jobs:
           Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile dotnet-install.ps1
           ./dotnet-install.ps1 -Architecture x64 -Runtime dotnet -Channel 8.0 -InstallDir $to
           "DOTNET_ROOT_X64=$to" | Out-File -FilePath $env:GITHUB_ENV -Append
+      # Asked for rather than assumed: the bundle is built by a Python script and packed by
+      # Anthropic's `mcpb`, and what a runner image carries differs between the x64 and Arm
+      # images. Only on the jobs that build one.
+      - uses: actions/setup-python@v5
+        if: matrix.mcpb != ''
+        with:
+          python-version: '3.x'
+      - uses: actions/setup-node@v4
+        if: matrix.mcpb != ''
+        with:
+          node-version: '22'
       - name: macOS icon (.icns from the PNGs)
         if: runner.os == 'macOS'
         shell: bash
@@ -330,6 +342,30 @@ jobs:
           if [ -n "${MACOS_KEYCHAIN:-}" ]; then
             xcrun notarytool submit "releases/$cli_zip" --wait \
               --keychain-profile woodsketch-ci --keychain "$MACOS_KEYCHAIN"
+          fi
+          # An MCP bundle (.mcpb) for Claude Desktop, which installs the server in one click
+          # instead of somebody finding claude_desktop_config.json and hand-editing JSON with
+          # doubled backslashes in it -- which is where every person setting this up has got
+          # stuck, the author included. A bundle is a zip of a manifest and the program, and
+          # `scripts/make-mcpb.py` reads the tool list out of the very binary it packs.
+          if [ -n "${{ matrix.mcpb }}" ]; then
+            # The signed program, both times: on Windows the copy the CLI zip took out of the
+            # package vpk signed, on macOS the one codesigned in this step before vpk ran. An
+            # unsigned binary in here would be blocked the moment Claude Desktop ran it.
+            if [ "${{ runner.os }}" = "Windows" ]; then
+              bundle_cli="$from"
+            else
+              bundle_cli="publish/${{ matrix.cli }}"
+            fi
+            python -I scripts/make-mcpb.py --version "$VERSION" --cli "$bundle_cli"               --platform "${{ matrix.mcpb }}" --out "$RUNNER_TEMP/mcpb"
+            npm install -g @anthropic-ai/mcpb
+            mcpb validate "$RUNNER_TEMP/mcpb/manifest.json"
+            mcpb pack "$RUNNER_TEMP/mcpb" "releases/WoodSketch-${{ matrix.channel }}.mcpb"
+            # A zip can't carry a stapled ticket, as with the CLI zip above, so Apple is asked
+            # about this one the first time it runs.
+            if [ -n "${MACOS_KEYCHAIN:-}" ]; then
+              xcrun notarytool submit "releases/WoodSketch-${{ matrix.channel }}.mcpb" --wait                 --keychain-profile woodsketch-ci --keychain "$MACOS_KEYCHAIN"
+            fi
           fi
           # A DMG as well as the .pkg. Dragging an app onto Applications is what a Mac expects of
           # a download, and vpk makes no DMG (it has no flag for one), so it is built here out of

@@ -31,6 +31,31 @@ release carries a standalone zip per platform — `woodsketch-cli-<version>-<pla
 [releases page](https://github.com/FMastro/woodsketch/releases) — holding that one program. Put
 it anywhere you like and use that path below.
 
+## The quick way: in one click
+
+Two of these do the whole thing for you, and neither needs a path typed anywhere.
+
+**Claude Desktop.** Every release carries an **MCP bundle** per platform —
+`WoodSketch-win-x64.mcpb` and the rest, on the
+[releases page](https://github.com/FMastro/woodsketch/releases). Download the one for your
+machine and open it: Claude Desktop installs the server and configures it, the way a browser
+installs an extension. The bundle carries its own copy of `woodsketch-cli`, built alongside the
+app it shipped with, so the two can never be different versions.
+
+**Claude Code.** One line:
+
+```
+/plugin install woodsketch --marketplace FMastro/woodsketch
+```
+
+That plugin holds no server of its own. It is a short script that finds the copy of
+`woodsketch-cli` that WoodSketch's installer already put on your machine — the paths in the table
+above — and hands over to it. So WoodSketch has to be installed, and nothing else is downloaded.
+
+Either way you can skip the rest of this page. What follows is how to do it by hand, which is
+worth knowing if you use another client, keep the program somewhere of your own, or want to see
+exactly what is being configured.
+
 ## Claude Desktop
 
 Claude Desktop reads a file called `claude_desktop_config.json`:

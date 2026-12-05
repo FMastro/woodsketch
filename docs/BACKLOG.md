@@ -23,7 +23,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 2 | Joinery | 71 | Closes gaps in the core woodworking feature |
 | 3 | Templates | 134 | Fast wins on the built-in templates; the parametric ones are in |
 | 4 | Drawers, doors and hardware | 84 | Rounds out cabinets |
-| 5 | Agent-ready | 17 | Nothing is packaged for Claude; and an import's bare edges don't survive |
+| 5 | Agent-ready | 10 | Nothing is packaged for Claude; and an import's bare edges don't survive |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
 | 8 | Importing | 238 | DWG/DXF first; then more of what people already have |
@@ -202,12 +202,12 @@ so an edit carries that over as it carries the camera and the axes.
    recipe is text and a photo is not, and every MCP edit rebuilds the drawing from its recipe,
    so a reference image is dropped today -- said in the read-back's notes rather than in
    silence, but dropped.
-4. [3] A one-click install for Claude Desktop: an MCP bundle (`.mcpb`) per platform beside the
-   CLI zips each release already carries, so nobody has to find and hand-edit a JSON file.
-5. [5] A listing in Claude's directory, which now means a plugin bundle holding a launcher for
-   the installed CLI -- the directory stopped taking local servers packaged as desktop
-   extensions. `docs/CLAUDE-DIRECTORY.md` is what the rules are and where we'd fall foul of
-   them.
+4. [1] Submit the plugin to Claude's directory. It is built and validates clean
+   (`plugin/woodsketch/`, `.claude-plugin/marketplace.json`, `apps/woodsketch/tests/plugin.rs`);
+   what is left is pressing the button at claude.ai/directory/manage, which needs a paid plan and
+   settles the listing's icon for good. Two reviewer holds are expected and are what driving an
+   installed program looks like. `docs/CLAUDE-DIRECTORY.md` has the whole submission written out
+   to be read first, including the one unresolved question (a `.sh` launcher on Windows).
 
 A live connection to the running app (MCP acting on the drawing on screen
 rather than a copy on disk) was here and was dropped: the file-watching half already lands an

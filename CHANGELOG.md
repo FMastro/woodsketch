@@ -13,6 +13,12 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.12
+
+- **Claude Desktop installs the assistant connection in one click** - every release now carries
+  an MCP bundle per platform, so there is no JSON file to find and hand-edit.
+- **Claude Code installs it in one line** - `/plugin install woodsketch --marketplace FMastro/woodsketch`.
+
 ## 0.2.11
 
 - **A problem report says what the graphics card actually said** - the app keeps a log

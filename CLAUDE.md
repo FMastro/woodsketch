@@ -551,6 +551,34 @@ keeps only WoodSketch's own frames, so the line tables of three hundred other cr
 read by anything. Check sizes after touching this: `cargo build --release -p woodsketch` then
 `ls -l target/release/woodsketch.pdb`.
 
+## Packaged for Claude
+Two ways in, both of which start the `woodsketch-cli` that ships beside the app rather than a
+server of their own, and `docs/CLAUDE-DIRECTORY.md` is the research behind both.
+- **An MCP bundle** (`.mcpb`), built per Claude Desktop platform by `scripts/make-mcpb.py` in
+  `release.yml`'s pack step (the `mcpb` matrix key, as `deb` is for Linux packages). A bundle is
+  a zip of a manifest and the program, and it carries **the signed** program -- on Windows the
+  copy the CLI zip takes out of the package vpk signed, on macOS the one codesigned before vpk
+  ran -- because an unsigned binary would be blocked the moment Claude Desktop ran it; the macOS
+  bundle is notarized afterwards as the CLI zip is, a zip being unable to carry a stapled ticket.
+  **The manifest's tool list is read out of the very binary being packed**, over MCP, rather than
+  written down: a list typed into the script would be wrong the first time a tool was renamed and
+  nobody would notice. One bundle per platform because `platform_overrides` keys on `win32` and
+  `darwin` and not on architecture.
+- **A plugin** (`plugin/woodsketch/`, listed by `.claude-plugin/marketplace.json` at the root so
+  `/plugin install woodsketch --marketplace FMastro/woodsketch` works from the repo today). This
+  is the only route to a listing in Claude's directory, and its shape is forced: a plugin's files
+  stop validation above 5 MiB and the server is an 11 MB native binary, so the plugin is a shell
+  script that finds the installed one. The command in `.mcp.json` may hold no variable but
+  `${CLAUDE_PLUGIN_ROOT}`, which *blocks* a submission, so the work of finding the program --
+  `$LOCALAPPDATA` and the rest -- happens inside the script, where it is only a reviewer hold.
+  `apps/woodsketch/tests/plugin.rs` holds the whole thing to what it claims: that the script
+  `.mcp.json` names exists, that the paths it searches are the ones the User Guide documents
+  (three files now say the same thing), that nothing it prints goes to stdout where JSON-RPC
+  goes, that the README is long enough to list **and discloses the launcher** -- a first
+  submission failing the safety scan is rejected rather than held -- and that no file is over the
+  size that stops validation. `claude plugin validate` catches most of the rest but is not run by
+  `cargo test`, so it is not run by CI.
+
 ## Third-party notices
 `THIRD-PARTY-NOTICES.md` lists every package WoodSketch is built with and its license, and
 `release.yml` packs it beside the app. It is written by `python -I scripts/make-notices.py`, never
