@@ -315,7 +315,18 @@ stored for the status bar, since what survives is only what reached the disk. `m
 that can't start never leaves somebody with an app that won't open; the note is written *before*
 the window opens, because a driver that takes the process down during startup leaves nothing
 behind otherwise. A new version starts from the top of the list again (it brings a new `wgpu`),
-so nobody is stranded on OpenGL by a bug fixed elsewhere. `WGPU_BACKEND` wins over all of it and
+so nobody is stranded on OpenGL by a bug fixed elsewhere. A new version starts from the top of the list again (it brings a new
+`wgpu`), **but only once**: a failure is counted rather than just noticed (`Tried::strikes`,
+`carried`, `settled`), and a backend that goes wrong a second time is skipped from then on
+whatever version is running. The reset alone assumed the fault was ours, and plenty aren't -- a
+half-removed Wallpaper Engine Vulkan layer registered on one machine (#32) is not fixed by a new
+`wgpu`, so every release walked that machine back onto Vulkan and into the same validation error.
+Twice and then believed, since the app cannot tell our bug from somebody's broken layer and this
+needs it not to; a backend that fails once and then draws is forgiven, because a strike is only
+written for a run that went wrong. With every backend struck out the whole list is offered again,
+there being nothing else to draw with. Being skipped is said out loud in the status bar like any
+other fall-back (`Start::after`), so it never happens in silence.
+`WGPU_BACKEND` wins over all of it and
 writes no note: a backend asked for by hand shouldn't decide what the next run does.
 
 ## Commands
@@ -1233,7 +1244,11 @@ OBJ (`doc::obj`, contributed in #26): File > Import OBJ Model reads one in besid
    movement, export, render) packed beside the app by `release.yml`, `woodsketch-cli mcp` (tools:
    guide, build, open, save, summary, select, cut_list, movement, render, cut_sheet, build_sheets,
    export),
-   `docs/AGENTS.md`, llms.txt on the site. Dark mode: View > Theme (`chrome::visuals(dark)`,
+   `docs/AGENTS.md`, llms.txt on the site. Every MCP tool carries a `title` and says whether it
+   changes anything (`mcp::Changes`: `Nothing` read-only, `Adds`, `Takes` destructive, written
+   as MCP's `readOnlyHint` / `destructiveHint` / `openWorldHint`), so a client can tell `render`
+   from `remove` without reading the prose -- and the two lists are written out in the test
+   rather than read off the tools, so moving one is a decision and not a diff that passes itself. Dark mode: View > Theme (`chrome::visuals(dark)`,
    `render::Sky`, viewport `gray`/`paper`).
    Recipes also take copies, turns, grain, cut, reference faces, `profiles`, angled joints and a
    `called` name; `Recipe::add_part / change_part / remove / remove_joint` edit one piece;

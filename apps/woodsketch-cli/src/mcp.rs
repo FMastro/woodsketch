@@ -208,8 +208,47 @@ pub fn respond(line: &str, session: &mut Session, send: &mut dyn FnMut(Value)) {
     });
 }
 
-fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
-    json!({ "name": name, "description": description, "inputSchema": { "type": "object", "properties": properties, "required": required } })
+/// What a tool does to the drawing, which is what a client needs to know before it offers to
+/// run one unasked. A name and a sentence of prose leave no way to tell `render` from `remove`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Changes {
+    /// Answers a question and leaves everything as it was.
+    Nothing,
+    /// Adds to the drawing, or writes the file the caller named. Nothing already in the drawing
+    /// is replaced or taken away, so there is nothing here to undo by hand.
+    Adds,
+    /// Replaces or takes away what is in the drawing: a rebuild from a recipe, a part removed, a
+    /// part's size changed. These are what a client should ask about.
+    Takes,
+}
+
+impl Changes {
+    /// As MCP writes them. `readOnlyHint` and `destructiveHint` are what the directory's review
+    /// asks for; `openWorldHint` is false for all twenty because nothing here reaches a network.
+    fn hints(self) -> Value {
+        json!({
+            "readOnlyHint": self == Changes::Nothing,
+            "destructiveHint": self == Changes::Takes,
+            "openWorldHint": false,
+        })
+    }
+}
+
+/// The title and the hints as one object, since `json!` has no way to spread one into another.
+fn annotations(title: &str, changes: Changes) -> Value {
+    let mut out = changes.hints();
+    out["title"] = json!(title);
+    out
+}
+
+fn tool(name: &str, title: &str, changes: Changes, description: &str, properties: Value, required: &[&str]) -> Value {
+    json!({
+        "name": name,
+        "title": title,
+        "description": description,
+        "annotations": annotations(title, changes),
+        "inputSchema": { "type": "object", "properties": properties, "required": required }
+    })
 }
 
 fn tools() -> Vec<Value> {
@@ -218,56 +257,107 @@ fn tools() -> Vec<Value> {
     let schema = recipe::schema();
     let def = |d: &str| schema["$defs"][d].clone();
     vec![
-        tool("guide", "How to write a WoodSketch project recipe, with an example. Read this before build.", json!({}), &[]),
+        tool("guide", "Recipe guide", Changes::Nothing, "How to write a WoodSketch project recipe, with an example. Read this before build.", json!({}), &[]),
         tool(
             "build",
+            "Build from a recipe",
+            Changes::Takes,
             "Build the drawing from a project recipe (see guide). Replaces the current drawing, so it is no longer saved to the file the last one was: `save` after building to keep it, and to have the WoodSketch app follow the changes that come after. Returns a summary (size, parts by material, joints, wood movement) or every problem found, each naming the recipe item to fix.",
             json!({ "recipe": { "type": "object", "description": "The project recipe (JSON object, or a string of JSON)" } }),
             &["recipe"],
         ),
         tool(
             "recipe",
+            "Read the drawing as a recipe",
+            Changes::Adds,
             "The current drawing as a recipe (built from one, or read back from a file opened), with notes on anything a recipe can't say. Give \"to\" to write it to a file instead, which is the only way to get the recipe of a drawing too big to say in an answer.",
             json!({ "to": { "type": "string", "description": "Optional: a .json path to write the recipe to, instead of answering with it" } }),
             &[],
         ),
-        tool("add_part", "Add a part to the drawing (a board as a box, as in the recipe's parts) and rebuild.", json!({ "part": def("PartSpec") }), &["part"]),
+        tool(
+            "add_part",
+            "Add a part",
+            Changes::Adds,
+            "Add a part to the drawing (a board as a box, as in the recipe's parts) and rebuild.",
+            json!({ "part": def("PartSpec") }),
+            &["part"],
+        ),
         tool(
             "change_part",
+            "Change a part",
+            Changes::Takes,
             "Change some of a part's fields (like {\"at\": [0, 0, 12]} or {\"size\": [30, 10, 0.75]}; a new name is followed by its joints) and rebuild.",
             json!({ "name": name, "changes": { "type": "object" } }),
             &["name", "changes"],
         ),
         tool(
             "remove",
+            "Remove a part, template or group",
+            Changes::Takes,
             "Take out a part (with its copies), template or group, and the joints and profiles on it, and rebuild.",
             json!({ "name": name }),
             &["name"],
         ),
-        tool("add_joint", "Add a joint between two parts (as in the recipe's joints) and rebuild.", json!({ "joint": def("JointSpec") }), &["joint"]),
+        tool(
+            "add_joint",
+            "Add a joint",
+            Changes::Adds,
+            "Add a joint between two parts (as in the recipe's joints) and rebuild.",
+            json!({ "joint": def("JointSpec") }),
+            &["joint"],
+        ),
         tool(
             "remove_joint",
+            "Remove a joint",
+            Changes::Takes,
             "Take out the joints of `part` into `into` (of one `kind`, or all) and rebuild.",
             json!({ "part": name, "into": name, "kind": { "type": "string" } }),
             &["part", "into"],
         ),
-        tool("add_profile", "Add an edge profile to a part (as in the recipe's profiles) and rebuild.", json!({ "profile": def("ProfileSpec") }), &["profile"]),
+        tool(
+            "add_profile",
+            "Add an edge profile",
+            Changes::Adds,
+            "Add an edge profile to a part (as in the recipe's profiles) and rebuild.",
+            json!({ "profile": def("ProfileSpec") }),
+            &["profile"],
+        ),
         tool(
             "add_group",
+            "Group parts",
+            Changes::Adds,
             "Put parts already in the drawing into a group (or a component), so a drawer or a door is one thing to move, turn and count. Takes the parts' names; `remove` takes a group out again, leaving its parts.",
             json!({ "group": def("GroupSpec") }),
             &["group"],
         ),
         tool(
             "open",
+            "Open a drawing",
+            Changes::Takes,
             "Open a .woodsketch drawing, a recipe .json, or a SketchUp 2021+ .skp as the current drawing (read back as a recipe to change). A drawing whose read-back lost something, or that is too big to rebuild in reasonable time, opens for reading but refuses edits, saying why; \"anyway\": true opens it for editing regardless.",
             json!({ "path": path, "anyway": { "type": "boolean", "description": "Edit it even though rebuilding it would lose something or take very long" } }),
             &["path"],
         ),
-        tool("save", "Save the current drawing as a .woodsketch file (the WoodSketch app opens it).", json!({ "path": path }), &["path"]),
-        tool("summary", "The current drawing's overall size, parts by material with sizes, joints and wood movement warnings.", json!({}), &[]),
+        tool(
+            "save",
+            "Save the drawing",
+            Changes::Adds,
+            "Save the current drawing as a .woodsketch file (the WoodSketch app opens it).",
+            json!({ "path": path }),
+            &["path"],
+        ),
+        tool(
+            "summary",
+            "Summarize the drawing",
+            Changes::Nothing,
+            "The current drawing's overall size, parts by material with sizes, joints and wood movement warnings.",
+            json!({}),
+            &[],
+        ),
         tool(
             "select",
+            "Find parts by tag or material",
+            Changes::Nothing,
             "Which groups and components carry a tag or are painted with a material, by the names the other tools take: the whole drawing, at any depth. With neither, everything in it. \"Untagged\" and \"Default\" are the words for carrying no tag and wearing no paint, which is how to find what was missed.",
             json!({
                 "tag": { "type": "string", "description": "A tag's name or Folder / Tag path (a folder means every tag in it), or \"Untagged\"" },
@@ -278,13 +368,24 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "cut_list",
+            "Cut list",
+            Changes::Nothing,
             "The current drawing's cut list: each material's parts (label, name, count, length x width x thickness), and hardware.",
             json!({ "format": { "type": "string", "enum": ["text", "csv"] } }),
             &[],
         ),
-        tool("movement", "The wood movement check: how much each solid-wood part moves across its grain, and where parts fight it.", json!({}), &[]),
+        tool(
+            "movement",
+            "Wood movement check",
+            Changes::Nothing,
+            "The wood movement check: how much each solid-wood part moves across its grain, and where parts fight it.",
+            json!({}),
+            &[],
+        ),
         tool(
             "render",
+            "Render a picture",
+            Changes::Nothing,
             "A picture of the current drawing (PNG), zoomed to fit: from a standard view or any angle, light or dark, parts picked out.",
             json!({
                 "view": { "type": "string", "enum": ["iso", "top", "front", "right"] },
@@ -296,10 +397,26 @@ fn tools() -> Vec<Value> {
             }),
             &[],
         ),
-        tool("cut_sheet", "Write the printable cut sheet (parts, what to buy, cutting diagrams) as an HTML file.", json!({ "path": path }), &["path"]),
-        tool("build_sheets", "Write the build sheets (a page per part with its steps, then assembly) as an HTML file.", json!({ "path": path }), &["path"]),
+        tool(
+            "cut_sheet",
+            "Write the cut sheet",
+            Changes::Adds,
+            "Write the printable cut sheet (parts, what to buy, cutting diagrams) as an HTML file.",
+            json!({ "path": path }),
+            &["path"],
+        ),
+        tool(
+            "build_sheets",
+            "Write the build sheets",
+            Changes::Adds,
+            "Write the build sheets (a page per part with its steps, then assembly) as an HTML file.",
+            json!({ "path": path }),
+            &["path"],
+        ),
         tool(
             "export",
+            "Export the geometry",
+            Changes::Adds,
             "Export the current drawing as .obj (with .mtl) or .stl for other 3D programs, or as .dxf or .svg: each part flattened for CNC (its outline, through holes, and pockets on layers by depth; what a router can't cut from a face is listed, not drawn).",
             json!({ "path": path, "millimeters": { "type": "boolean" } }),
             &["path"],
@@ -615,6 +732,36 @@ mod tests {
     /// The answer to a request (the last message out).
     fn ask(session: &mut Session, message: Value) -> Value {
         handle(&message.to_string(), session).pop().expect("an answer")
+    }
+
+    /// Every tool says what it is and whether it changes anything. A name and a sentence of
+    /// prose leave a client no way to tell `render` from `remove`, and the whole list is checked
+    /// rather than one of them, so a tool added without being classified fails here.
+    #[test]
+    fn every_tool_says_what_it_is_and_whether_it_changes_anything() {
+        // Written out rather than read off the tools, so that moving one between these lists is a
+        // decision somebody makes on purpose and not a diff that passes itself.
+        let answers_only = ["guide", "summary", "select", "cut_list", "movement", "render"];
+        let takes_away = ["build", "open", "change_part", "remove", "remove_joint"];
+        let tools = tools();
+        assert_eq!(tools.len(), 20, "the count is here so a new tool reaches this test");
+        for t in &tools {
+            let name = t["name"].as_str().expect("a name");
+            let hints = &t["annotations"];
+            let title = t["title"].as_str().unwrap_or_default();
+            assert!(!title.is_empty(), "{name} has no title");
+            assert_eq!(hints["title"].as_str(), Some(title), "{name}: the two titles disagree");
+            assert!(name.len() <= 64, "{name} is longer than MCP allows");
+            let read_only = hints["readOnlyHint"].as_bool().expect("a readOnlyHint");
+            let destructive = hints["destructiveHint"].as_bool().expect("a destructiveHint");
+            assert_eq!(read_only, answers_only.contains(&name), "{name}: readOnlyHint disagrees with the list above");
+            assert_eq!(destructive, takes_away.contains(&name), "{name}: destructiveHint disagrees with the list above");
+            assert!(!(read_only && destructive), "{name} cannot be both");
+            assert_eq!(hints["openWorldHint"].as_bool(), Some(false), "{name}: nothing here reaches a network");
+            // The thing the hints exist for: a tool that edits the drawing is never read-only.
+            let edits = name.starts_with("add_") || name.starts_with("remove") || name.starts_with("change_") || matches!(name, "build" | "open" | "save");
+            assert!(!(edits && read_only), "{name} edits the drawing and calls itself read-only");
+        }
     }
 
     fn call_tool(session: &mut Session, id: u32, name: &str, arguments: Value) -> Value {

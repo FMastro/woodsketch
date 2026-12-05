@@ -5,7 +5,9 @@ rather than being something they wire up by hand. Researched 4 December 2026 aga
 own documentation; **this is a moving target and the rules below have already changed once**, so
 check the sources at the end before acting on any of it.
 
-Nothing here is built. `docs/BACKLOG.md` 5.2, 5.3 and 5.4 are the items.
+Re-checked against the live checklists on 5 December 2026, which corrected two things written
+here from the first reading -- see "What the rules actually say" below. Tool annotations (#3) are
+**done**; `docs/BACKLOG.md` 5.4 and 5.5 are what is left.
 
 ## The shape of it today
 
@@ -60,26 +62,53 @@ And the checklist is hostile to what we are:
 
 - "Include only text files... any other binary file, such as an `.ico`, `.pdf`, or `.zip` file or
   a compiled executable, is held" for a human reviewer.
-- Every file under 256 KiB, 512 files at most, the repository under 50 MiB archived.
+- **Every file in the plugin folder under 5 MiB**, which stops validation; over 256 KiB for
+  anything that isn't an image or a font is a reviewer hold rather than a block. Fewer than
+  10,000 files, the repository under 50 MiB as GitHub archives it.
 - The server must start "by running a file in the plugin with plain arguments", and "keep every
   file the server uses inside the plugin folder. People who install the plugin get only the
   plugin folder."
 - Declared in `.mcp.json` with `command` and `args`, "not a `.mcpb` or `.dxt` bundle".
 
-Our server is an 11 MB native binary that lives inside the user's app installation. It cannot go
-in the plugin, and what the plugin starts would therefore live outside the plugin folder -- two
-rules against us at once.
+Our server is an 11 MB native binary that lives inside the user's app installation, so it cannot
+go in the plugin -- 5 MiB a file is where validation stops -- and what the plugin starts therefore
+lives outside the plugin folder.
 
-The honest shape is a **small text launcher** in the plugin that starts the installed
+The honest shape is a **small shell launcher** in the plugin that starts the installed
 `woodsketch-cli` and relays its standard input and output, with the README saying so in as many
 words. That matters because the security scan "looks for behavior a plugin doesn't disclose, such
 as sending data elsewhere, running hidden code, or changing Claude's permission settings", and
 "a first submission that fails the security scan is rejected". Disclosed plainly it is a launcher;
 undisclosed it is the thing the scan exists to catch.
 
-Expect it to be held for a person either way. There is no stated path for a plugin that drives a
-separately installed program, so this is an experiment with an unknown verdict rather than a
-procedure to follow.
+## What the rules actually say
+
+Re-read on 5 December 2026, because the first reading made this look worse than it is. **A
+launcher is a reviewer hold, not a block**, and the two are different outcomes: a block means
+the submission cannot be made at all, a hold means a person looks at it.
+
+What **blocks**, and so decides the shape:
+
+- A `plugin.json` component path that points outside the plugin folder, or a path in a command
+  or script that climbs out with `..`.
+- In an MCP server's `command`, any variable other than `${CLAUDE_PLUGIN_ROOT}`, any command
+  substitution, any wildcard, any inline program such as `python3 -c`.
+
+So the command itself has to be a plain path -- `${CLAUDE_PLUGIN_ROOT}/bin/woodsketch-mcp.sh` --
+and the work of finding the installed CLI has to happen *inside* that script, where a shell
+variable is only a hold. Two holds are then certain and known by name:
+
+- **MCP server command wasn't read**, for starting a server by anything but running a file in
+  the plugin with plain arguments.
+- **Scripts the validator couldn't follow**, for a shell script that itself runs another file,
+  and for shell variables other than `${CLAUDE_PLUGIN_ROOT}` in what a server runs.
+
+There is still no stated path for a plugin that drives a separately installed program, so the
+verdict is unknown -- but it is a person's verdict on a disclosed launcher, not a wall.
+
+**One risk the docs don't settle:** the validator "follows only plain shell scripts", and Claude
+Code on Windows runs them through Git Bash. Whether a `.sh` launcher is accepted for an app that
+only runs on Windows and macOS is untested.
 
 ### 3. Tool annotations, which every route wants
 

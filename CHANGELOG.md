@@ -17,6 +17,10 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 - **A problem report says what the graphics card actually said** - the app keeps a log
   now, and a report carries the warnings and errors out of it instead of one bare headline.
+- **A graphics backend that keeps failing is left alone** - a new version used to put every
+  machine back on its first choice, so one with a broken driver met the same fault every release.
+- **Tools given to an assistant now say whether they change anything** - so Claude can tell a
+  render from a removal without reading the description.
 
 ## 0.2.10
 

@@ -23,7 +23,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 2 | Joinery | 71 | Closes gaps in the core woodworking feature |
 | 3 | Templates | 134 | Fast wins on the built-in templates; the parametric ones are in |
 | 4 | Drawers, doors and hardware | 84 | Rounds out cabinets |
-| 5 | Agent-ready | 19 | Nothing is packaged for Claude; and an import's bare edges don't survive |
+| 5 | Agent-ready | 17 | Nothing is packaged for Claude; and an import's bare edges don't survive |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
 | 8 | Importing | 238 | DWG/DXF first; then more of what people already have |
@@ -202,12 +202,9 @@ so an edit carries that over as it carries the camera and the axes.
    recipe is text and a photo is not, and every MCP edit rebuilds the drawing from its recipe,
    so a reference image is dropped today -- said in the read-back's notes rather than in
    silence, but dropped.
-4. [2] Every MCP tool says what it is and whether it changes anything (`title`, `readOnlyHint`,
-   `destructiveHint`). Ours carry a name, a description and a schema and nothing else, which
-   leaves a client no way to tell `render` from `remove` without reading the prose.
-5. [3] A one-click install for Claude Desktop: an MCP bundle (`.mcpb`) per platform beside the
+4. [3] A one-click install for Claude Desktop: an MCP bundle (`.mcpb`) per platform beside the
    CLI zips each release already carries, so nobody has to find and hand-edit a JSON file.
-6. [5] A listing in Claude's directory, which now means a plugin bundle holding a launcher for
+5. [5] A listing in Claude's directory, which now means a plugin bundle holding a launcher for
    the installed CLI -- the directory stopped taking local servers packaged as desktop
    extensions. `docs/CLAUDE-DIRECTORY.md` is what the rules are and where we'd fall foul of
    them.
