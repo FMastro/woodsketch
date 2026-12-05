@@ -58,6 +58,41 @@ pub struct Recipe {
     /// Tags to make, hidden or in folders (a tag only named on a part is made shown, at the top).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<TagSpec>,
+    /// Geometry in no group or component: a face nobody has grouped yet, setting-out lines, an
+    /// imported wireframe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loose: Option<LooseSpec>,
+}
+
+/// Geometry lying loose at the top level, in the drawing's own coordinates.
+///
+/// Kept apart from `parts` because it isn't one: a part is a group, and the cut list has always
+/// said as much of these ("not parts until grouped"). Writing them as parts would put them in
+/// the cut list and change what the drawing says. They are here so that reading a drawing back
+/// and building it again doesn't quietly throw them away -- which it did, and which measuring a
+/// rebuild found (see [`crate::roundtrip`]).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LooseSpec {
+    /// Faces, each an outline of `[x, y, z]` points with any holes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub faces: Vec<LooseFace>,
+    /// Lines with no faces, each `[[x, y, z], [x, y, z]]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<[[f64; 3]; 2]>,
+}
+
+/// One loose face (see [`LooseSpec`]). It carries its own `material` -- unlike a part, which has
+/// one material for the whole of it -- because loose geometry is painted face by face.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LooseFace {
+    pub outer: Vec<[f64; 3]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holes: Vec<Vec<[f64; 3]>>,
+    /// What it is painted with, by `id` (see `materials`); left out, it shows the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<String>,
 }
 
 /// A tag, or a folder of tags (`"folder": true`), `inside` a folder, `hidden` or shown.
@@ -641,7 +676,13 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
                 errors.push(format!("{what}: give a shape or an outline, not both."));
                 None
             }
-            (Some(shape), true) => Some(shape_model(shape)),
+            (Some(shape), true) => {
+                // A part has one material for the whole of it, so its faces carry no paint of
+                // their own, and its shape is in the part's own frame (always inches: the
+                // read-back writes it so, and nobody writes one by hand).
+                let raw: Vec<Raw> = shape.faces.iter().map(|f| Raw { outer: &f.outer, holes: &f.holes, paint: None }).collect();
+                Some(raw_model(&raw, &[], 1.0).0)
+            }
             (None, false) => match outline_model(&p.outline, &p.cutouts, if mm { 25.4 } else { 1.0 }, [l, w, t]) {
                 Ok(model) => Some(model),
                 Err(e) => {
@@ -976,6 +1017,25 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
         }
     }
     doc.selection_mut().clear();
+
+    // Geometry in no group, put straight into the drawing's own model rather than grouped: it
+    // was loose when the drawing was read and a group would make it a part (and a cut-list row).
+    // Appended rather than drawn with `add_line`, which would split and merge faces -- this is
+    // geometry that already exists, not geometry being drawn.
+    if let Some(loose) = &recipe.loose {
+        let raw: Vec<Raw> = loose
+            .faces
+            .iter()
+            .enumerate()
+            .map(|(i, f)| Raw { outer: &f.outer, holes: &f.holes, paint: material(&f.material, &format!("loose.faces[{i}]"), &mut errors) })
+            .collect();
+        let (model, flat) = raw_model(&raw, &loose.lines, if mm { 25.4 } else { 1.0 });
+        for i in flat {
+            errors.push(format!("loose.faces[{i}]: needs three points that aren't in a line."));
+        }
+        doc.edit_scene(|scene, _| scene.root.model.append(&model, &glam::DAffine3::IDENTITY));
+    }
+
     // Hidden last, so what's on them could be tagged and grouped.
     for t in recipe.tags.iter().filter(|t| t.hidden) {
         doc.edit_scene(|scene, _| {
@@ -1101,18 +1161,38 @@ pub(crate) fn outline_model(outline: &[OutlinePoint], cutouts: &[Vec<OutlinePoin
     Ok(model)
 }
 
-/// A part's own faces as a model, taken as they are (they were faces in the drawing they came
-/// from): corners at one place shared, each loop's edges added once, a face's front by its
-/// winding. Faces too small to have a side are left out.
-fn shape_model(shape: &Shape) -> crate::Model {
+/// A face as a recipe writes it, ready for [`raw_model`].
+struct Raw<'a> {
+    outer: &'a [[f64; 3]],
+    holes: &'a [Vec<[f64; 3]>],
+    paint: Option<MaterialId>,
+}
+
+/// Faces and lines taken as they are (they were faces and lines in the drawing they came from):
+/// corners at one place shared, each loop's edges added once, a face's front by its winding.
+/// `unit` is what the numbers are written in, as [`outline_model`] takes it: 25.4 for a recipe
+/// in millimeters, 1 for one in inches.
+///
+/// One function because a part's `shape` and the drawing's `loose` are the same job -- raw
+/// geometry out of a recipe -- and welding corners two ways would be two ways to be wrong.
+/// Answers with the model and the faces it couldn't make (too few points, or all in a line), so
+/// the caller words the complaint in its own terms.
+fn raw_model(faces: &[Raw], lines: &[[[f64; 3]; 2]], unit: f64) -> (crate::Model, Vec<usize>) {
     let mut model = crate::Model::default();
     let mut corners: HashMap<[i64; 3], crate::VertexId> = HashMap::new();
     let mut edges: std::collections::HashSet<(crate::VertexId, crate::VertexId)> = std::collections::HashSet::new();
+    let mut flat = Vec::new();
     let mut vertex = |model: &mut crate::Model, p: &[f64; 3]| -> crate::VertexId {
-        let key = p.map(|c| (c * 100_000.0).round() as i64);
-        *corners.entry(key).or_insert_with(|| model.push_vertex(DVec3::from_array(*p)))
+        let point = DVec3::from_array(*p) / unit;
+        let key = [point.x, point.y, point.z].map(|c| (c * 100_000.0).round() as i64);
+        *corners.entry(key).or_insert_with(|| model.push_vertex(point))
     };
-    for face in &shape.faces {
+    let mut line = |model: &mut crate::Model, a: crate::VertexId, b: crate::VertexId| {
+        if a != b && edges.insert((a.min(b), a.max(b))) {
+            model.push_edge(a, b);
+        }
+    };
+    for (i, face) in faces.iter().enumerate() {
         let mut ring = |model: &mut crate::Model, points: &[[f64; 3]]| -> Vec<crate::VertexId> {
             let mut ids: Vec<crate::VertexId> = points.iter().map(|p| vertex(model, p)).collect();
             ids.dedup();
@@ -1121,22 +1201,26 @@ fn shape_model(shape: &Shape) -> crate::Model {
             }
             ids
         };
-        let outer = ring(&mut model, &face.outer);
+        let outer = ring(&mut model, face.outer);
         let holes: Vec<Vec<crate::VertexId>> = face.holes.iter().map(|h| ring(&mut model, h)).filter(|h| h.len() >= 3).collect();
         let points: Vec<DVec3> = outer.iter().map(|&v| model.vertex(v)).collect();
-        let newell = (0..points.len()).fold(DVec3::ZERO, |n, i| n + points[i].cross(points[(i + 1) % points.len()]));
-        let Some(normal) = newell.try_normalize().filter(|_| outer.len() >= 3) else { continue };
+        let newell = (0..points.len()).fold(DVec3::ZERO, |n, k| n + points[k].cross(points[(k + 1) % points.len()]));
+        let Some(normal) = newell.try_normalize().filter(|_| outer.len() >= 3) else {
+            flat.push(i);
+            continue;
+        };
         for ids in std::iter::once(&outer).chain(&holes) {
-            for i in 0..ids.len() {
-                let (a, b) = (ids[i], ids[(i + 1) % ids.len()]);
-                if a != b && edges.insert((a.min(b), a.max(b))) {
-                    model.push_edge(a, b);
-                }
+            for k in 0..ids.len() {
+                line(&mut model, ids[k], ids[(k + 1) % ids.len()]);
             }
         }
-        model.push_face(outer, holes, normal, None);
+        model.push_face(outer, holes, normal, face.paint);
     }
-    model
+    for ends in lines {
+        let (a, b) = (vertex(&mut model, &ends[0]), vertex(&mut model, &ends[1]));
+        line(&mut model, a, b);
+    }
+    (model, flat)
 }
 
 /// A direction by name, as a part is placed: `top` is up (+z), `front` toward you (-y), `right` +x.

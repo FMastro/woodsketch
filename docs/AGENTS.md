@@ -22,7 +22,11 @@ Two ways in:
   read-back **loses** something (an imported model of a whole site, say) opens for reading and
   **refuses edits**, saying what was lost: every edit rebuilds the whole drawing from its recipe
   and saves the result over the original, so on such a drawing an edit would write back something
-  that isn't what was opened. Open it with `"anyway": true` to accept that and edit regardless;
+  that isn't what was opened. `open` finds that out by **doing** it: it builds the recipe it just
+  read and measures the drawing that comes out against the one that went in -- overall size, how
+  many parts the cut list holds, how many faces carry paint of their own -- so what it tells you
+  is measured rather than guessed at, and a loss nobody thought of in advance is caught too.
+  Open it with `"anyway": true` to accept that and edit regardless;
   `recipe` won't answer with a recipe too big to carry, so pass `"to": "<path>.json"` and it
   writes it to a file. The guide and the
   recipe's JSON Schema are resources (`woodsketch://guide`, `woodsketch://recipe-schema`), and the
@@ -283,6 +287,16 @@ A tag named on a part is made if new. To hide one, or file tags in folders, list
 `"tags": [{ "name": "Case", "folder": true }, { "name": "Sides", "inside": "Case" }, { "name": "Jigs", "hidden": true }]`.
 What's on a hidden tag is in the drawing but not shown, cut or checked (a jig, a wall for
 reference, another version).
+
+### loose
+
+Geometry in no group or component, in the drawing's own coordinates: faces nobody has grouped
+yet, setting-out lines, an imported wireframe.
+`"loose": { "faces": [{ "outer": [[30, 0, 0], [39, 0, 0], [39, 9, 0], [30, 9, 0]], "material": "ply" }], "lines": [[[0, 0, 0], [0, 0, 40]]] }`.
+A face's own sides come back with the face, so `lines` is for lines that stand on their own.
+You will mostly see this from `open` rather than write it: it is how a drawing read back keeps
+what somebody drew and hasn't grouped. **It stays loose**, which means it is not a part and not
+a row in the cut list -- group it (`add_group`) if it should be.
 
 ## A frame-and-panel door
 

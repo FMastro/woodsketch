@@ -38,6 +38,7 @@ pub fn from_document(doc: &Document) -> (Recipe, Vec<String>) {
     // Everything, hidden or not (its tags say so).
     let root: Vec<(InstanceId, DAffine3)> = scene.root.instances().map(|(id, i)| (id, i.transform)).collect();
     out.container(&scene.root, DAffine3::IDENTITY, &root);
+    out.loose();
     out.profiles();
     out.joints();
     share_repeated_parts(&mut out.recipe);
@@ -444,6 +445,56 @@ impl Reader<'_> {
         tag.and_then(|t| self.tags.get(&t)).cloned()
     }
 
+    /// Geometry lying loose at the top level, in no group or component: written as `loose`
+    /// rather than as parts, because it isn't parts -- a part is a group, and the cut list says
+    /// the same thing in its own words (`CutList::loose_faces`: "aren't parts until grouped").
+    /// Grouping it to carry it would put rows in somebody's cut list that aren't in their
+    /// drawing.
+    ///
+    /// It was dropped in silence until measuring a rebuild found it (`crate::roundtrip`), and a
+    /// measurement is not what would have found it in general: loose faces standing within the
+    /// reach of the parts around them change no size and no part count, so such a drawing came
+    /// back the same by every number and still came back without them.
+    fn loose(&mut self) {
+        let model = &self.scene.root.model;
+        let mut spec = crate::recipe::LooseSpec::default();
+        // Which edges a face already brings, so only the lines that stand on their own are
+        // written: a face's own sides come back with the face.
+        let mut sides: HashSet<(crate::VertexId, crate::VertexId)> = HashSet::new();
+        for (_, face) in model.faces() {
+            for ids in face.loops() {
+                for k in 0..ids.len() {
+                    let (a, b) = (ids[k], ids[(k + 1) % ids.len()]);
+                    sides.insert((a.min(b), a.max(b)));
+                }
+            }
+            let ring = |ids: &[crate::VertexId]| -> Vec<[f64; 3]> { ids.iter().map(|&v| round3(model.vertex(v))).collect() };
+            spec.faces.push(crate::recipe::LooseFace {
+                outer: ring(&face.outer),
+                holes: face.holes.iter().map(|h| ring(h)).collect(),
+                material: face.material.and_then(|m| self.materials.get(&m)).cloned(),
+            });
+        }
+        for (_, edge) in model.edges() {
+            if !sides.contains(&(edge.a.min(edge.b), edge.a.max(edge.b))) {
+                spec.lines.push([round3(model.vertex(edge.a)), round3(model.vertex(edge.b))]);
+            }
+        }
+        if !spec.faces.is_empty() || !spec.lines.is_empty() {
+            self.recipe.loose = Some(spec);
+        }
+        // Guides are a different thing again and still go: a recipe has no way to say a
+        // construction line, a dimension or a piece of text (`docs/BACKLOG.md` 5.5). Said here
+        // rather than dropped quietly, which is the rule the two above were written for.
+        let guides = model.guides().count();
+        if guides > 0 {
+            self.notes.push(match guides {
+                1 => "A guide, dimension or text, which a recipe can't carry. Left out.".to_string(),
+                n => format!("{n} guides, dimensions or pieces of text, which a recipe can't carry. Left out."),
+            });
+        }
+    }
+
     /// Profiles on the parts written, by the face they go around or the way their edges run.
     fn profiles(&mut self) {
         for record in &self.scene.profiles {
@@ -741,6 +792,11 @@ fn round(v: f64) -> f64 {
     if r == 0.0 { 0.0 } else { r }
 }
 
+/// A point as a recipe writes raw geometry: three numbers, rounded as every other length is.
+fn round3(p: DVec3) -> [f64; 3] {
+    [round(p.x), round(p.y), round(p.z)]
+}
+
 fn length3(p: DVec3) -> [Length; 3] {
     [p.x, p.y, p.z].map(|v| Length::Number(round(v)))
 }
@@ -943,6 +999,54 @@ mod tests {
         let (read, notes) = from_document(&doc);
         assert_eq!(read.parts.len(), 1, "only the board can be written");
         assert!(notes.iter().any(|n| n.contains("Setting out") && n.contains("lines with no faces")), "it says what it left: {notes:?}");
+    }
+
+    /// Geometry nobody has grouped yet: carried as `loose`, and **still loose** when it comes
+    /// back. Grouping it to carry it would be the easy way and the wrong one -- it would put a
+    /// row in the cut list that isn't in the drawing.
+    #[test]
+    fn geometry_in_no_group_is_carried_and_comes_back_loose() {
+        use glam::DVec3;
+        let mut doc = Document::default();
+        doc.add_board(&crate::board::Board { origin: DVec3::ZERO, length_dir: DVec3::X, width_dir: DVec3::Y, length: 24.0, width: 6.0, thickness: 0.75 }, None)
+            .expect("a board");
+        // Two rectangles drawn beside it and left as they were drawn, one of them painted, and a
+        // setting-out line with no face on it.
+        doc.edit(|m| m.add_rectangle(DVec3::new(30.0, 0.0, 0.0), DVec3::X * 9.0, DVec3::Y * 9.0, DVec3::Z));
+        doc.edit(|m| m.add_rectangle(DVec3::new(30.0, 20.0, 0.0), DVec3::X * 9.0, DVec3::Y * 9.0, DVec3::Z));
+        doc.edit(|m| m.add_line(DVec3::new(0.0, -10.0, 0.0), DVec3::new(0.0, -10.0, 40.0)));
+        let walnut = doc.edit_scene(|scene, _| scene.add_material(crate::Material::new("Walnut", [90, 60, 40], MaterialKind::SolidWood, true)));
+        let face = doc.container().model.faces().next().expect("a loose face").0;
+        assert_eq!(doc.paint(&[crate::Entity::Face(face)], Some(walnut)), 1);
+
+        let (read, notes) = from_document(&doc);
+        assert!(notes.is_empty(), "nothing is left behind now: {notes:?}");
+        assert_eq!(read.parts.len(), 1, "only the board is a part");
+        let loose = read.loose.as_ref().expect("the loose geometry is written");
+        assert_eq!(loose.faces.len(), 2, "both rectangles");
+        assert_eq!(loose.lines.len(), 1, "the line, and not the rectangles' own sides");
+        assert_eq!(loose.faces.iter().filter(|f| f.material.is_some()).count(), 1, "the painted one keeps its paint");
+
+        let again = build(&read).unwrap_or_else(|e| panic!("{e:?}"));
+        let model = &again.scene().root.model;
+        assert_eq!(model.faces().count(), 2, "the rectangles are back, still loose");
+        assert_eq!(model.faces().filter(|(_, f)| f.material.is_some()).count(), 1, "and still painted");
+        assert_eq!(model.edges().count(), 9, "eight sides and the line");
+        assert_eq!(again.scene().root.instances().count(), 1, "the board, and nothing grouped that wasn't");
+        assert_eq!(crate::cutlist::cut_list(again.scene()).loose_faces, 2, "the cut list still calls them loose");
+        assert_eq!(crate::roundtrip::differences(&doc, &read), Vec::<String>::new(), "and the round trip holds");
+    }
+
+    /// Guides are the thing that still goes, and says so (`docs/BACKLOG.md` 5.5).
+    #[test]
+    fn a_guide_is_said_to_be_left_out() {
+        use glam::DVec3;
+        let mut doc = Document::default();
+        doc.add_board(&crate::board::Board { origin: DVec3::ZERO, length_dir: DVec3::X, width_dir: DVec3::Y, length: 24.0, width: 6.0, thickness: 0.75 }, None)
+            .expect("a board");
+        doc.edit(|m| m.add_guide(crate::Guide::Point(DVec3::new(4.0, 4.0, 0.0))));
+        let (_, notes) = from_document(&doc);
+        assert!(notes.iter().any(|n| n == "A guide, dimension or text, which a recipe can't carry. Left out."), "{notes:?}");
     }
 
     /// A flat thing is carried, not dropped. Imported models are full of them -- 2D trees,

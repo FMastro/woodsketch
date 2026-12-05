@@ -1,0 +1,221 @@
+//! Does a drawing come back as itself after being read back as a recipe?
+//!
+//! Every MCP edit rebuilds the whole drawing from [`crate::recipe_of::from_document`] and writes
+//! the result over the file, so whatever the read-back can't carry is gone from the drawing
+//! without anybody choosing that. The notes `recipe_of` leaves say what it *knows* it dropped,
+//! and they are the first guard; this is the second, and the one that doesn't depend on anybody
+//! having thought of the loss in advance. It builds the recipe and measures the drawing that
+//! comes out against the one that went in.
+//!
+//! It was written because the first guard was twice not enough. A drawing of a back yard came
+//! back 8 5/8" shallower with no note at all -- the wireframe that reached that deep was edges
+//! alone, which nothing had thought to mention. Then with that note in place the same drawing
+//! reported no losses and still came back white: 1,021,458 of its faces carry paint of their own,
+//! and a recipe part carries one material for the whole part, so there was nothing in the recipe
+//! for the paint to be in -- and so nothing for a note to be written *from*. A measurement
+//! notices both; a list of known gaps notices neither until somebody has lost the drawing once.
+//!
+//! It is affordable only because building stopped being quadratic (see
+//! [`crate::Document::start_building`]): rebuilding that 84 MB yard takes about a second now,
+//! against the 37 minutes it took before, which is what makes checking on every `open` sane.
+
+use crate::scene::{Container, Scene};
+use crate::{Document, units};
+use glam::DVec3;
+
+/// How near two sizes count as the same: a sixty-fourth of an inch, which is the finest mark on
+/// a rule and the line [`crate::cutlist::FLAT`] already draws. A recipe writes its lengths as
+/// numbers and builds them back, so what survives is exact to far better than this; the slack is
+/// for joints re-cut at their recorded sizes, not for rounding.
+pub const CLOSE: f64 = 1.0 / 64.0;
+
+/// What a drawing measures, in the few numbers a rebuild can quietly change.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Facts {
+    /// Overall size of everything, along red, green and blue.
+    pub size: DVec3,
+    /// Cut-list parts, counting copies.
+    pub parts: usize,
+    /// Faces carrying paint of their own, at every placement. A recipe has nowhere to put these:
+    /// a part in one carries a single material, so each of them comes back bare.
+    pub painted: usize,
+}
+
+/// Measure `doc`, to compare with the same drawing built again (see [`compare`]).
+pub fn facts(doc: &Document) -> Facts {
+    let scene = doc.scene();
+    let size = doc.bounds().map_or(DVec3::ZERO, |(lo, hi)| hi - lo);
+    let parts = crate::cutlist::cut_list(scene).materials.iter().map(crate::cutlist::MaterialParts::part_count).sum();
+    let mut painted = 0;
+    paint_in(scene, &scene.root, 0, &mut painted);
+    Facts { size, parts, painted }
+}
+
+/// Faces painted one at a time, counted once per placement -- what stands in the drawing, rather
+/// than what is written in it, so sharing one definition between two places (which is what
+/// [`crate::recipe_of::share_repeated_parts`] does, legitimately) doesn't read as a loss.
+fn paint_in(scene: &Scene, container: &Container, depth: usize, painted: &mut usize) {
+    *painted += container.model.faces().filter(|(_, f)| f.material.is_some()).count();
+    // A drawing can't hold a group inside itself, but a hand-edited file could say so, and
+    // counting is not worth a stack overflow.
+    if depth >= 64 {
+        return;
+    }
+    for (_, instance) in container.instances() {
+        if let Some(def) = scene.definition(instance.definition) {
+            paint_in(scene, &def.container, depth + 1, painted);
+        }
+    }
+}
+
+/// What the rebuilt drawing is no longer, said from the reader's side: one sentence per thing
+/// that changed, empty when the recipe builds the drawing back as it stands.
+pub fn compare(before: &Facts, after: &Facts) -> Vec<String> {
+    let mut said = Vec::new();
+    for (axis, way) in [(0, "red"), (1, "green"), (2, "blue")] {
+        let (was, now) = (before.size[axis], after.size[axis]);
+        if (was - now).abs() > CLOSE {
+            let how = if now < was { "shorter" } else { "longer" };
+            said.push(format!(
+                "it comes back {} {how} along {way} ({} where the drawing is {})",
+                units::format_length((was - now).abs()),
+                units::format_length(now),
+                units::format_length(was)
+            ));
+        }
+    }
+    if before.parts != after.parts {
+        said.push(format!("the cut list comes back with {} parts instead of {}", after.parts, before.parts));
+    }
+    match before.painted.cmp(&after.painted) {
+        std::cmp::Ordering::Equal => {}
+        std::cmp::Ordering::Greater if before.painted - after.painted == 1 => {
+            said.push("one face is painted on its own, and a part in a recipe carries one material for the whole part, so it comes back bare".to_string());
+        }
+        std::cmp::Ordering::Greater => said.push(format!(
+            "{} faces are painted one at a time, and a part in a recipe carries one material for the whole part, so they come back bare",
+            before.painted - after.painted
+        )),
+        std::cmp::Ordering::Less => said.push(format!("{} faces come back painted that aren't painted now", after.painted - before.painted)),
+    }
+    said
+}
+
+/// Build `recipe` and say how the drawing that comes out differs from `doc` -- which is what an
+/// edit through a recipe would do to it. Empty means the round trip holds.
+///
+/// This builds the whole drawing, so it costs about what one edit costs.
+pub fn differences(doc: &Document, recipe: &crate::recipe::Recipe) -> Vec<String> {
+    match crate::recipe::build(recipe) {
+        Ok(rebuilt) => compare(&facts(doc), &facts(&rebuilt)),
+        // A recipe that won't build at all is the strongest answer there is: an edit would have
+        // nothing to write back.
+        Err(problems) => vec![format!("building its recipe again doesn't work ({})", problems.join("; "))],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::Board;
+    use crate::{Entity, Material, MaterialKind};
+
+    fn board_at(doc: &mut Document, x: f64, length: f64) -> crate::scene::InstanceId {
+        let board = Board { origin: DVec3::new(x, 0.0, 0.0), length_dir: DVec3::X, width_dir: DVec3::Y, length, width: 3.5, thickness: 0.75 };
+        doc.add_board(&board, None).expect("a board")
+    }
+
+    #[test]
+    fn a_drawing_of_boards_comes_back_as_itself() {
+        let mut doc = Document::default();
+        board_at(&mut doc, 0.0, 24.0);
+        board_at(&mut doc, 30.0, 18.0);
+        let (recipe, notes) = crate::recipe_of::from_document(&doc);
+        assert!(notes.is_empty(), "{notes:?}");
+        let measured = facts(&doc);
+        assert_eq!(measured.parts, 2);
+        assert_eq!(measured.painted, 0);
+        assert_eq!(differences(&doc, &recipe), Vec::<String>::new());
+    }
+
+    /// The loss nothing leaves a note about: a face painted on its own. A recipe part carries one
+    /// material for the whole part, so there is nowhere in the recipe for that paint to be, and
+    /// the read-back has nothing to report -- the drawing simply comes back bare. Measuring it is
+    /// the only way to know.
+    #[test]
+    fn paint_on_one_face_is_lost_with_nothing_said_until_it_is_measured() {
+        let mut doc = Document::default();
+        let board = board_at(&mut doc, 0.0, 24.0);
+        let walnut = doc.edit_scene(|scene, _| scene.add_material(Material::new("Walnut", [90, 60, 40], MaterialKind::SolidWood, true)));
+        assert!(doc.enter(board), "into the board's group");
+        let face = doc.container().model.faces().next().expect("a face").0;
+        assert_eq!(doc.paint(&[Entity::Face(face)], Some(walnut)), 1);
+        doc.exit();
+        assert_eq!(facts(&doc).painted, 1, "one face carries paint of its own");
+
+        let (recipe, notes) = crate::recipe_of::from_document(&doc);
+        assert!(notes.is_empty(), "the read-back has nothing to say about it: {notes:?}");
+        let said = differences(&doc, &recipe);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(said[0], "one face is painted on its own, and a part in a recipe carries one material for the whole part, so it comes back bare");
+    }
+
+    /// The back yard's shape: bare lines reaching past everything with faces. The read-back
+    /// leaves them out and says so, and the measurement says what that costs -- 40" of reach.
+    #[test]
+    fn edges_with_no_faces_are_measured_as_the_reach_they_lose() {
+        let mut doc = Document::default();
+        board_at(&mut doc, 0.0, 24.0);
+        doc.edit(|m| {
+            m.add_line(DVec3::new(30.0, 0.0, 0.0), DVec3::new(30.0, 0.0, -40.0));
+        });
+        let deep: Vec<Entity> = doc
+            .view()
+            .model()
+            .edges()
+            .filter(|(_, e)| doc.view().model().vertex(e.a).z < -1.0 || doc.view().model().vertex(e.b).z < -1.0)
+            .map(|(id, _)| Entity::Edge(id))
+            .collect();
+        assert_eq!(deep.len(), 1, "the one line that goes down");
+        doc.selection_mut().extend(deep);
+        let group = doc.group_selection(crate::scene::DefinitionKind::Group).expect("grouped");
+        doc.rename_instance(group, "Setting out");
+        let tall = facts(&doc).size.z;
+        assert!(tall > 40.0, "the line is what makes it deep: {tall}");
+
+        let (recipe, notes) = crate::recipe_of::from_document(&doc);
+        assert!(notes.iter().any(|n| n.contains("lines with no faces")), "{notes:?}");
+        let said = differences(&doc, &recipe);
+        // The line reaches out along red as well as down along blue, and both go, so both are
+        // said: the drawing is reported by every way it comes back smaller, not by its worst.
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert_eq!(said[0], "it comes back 6\" shorter along red (24\" where the drawing is 30\")");
+        assert_eq!(said[1], "it comes back 40\" shorter along blue (3/4\" where the drawing is 40 3/4\")");
+    }
+
+    #[test]
+    fn a_drawing_that_comes_back_shorter_says_by_how_much_and_which_way() {
+        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0 };
+        let after = Facts { size: DVec3::new(12.0, 377.0 - 8.625, 40.0), parts: 656, painted: 0 };
+        let said = compare(&before, &after);
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert_eq!(said[0], "it comes back 8 5/8\" shorter along green (368 3/8\" where the drawing is 377\")");
+        assert_eq!(said[1], "the cut list comes back with 656 parts instead of 886");
+    }
+
+    #[test]
+    fn a_sixty_fourth_is_near_enough_to_say_nothing() {
+        let before = Facts { size: DVec3::new(12.0, 24.0, 1.0), parts: 1, painted: 0 };
+        let after = Facts { size: DVec3::new(12.0, 24.0 + CLOSE / 2.0, 1.0), ..before };
+        assert_eq!(compare(&before, &after), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_recipe_that_wont_build_is_a_difference_of_its_own() {
+        let doc = Document::default();
+        let recipe = crate::recipe::Recipe { units: Some("furlongs".into()), ..Default::default() };
+        let said = differences(&doc, &recipe);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].starts_with("building its recipe again doesn't work"), "{said:?}");
+    }
+}

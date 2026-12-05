@@ -390,12 +390,36 @@ from 43 to under 2. A guard on size would now be refusing something that works.
 to refuse edits. Two things reach that list now. A *flat* thing -- an imported 2D tree, a cut-out
 figure, a screen -- used to be one of them and is carried instead: a part with no thickness
 bringing its own faces, placed by `Document::place_flat` because `add_board` rightly refuses a
-board with none (`cutlist::FLAT` is the one line both draw). *Lines with no faces* are the one
+board with none (`cutlist::FLAT` is the one line both draw). *Lines with no faces* are the first
 that remains: a part is a box, a shape or an outline and none of those is a bare edge, and a
 faceless definition with nothing inside it used to fall through `recipe_of::container`'s
 group-of-parts branch without a word -- which is how a deck came back 8 5/8" shallower with
-nothing said, the wireframe that reached that deep being edges alone.
-`recipe_of::share_repeated_parts` is the other half: separate definitions holding the same
+nothing said, the wireframe that reached that deep being edges alone. *Guides* are the second:
+a construction line, a dimension or a piece of text, which a recipe has no word for at all
+(`docs/BACKLOG.md` 5.5).
+*Geometry in no group* was a third and is **carried** instead, as `Recipe::loose` --
+`recipe_of::loose` writes the faces (with the paint on each, which a part can't have) and the
+lines that stand on their own, and `recipe::raw_model` builds them straight into the drawing's
+own model. Not as parts, though parts would have been easier: a part is a group, so grouping
+them to carry them would put rows in somebody's cut list that aren't in their drawing, and the
+cut list has always called these "not parts until grouped". `raw_model` is also what a part's
+`shape` is built with, since welding a recipe's raw corners two ways would be two ways to be
+wrong.
+**And a list of known gaps is not the guard, only the first half of it.** `doc::roundtrip`
+is the second: `open` builds the recipe it has just read and measures the drawing that comes out
+against the one that went in -- overall size, cut-list parts, faces carrying paint of their own
+(`roundtrip::facts`, `compare`, `differences`; `CLOSE` is a sixty-fourth, so re-cut joints
+don't cry wolf) -- and `mcp::why_not_edit` refuses on either half. It exists because the first
+half was twice not enough on the same drawing: the bare edges were a note nobody had written,
+and then with that note in place the deck reported no losses at all and still came back white,
+because 1,021,458 of its faces are painted one at a time and a recipe part carries one material
+for the whole part, so there is nothing for a note to be written *from*. Measuring that deck is
+also what turned up the loose geometry: one line, at the top level, in no group. The two halves catch
+different things and both are needed: a note names a cause the measurement can't see (loose
+faces inside the reach of the parts around them change no number at all), and the measurement
+catches the loss nobody thought of. It is affordable only because building stopped being
+quadratic -- `open` on that 84 MB deck takes a second, rebuild included.
+`recipe_of::share_repeated_parts` is the other half of the size story: separate definitions holding the same
 geometry and called the same thing (what a SketchUp model is full of, since copying a group there
 copies its geometry) are written once with the rest as copies, which took that recipe from 250 MB
 to 82 and the rebuilt drawing from 360 MB to 119. Only parts carrying geometry of their own, and

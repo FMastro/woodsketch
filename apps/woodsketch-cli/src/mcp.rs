@@ -37,12 +37,19 @@ pub struct Session {
 }
 
 /// Why an edit to this drawing would do harm, if it would: reading it back as a recipe **lost
-/// something**.
+/// something**, either because the read-back said so (`notes`) or because building the recipe
+/// again and measuring what came out said so (`differences`, from `woodsketch_doc::roundtrip`).
 ///
 /// Every edit rebuilds the drawing from its recipe and writes the result back, so whatever the
 /// recipe couldn't say is gone from the file the moment anything is changed. An imported
 /// drawing of a back yard came back 8 5/8" shorter, and nobody would have known until they
 /// opened it next.
+///
+/// The two reasons are not the same guard, and the second is why the first isn't enough on its
+/// own: a note is somebody having thought of a loss in advance, and the measurement is what
+/// catches the loss nobody thought of. That yard had both -- edges with no faces (now noted)
+/// and paint on 87,885 individual faces (which a recipe has nowhere to put, so there is nothing
+/// for a note to be written from).
 ///
 /// It is a refusal rather than a warning because an edit here is not a step anybody watches:
 /// one call rebuilds and saves. `open` with `"anyway": true` says yes, I know.
@@ -51,13 +58,14 @@ pub struct Session {
 /// whole drawing once per part and that same drawing took 37 minutes to rebuild; with
 /// `Document::start_building` it takes a second, and a guard that refused it would now be
 /// refusing something that works.
-fn why_not_edit(notes: &[String]) -> Option<String> {
-    if notes.is_empty() {
+fn why_not_edit(notes: &[String], differences: &[String]) -> Option<String> {
+    let reasons: Vec<&str> = notes.iter().chain(differences).map(String::as_str).collect();
+    if reasons.is_empty() {
         return None;
     }
     Some(format!(
-        "Reading it back as a recipe lost something, and an edit would rebuild the drawing from that recipe and save it over the original, so what was lost would go out of the file: {}. Change it in the WoodSketch app instead, or `open` it again with \"anyway\": true if losing that is fine.",
-        notes.join("; ")
+        "Reading it back as a recipe and building it again doesn't give the same drawing, and an edit would rebuild from that recipe and save the result over the original, so the difference would go out to the file: {}. Change it in the WoodSketch app instead, or `open` it again with \"anyway\": true if losing that is fine.",
+        reasons.join("; ")
     ))
 }
 
@@ -478,13 +486,20 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
                 let doc = crate::load(opened)?;
                 let summary = recipe::summary(&doc);
                 let (read, notes) = woodsketch_doc::recipe_of::from_document(&doc);
-                let refusal = if anyway { None } else { why_not_edit(&notes) };
+                // Build the recipe and measure what comes out, rather than trusting the notes to
+                // name everything a read-back can lose: they twice didn't. Costs about what one
+                // edit costs, which is a second on the largest drawing here.
+                let differences = woodsketch_doc::roundtrip::differences(&doc, &read);
+                let refusal = if anyway { None } else { why_not_edit(&notes, &differences) };
                 let warning = match &refusal {
                     Some(why) => format!("\n\nThis drawing can be looked at here but not edited. {why}"),
                     None => String::new(),
                 };
                 session.refuse_edits = refusal;
-                let notes = if notes.is_empty() { String::new() } else { format!("\nRead back as a recipe, but:\n- {}", notes.join("\n- ")) };
+                // Said even when "anyway" was asked for: whoever opens it regardless should still
+                // read what they are giving up.
+                let told: Vec<&str> = notes.iter().chain(&differences).map(String::as_str).collect();
+                let notes = if told.is_empty() { String::new() } else { format!("\nRead back as a recipe and built again, but:\n- {}", told.join("\n- ")) };
                 (session.drawing, session.recipe) = (Some(doc), Some(read));
                 // Only a WoodSketch drawing becomes the file this session writes to. A SketchUp
                 // model or a recipe is a source, not a destination.
@@ -653,6 +668,52 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The loss nothing left a note about. A drawing whose faces are painted one at a time reads
+    /// back clean -- there is no note to write, because a recipe part carries one material and so
+    /// has nowhere for that paint to be -- and comes back white. `open` builds the recipe and
+    /// measures what comes out, which is the only guard that could have caught this.
+    #[test]
+    fn a_loss_no_note_knows_about_is_measured_and_refused() {
+        let dir = std::env::temp_dir().join(format!("woodsketch-mcp-measured-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("a place to write");
+        let path = dir.join("painted.woodsketch");
+
+        let mut doc = woodsketch_doc::Document::default();
+        let board = doc
+            .add_board(
+                &woodsketch_doc::board::Board {
+                    origin: glam::DVec3::ZERO,
+                    length_dir: glam::DVec3::X,
+                    width_dir: glam::DVec3::Y,
+                    length: 30.0,
+                    width: 11.25,
+                    thickness: 0.75,
+                },
+                None,
+            )
+            .expect("a board");
+        let walnut =
+            doc.edit_scene(|scene, _| scene.add_material(woodsketch_doc::Material::new("Walnut", [90, 60, 40], woodsketch_doc::MaterialKind::SolidWood, true)));
+        assert!(doc.enter(board));
+        let face = doc.container().model.faces().next().expect("a face").0;
+        assert_eq!(doc.paint(&[woodsketch_doc::Entity::Face(face)], Some(walnut)), 1);
+        doc.exit();
+        woodsketch_doc::file::save(doc.scene(), &path).unwrap();
+
+        // Nothing is wrong with the read-back, and the drawing still can't be edited.
+        let (_, notes) = woodsketch_doc::recipe_of::from_document(&doc);
+        assert!(notes.is_empty(), "no note says this: {notes:?}");
+        let mut session = Session::default();
+        let opened = call_tool(&mut session, 1, "open", json!({ "path": path.to_string_lossy() }));
+        let told = said(&opened).to_owned();
+        assert!(told.contains("not edited"), "{told}");
+        assert!(told.contains("painted on its own"), "it says what the measurement found: {told}");
+        let refused = call_tool(&mut session, 2, "change_part", json!({ "name": "Board", "changes": { "size": [30, 10, 0.75] } }));
+        assert_eq!(refused["isError"], true, "{refused}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// The recipe of an imported drawing can be hundreds of megabytes, which no answer can
     /// carry: asking for it took the server down. It goes to a file instead.
     #[test]
@@ -782,7 +843,22 @@ mod tests {
 
         // Someone moves a part by hand in WoodSketch and saves.
         let mut theirs = crate::load(&path).unwrap();
-        theirs.edit(|m| m.add_rectangle(glam::DVec3::ZERO, glam::DVec3::X * 9.0, glam::DVec3::Y * 9.0, glam::DVec3::Z));
+        // A board rather than a loose rectangle, so this test is about the two of them writing
+        // to one file and nothing else: geometry in no group is a loss a recipe can't carry, and
+        // `open` rightly refuses to edit a drawing holding any.
+        theirs
+            .add_board(
+                &woodsketch_doc::board::Board {
+                    origin: glam::DVec3::new(0.0, 20.0, 0.0),
+                    length_dir: glam::DVec3::X,
+                    width_dir: glam::DVec3::Y,
+                    length: 9.0,
+                    width: 9.0,
+                    thickness: 0.75,
+                },
+                None,
+            )
+            .expect("a board");
         woodsketch_doc::file::save(theirs.scene(), &path).unwrap();
         let after_theirs = std::fs::read_to_string(&path).unwrap();
 
@@ -806,7 +882,18 @@ mod tests {
 
         // Saving over a changed file is allowed, since asking to save says where it belongs.
         let mut ours = crate::load(&path).unwrap();
-        ours.edit(|m| m.add_rectangle(glam::DVec3::ZERO, glam::DVec3::X, glam::DVec3::Y, glam::DVec3::Z));
+        ours.add_board(
+            &woodsketch_doc::board::Board {
+                origin: glam::DVec3::new(0.0, 40.0, 0.0),
+                length_dir: glam::DVec3::X,
+                width_dir: glam::DVec3::Y,
+                length: 6.0,
+                width: 6.0,
+                thickness: 0.75,
+            },
+            None,
+        )
+        .expect("a board");
         woodsketch_doc::file::save(ours.scene(), &path).unwrap();
         let saved = call_tool(&mut session, 6, "save", json!({ "path": path.to_string_lossy() }));
         assert_eq!(saved["isError"], false, "{saved}");
@@ -943,7 +1030,20 @@ mod tests {
         let camera = woodsketch_view::OrbitCamera { target: glam::Vec3::new(4.0, -9.0, 2.0), distance: 52.0, yaw: 1.7, pitch: 0.6, fov_y: 0.6 };
         let axes = woodsketch_doc::axes::Axes::new(glam::DVec3::new(2.0, 0.0, 0.0), glam::DVec3::new(1.0, 1.0, 0.0), glam::DVec3::Y).unwrap();
         let mut doc = woodsketch_doc::Document::default();
-        doc.edit(|m| m.add_rectangle(glam::DVec3::ZERO, glam::DVec3::X * 30.0, glam::DVec3::Y * 12.0, glam::DVec3::Z));
+        // A board, not a loose rectangle: geometry in no group can't be carried by a recipe, so
+        // `open` would refuse to edit it and this test is about the camera, not about loss.
+        doc.add_board(
+            &woodsketch_doc::board::Board {
+                origin: glam::DVec3::ZERO,
+                length_dir: glam::DVec3::X,
+                width_dir: glam::DVec3::Y,
+                length: 30.0,
+                width: 12.0,
+                thickness: 0.75,
+            },
+            None,
+        )
+        .expect("a board");
         doc.set_camera(camera.clone());
         doc.set_axes(axes);
         woodsketch_doc::file::save(doc.scene(), &path).unwrap();

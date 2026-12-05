@@ -34,6 +34,7 @@ pub mod profile;
 mod push_pull;
 pub mod recipe;
 pub mod recipe_of;
+pub mod roundtrip;
 pub mod samples;
 mod scene;
 pub mod skp;

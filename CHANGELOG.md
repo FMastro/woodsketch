@@ -13,6 +13,16 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.10
+
+- **An assistant won't edit a drawing that wouldn't come back the same** - opening one builds
+  its recipe and measures what comes out, and says what would go: paint on single faces,
+  geometry in no group, reach that goes missing.
+- **Something drawn and never grouped survives an assistant's edit** - loose faces and
+  setting-out lines are carried now, and come back loose rather than as parts in your cut list.
+- **A drawing with guides in it says so before an assistant edits it** - a recipe has no way to
+  carry a construction line, a dimension or a piece of text, so the edit is refused instead.
+
 ## 0.2.9
 
 - **The Outliner has a box to search the tree** - type part of a name and what matches stays,
