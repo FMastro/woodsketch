@@ -406,9 +406,22 @@ impl Reader<'_> {
             let to_local = (turned * board.transform()).inverse() * world;
             // A mirrored placement turns faces inside out: wind them back.
             let flip = to_local.matrix3.determinant() < 0.0;
+            // How fine to write a corner. A hundred-thousandth of an inch is far below anything
+            // a part is made to, but it is a size on the page and the geometry's is not: a
+            // definition drawn at 2575 times the size it is placed at (which is how one deck's
+            // imported seats arrived) has its detail divided by that on the way into this frame,
+            // and 41 of its faces came out with two corners on the same point and so could not be
+            // built again. So the grid is the one the geometry was *drawn* at, which is this one
+            // divided by the placement's scale -- never coarser, since nothing is served by
+            // moving a part that was drawn life-size.
+            // (Held at a millionth either way: a `0` from a flattened placement would otherwise
+            // make the grid infinite and every corner a NaN, and past this the numbers are finer
+            // than an f64 can hold them anyway.)
+            let scale = to_local.matrix3.determinant().abs().cbrt().clamp(1e-6, 1.0);
+            let grid = 100_000.0 / scale;
             let ring = |ids: &[crate::VertexId]| -> Vec<[f64; 3]> {
                 let mut points: Vec<[f64; 3]> =
-                    ids.iter().map(|&v| to_local.transform_point3(model.vertex(v)).to_array().map(|c| (c * 100_000.0).round() / 100_000.0)).collect();
+                    ids.iter().map(|&v| to_local.transform_point3(model.vertex(v)).to_array().map(|c| (c * grid).round() / grid)).collect();
                 if flip {
                     points.reverse();
                 }
@@ -428,7 +441,14 @@ impl Reader<'_> {
             // thing has no thickness to cut an outline through, so it is always its faces.)
             // An outline has one face list and no room for paint face by face, so a part painted
             // unevenly keeps its own faces even where an outline would have described its shape.
-            match extruded(&faces, size[2]).filter(|_| !flat && !per_face).filter(|(o, c)| crate::recipe::outline_model(o, c, 1.0, size).is_ok()) {
+            // An outline only if it comes back as the part that was read, which is more than it
+            // building: an outline is cut through a solid, so a shell with a side missing --
+            // `Componente#126` of that deck, five faces of an open box -- builds perfectly well
+            // as a closed ten-faced one. Count the faces and say its own faces instead.
+            let same = |o: &Vec<OutlinePoint>, c: &Vec<Vec<OutlinePoint>>| {
+                crate::recipe::outline_model(o, c, 1.0, size).is_ok_and(|m| m.faces().count() == faces.len())
+            };
+            match extruded(&faces, size[2]).filter(|_| !flat && !per_face).filter(|(o, c)| same(o, c)) {
                 Some((o, c)) => (outline, cutouts) = (o, c),
                 None => shape = Some(Shape { faces }),
             }
@@ -1304,6 +1324,58 @@ mod tests {
         // And measured, because a note alone was twice not enough.
         let said = crate::roundtrip::differences(&doc, &read);
         assert!(said.contains(&"4 guides, dimensions and pieces of text come back missing".to_string()), "{said:?}");
+    }
+
+    /// A part drawn far larger than it is placed. Its shape is written in the frame of the part
+    /// as it *stands*, so a placement that scales it down divides its detail by the same amount
+    /// -- and a grid of a hundred-thousandth of an inch, which is a thousandth of the narrowest
+    /// thing anybody cuts, is then far too coarse to hold it. 41 faces of one imported deck came
+    /// back with two corners on one point and could not be built at all.
+    #[test]
+    fn a_part_drawn_big_and_placed_small_keeps_the_detail_it_was_drawn_with() {
+        use glam::{DAffine3, DVec3};
+        // A wedge 3000" long with a 1.4-thousandth notch in it, placed at 1/2575 -- the deck's
+        // own scale, where that notch lands at 5.4 ten-millionths of an inch.
+        const SCALE: f64 = 1.0 / 2575.0;
+        let notch = 0.001381;
+        let mut doc = Document::default();
+        let plate = crate::board::Board { origin: DVec3::ZERO, length_dir: DVec3::X, width_dir: DVec3::Y, length: 3000.0, width: 300.0, thickness: 30.0 };
+        let id = doc.add_board(&plate, None).expect("a plate");
+        let def = doc.scene().root.instance(id).expect("placed").definition;
+        // One face of three corners, two of them a thousandth and a half apart.
+        doc.edit_scene(|scene, _| {
+            let d = scene.definition_mut(def).expect("the definition");
+            let m = &mut d.container.model;
+            let a = m.push_vertex(DVec3::new(1000.0, 100.0, 30.0));
+            let b = m.push_vertex(DVec3::new(1200.0, 140.0, 30.0));
+            let c = m.push_vertex(DVec3::new(1200.0, 140.0 + notch, 30.0));
+            m.push_face(vec![a, b, c], Vec::new(), DVec3::Z, None);
+        });
+        let faces_drawn = doc.scene().definition(def).expect("there").container.model.faces().count();
+        doc.edit_scene(|scene, _| {
+            if let Some(i) = scene.root.instance_mut(id) {
+                i.transform = DAffine3::from_scale(DVec3::splat(SCALE)) * i.transform;
+            }
+        });
+
+        let (read, notes) = from_document(&doc);
+        assert!(notes.is_empty(), "{notes:?}");
+        let shape = read.parts[0].shape.as_ref().expect("written as its own faces");
+        assert_eq!(shape.faces.len(), faces_drawn, "every face written");
+        let sliver = shape.faces.last().expect("the notched one");
+        let gap = |a: &[f64; 3], b: &[f64; 3]| ((0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>()).sqrt();
+        let narrow = gap(&sliver.outer[1], &sliver.outer[2]);
+        // Written at a hundred-thousandth of the scale it was drawn at, which here is about four
+        // thousand-millionths, so the notch comes through to well under a percent of itself. It
+        // used to come through as nothing at all.
+        let want = notch * SCALE;
+        assert!(narrow > 0.0, "the two corners are still two corners");
+        assert!((narrow - want).abs() / want < 0.01, "the notch is kept, not rounded away: {narrow:e} against {want:e}");
+
+        // And it builds back face for face, which is what the measurement is really asking.
+        let again = build(&read).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(crate::roundtrip::facts(&again).faces, faces_drawn, "no face is lost in the rebuild");
+        assert_eq!(crate::roundtrip::differences(&doc, &read), Vec::<String>::new());
     }
 
     /// A copy of a painted part that isn't painted itself. A copy is the part made again, so it

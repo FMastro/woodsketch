@@ -760,7 +760,11 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
                     .enumerate()
                     .map(|(k, f)| Raw { outer: &f.outer, holes: &f.holes, paint: material(&f.material, &format!("{what}: shape.faces[{k}]"), &mut errors) })
                     .collect();
-                Some(raw_model(&raw, &[], 1.0).0)
+                let (made, flat) = raw_model(&raw, &[], 1.0);
+                for i in flat {
+                    errors.push(format!("{what}: shape.faces[{i}] needs three points that aren't in a line."));
+                }
+                Some(made)
             }
             (None, false) => match outline_model(&p.outline, &p.cutouts, if mm { 25.4 } else { 1.0 }, [l, w, t]) {
                 Ok(model) => Some(model),
@@ -1386,12 +1390,24 @@ struct Raw<'a> {
 /// the caller words the complaint in its own terms.
 fn raw_model(faces: &[Raw], lines: &[[[f64; 3]; 2]], unit: f64) -> (crate::Model, Vec<usize>) {
     let mut model = crate::Model::default();
+    // Corners written as the same point become one vertex. How near is "the same" can't be a
+    // length in inches: these numbers are whatever scale the thing was drawn at, and a fixed
+    // hundred-thousandth of an inch quietly welded together the corners of a part drawn at
+    // thousands of times the size it stands at. A trillionth of the model's own reach is below
+    // anything anybody drew and above what the arithmetic of getting here can shift a corner by,
+    // and it needs nobody to say what scale the numbers are in.
+    let reach = faces
+        .iter()
+        .flat_map(|f| f.outer.iter().chain(f.holes.iter().flatten()))
+        .chain(lines.iter().flatten())
+        .fold(0.0f64, |m, p| m.max(p.iter().fold(0.0f64, |n, c| n.max(c.abs()))));
+    let grid = 1.0 / (reach / unit).max(1.0) * 1e12;
     let mut corners: HashMap<[i64; 3], crate::VertexId> = HashMap::new();
     let mut edges: std::collections::HashSet<(crate::VertexId, crate::VertexId)> = std::collections::HashSet::new();
     let mut flat = Vec::new();
     let mut vertex = |model: &mut crate::Model, p: &[f64; 3]| -> crate::VertexId {
         let point = DVec3::from_array(*p) / unit;
-        let key = [point.x, point.y, point.z].map(|c| (c * 100_000.0).round() as i64);
+        let key = [point.x, point.y, point.z].map(|c| (c * grid).round() as i64);
         *corners.entry(key).or_insert_with(|| model.push_vertex(point))
     };
     let mut line = |model: &mut crate::Model, a: crate::VertexId, b: crate::VertexId| {

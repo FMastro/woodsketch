@@ -41,6 +41,10 @@ pub struct Facts {
     /// Faces carrying paint of their own, at every placement. A recipe had nowhere to put these
     /// and they all came back bare; it carries them now, and this is what proves it still does.
     pub painted: usize,
+    /// Faces, at every placement. The plainest count there is, and the last one added: 154 faces
+    /// of an imported deck were not built again and nothing here noticed, because the only face
+    /// this measured was a painted one and it took their paint going with them to show it.
+    pub faces: usize,
     /// Groups and components carrying paint of their own, at every placement -- the other place
     /// paint can be. Counted because it was the loss this measurement itself was blind to: a
     /// painted group came back bare, no note said so, and no size or count moved.
@@ -55,16 +59,26 @@ pub fn facts(doc: &Document) -> Facts {
     let scene = doc.scene();
     let size = doc.bounds().map_or(DVec3::ZERO, |(lo, hi)| hi - lo);
     let parts = crate::cutlist::cut_list(scene).materials.iter().map(crate::cutlist::MaterialParts::part_count).sum();
-    let mut paint = (0, 0);
-    paint_in(scene, &scene.root, 0, &mut paint);
-    Facts { size, parts, painted: paint.0, objects: paint.1, guides: scene.guides_placed() }
+    let mut count = Counted::default();
+    count_in(scene, &scene.root, 0, &mut count);
+    Facts { size, parts, painted: count.painted, faces: count.faces, objects: count.objects, guides: scene.guides_placed() }
 }
 
 /// Faces painted one at a time, counted once per placement -- what stands in the drawing, rather
 /// than what is written in it, so sharing one definition between two places (which is what
 /// [`crate::recipe_of::share_repeated_parts`] does, legitimately) doesn't read as a loss.
-fn paint_in(scene: &Scene, container: &Container, depth: usize, found: &mut (usize, usize)) {
-    found.0 += container.model.faces().filter(|(_, f)| f.material.is_some()).count();
+/// What one walk of the drawing comes back with. One walk because these three are asked
+/// together and have to be counted over the same placements.
+#[derive(Default)]
+struct Counted {
+    faces: usize,
+    painted: usize,
+    objects: usize,
+}
+
+fn count_in(scene: &Scene, container: &Container, depth: usize, found: &mut Counted) {
+    found.faces += container.model.faces().count();
+    found.painted += container.model.faces().filter(|(_, f)| f.material.is_some()).count();
     // A drawing can't hold a group inside itself, but a hand-edited file could say so, and
     // counting is not worth a stack overflow.
     if depth >= 64 {
@@ -72,10 +86,10 @@ fn paint_in(scene: &Scene, container: &Container, depth: usize, found: &mut (usi
     }
     for (_, instance) in container.instances() {
         if instance.material.is_some() {
-            found.1 += 1;
+            found.objects += 1;
         }
         if let Some(def) = scene.definition(instance.definition) {
-            paint_in(scene, &def.container, depth + 1, found);
+            count_in(scene, &def.container, depth + 1, found);
         }
     }
 }
@@ -98,6 +112,12 @@ pub fn compare(before: &Facts, after: &Facts) -> Vec<String> {
     }
     if before.parts != after.parts {
         said.push(format!("the cut list comes back with {} parts instead of {}", after.parts, before.parts));
+    }
+    match before.faces.cmp(&after.faces) {
+        std::cmp::Ordering::Equal => {}
+        std::cmp::Ordering::Greater if before.faces - after.faces == 1 => said.push("one face isn't built again".to_string()),
+        std::cmp::Ordering::Greater => said.push(format!("{} faces aren't built again", before.faces - after.faces)),
+        std::cmp::Ordering::Less => said.push(format!("{} faces come back that aren't in the drawing now", after.faces - before.faces)),
     }
     match before.painted.cmp(&after.painted) {
         std::cmp::Ordering::Equal => {}
@@ -250,8 +270,8 @@ mod tests {
 
     #[test]
     fn a_drawing_that_comes_back_shorter_says_by_how_much_and_which_way() {
-        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0, objects: 0, guides: 33 };
-        let after = Facts { size: DVec3::new(12.0, 377.0 - 8.625, 40.0), parts: 656, painted: 0, objects: 0, guides: 33 };
+        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0, faces: 0, objects: 0, guides: 33 };
+        let after = Facts { size: DVec3::new(12.0, 377.0 - 8.625, 40.0), parts: 656, painted: 0, faces: 0, objects: 0, guides: 33 };
         let said = compare(&before, &after);
         assert_eq!(said.len(), 2, "{said:?}");
         assert_eq!(said[0], "it comes back 8 5/8\" shorter along green (368 3/8\" where the drawing is 377\")");
@@ -262,14 +282,14 @@ mod tests {
     /// so they are counted in their own right or nothing would notice them going.
     #[test]
     fn the_marks_on_a_drawing_are_counted_because_no_other_number_moves_when_they_go() {
-        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0, objects: 0, guides: 33 };
+        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0, faces: 0, objects: 0, guides: 33 };
         let after = Facts { guides: 0, ..before };
         assert_eq!(compare(&before, &after), ["33 guides, dimensions and pieces of text come back missing"]);
     }
 
     #[test]
     fn a_sixty_fourth_is_near_enough_to_say_nothing() {
-        let before = Facts { size: DVec3::new(12.0, 24.0, 1.0), parts: 1, painted: 0, objects: 0, guides: 0 };
+        let before = Facts { size: DVec3::new(12.0, 24.0, 1.0), parts: 1, painted: 0, faces: 0, objects: 0, guides: 0 };
         let after = Facts { size: DVec3::new(12.0, 24.0 + CLOSE / 2.0, 1.0), ..before };
         assert_eq!(compare(&before, &after), Vec::<String>::new());
     }

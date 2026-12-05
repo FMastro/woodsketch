@@ -422,9 +422,9 @@ camera and the axes -- and it is deliberately no part of `roundtrip::Facts` for 
 measuring it would refuse an edit that doesn't lose it.
 **And a list of known gaps is not the guard, only the first half of it.** `doc::roundtrip`
 is the second: `open` builds the recipe it has just read and measures the drawing that comes out
-against the one that went in -- overall size, cut-list parts, faces carrying paint of their own,
-groups and components carrying paint of their own, guides and dimensions and text, each at every
-placement (`roundtrip::facts`, `compare`, `differences`; `CLOSE` is a sixty-fourth, so re-cut
+against the one that went in -- overall size, cut-list parts, faces, faces carrying paint of
+their own, groups and components carrying paint of their own, guides and dimensions and text,
+each at every placement (`roundtrip::facts`, `compare`, `differences`; `CLOSE` is a sixty-fourth, so re-cut
 joints don't cry wolf) -- and `mcp::why_not_edit` refuses on either half. It exists because the
 first half was twice not enough on the same drawing: the bare edges were a note nobody had
 written, and then with that note in place the deck reported no losses at all and still came back
@@ -439,6 +439,23 @@ what a measurement is *for*: it named the work, and it is what says the work is 
 note, no size change and no part count change -- the measurement's own blind spot, found by
 reading its list and asking what paint it wasn't looking at. It is affordable only because building stopped being
 quadratic -- `open` on that 84 MB deck takes a second, rebuild included.
+**It counts plain faces because that is the count nobody thought to take.** 154 faces of that
+deck were not built again and every other number held: the only face the measurement looked at
+was a painted one, and it took their paint going with them to show it at all. The cause was a
+grid: a corner is written to a hundred-thousandth of an inch, which is a thousandth of the
+narrowest thing anybody cuts -- and is a size on the page, where the geometry's is not. Those
+seats were drawn at 2575 times the size they stand at, so a notch of a thousandth and a half
+arrived in the part's own frame five ten-millionths wide and two of its corners were rounded
+onto one point. **So the grid is the one the geometry was drawn at**, which is that one divided
+by the placement's scale and never coarser (`recipe_of`'s `ring`), and `recipe::raw_model` welds
+at a trillionth of the model's own reach rather than at a length in inches, so it can't put back
+together what the writer took care to keep apart. It costs nothing on a part drawn life-size and
+16% of that deck's recipe. Two guards came with it: the part's `shape` **reports the faces
+`raw_model` couldn't make**, as the loose path already did and where it used to drop them on the
+floor, and `recipe_of` writes an `outline` only where the outline rebuilds **face for face** --
+an outline is cut through a solid, so an open shell (`Componente#126`, five faces of a box with
+a side missing) builds perfectly well as a closed ten-faced one.
+
 **Paint sits in one of two places and a recipe says which.** `Instance::material` is what a
 board is *made of*; `Face::material` is paint laid on face by face, which is how a SketchUp model
 arrives -- 1,021,458 of one deck's faces. They look identical on screen and are not the same

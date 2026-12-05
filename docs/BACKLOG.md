@@ -23,7 +23,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 2 | Joinery | 71 | Closes gaps in the core woodworking feature |
 | 3 | Templates | 134 | Fast wins on the built-in templates; the parametric ones are in |
 | 4 | Drawers, doors and hardware | 84 | Rounds out cabinets |
-| 5 | Agent-ready | 21 | Nothing is packaged for Claude; and an imported model nearly round-trips |
+| 5 | Agent-ready | 19 | Nothing is packaged for Claude; and an import's bare edges don't survive |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
 | 8 | Importing | 238 | DWG/DXF first; then more of what people already have |
@@ -37,7 +37,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1421** | |
+| | **All** | **1419** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -168,7 +168,12 @@ carrying their own paint), so a loss nobody thought of in advance is caught and 
 than discovered in somebody's file. Geometry in no group -- a face nobody has grouped yet,
 setting-out lines, an imported wireframe -- is carried as `Recipe::loose` and comes back loose
 rather than as parts, since a part is a group and would put rows in somebody's cut list that
-aren't in their drawing. And paint comes back where it was: `Instance::material` (what a board
+aren't in their drawing. And a part comes back face for face: a corner is written on
+the grid the geometry was *drawn* at rather than a fixed hundredth-thousandth of an inch, since
+one placed at a 2575th of the size it was drawn at had a notch of a thousandth and a half rounded
+onto a single point -- 154 faces of the deck that nothing was built from and nothing said so.
+The build now reports a face of a `shape` it couldn't make, and a part is only written as an
+outline where the outline rebuilds face for face. And paint comes back where it was: `Instance::material` (what a board
 is made of) and `Face::material` (paint laid on face by face, how an imported model arrives) look
 alike and are not the same thing, and a recipe says which -- `PartSpec::paint` for a part painted
 all over, `ShapeFace::material` for one painted unevenly, and the same again for a group painted
@@ -188,30 +193,21 @@ so an edit carries that over as it carries the camera and the axes.
    `Componente#9` (a two-light window, 2000 x 1600) reads 150 mm thick and comes back 80: two
    of its 26 vertices are on no face, and the bare edges reaching them stand 35 mm proud either
    side.
-2. [2] A part's faces come back one for one. On that same deck 154 of its 1,094,057 faces go
-   missing in a rebuild -- a face written as part of a `shape` that `recipe::raw_model` doesn't
-   make again -- which is now the only thing between it and an assistant being able to edit it,
-   the bare edges above aside. Not degenerate geometry: every face of every definition builds
-   back from its corners alone when checked on its own, so the loss is in the frame a part's
-   shape is written in (`recipe_of`'s `to_local` and its rounding) or in a part written as an
-   outline whose faces the build makes differently. `raw_model` hands back the faces it couldn't
-   make and the part's shape **throws that list away**, where the loose-geometry path reports it;
-   start there.
-3. [1] Recipes carry a mark inside a template or a parametric component. Guides, dimensions
+2. [1] Recipes carry a mark inside a template or a parametric component. Guides, dimensions
    and text are carried everywhere else now -- on the drawing, on a group and on a part -- but a
    template and a parametric component are written as their sizes, and a mark somebody drew
    inside one has nowhere to go. Said in the read-back's notes and measured by the round-trip
    check, so it is caught rather than lost quietly.
-4. [5] Recipes carry a reference image, so an edit made through the MCP server keeps one. A
+3. [5] Recipes carry a reference image, so an edit made through the MCP server keeps one. A
    recipe is text and a photo is not, and every MCP edit rebuilds the drawing from its recipe,
    so a reference image is dropped today -- said in the read-back's notes rather than in
    silence, but dropped.
-5. [2] Every MCP tool says what it is and whether it changes anything (`title`, `readOnlyHint`,
+4. [2] Every MCP tool says what it is and whether it changes anything (`title`, `readOnlyHint`,
    `destructiveHint`). Ours carry a name, a description and a schema and nothing else, which
    leaves a client no way to tell `render` from `remove` without reading the prose.
-6. [3] A one-click install for Claude Desktop: an MCP bundle (`.mcpb`) per platform beside the
+5. [3] A one-click install for Claude Desktop: an MCP bundle (`.mcpb`) per platform beside the
    CLI zips each release already carries, so nobody has to find and hand-edit a JSON file.
-7. [5] A listing in Claude's directory, which now means a plugin bundle holding a launcher for
+6. [5] A listing in Claude's directory, which now means a plugin bundle holding a launcher for
    the installed CLI -- the directory stopped taking local servers packaged as desktop
    extensions. `docs/CLAUDE-DIRECTORY.md` is what the rules are and where we'd fall foul of
    them.
