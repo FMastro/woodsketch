@@ -582,16 +582,23 @@ server of their own, and `docs/CLAUDE-DIRECTORY.md` is the research behind both.
   weaker than a refusal; they are what there is.
   The MCP server is not gone, only unbundled: `woodsketch-cli mcp` is one line of configuration
   (the User Guide gives it), and the `.mcpb` bundles install it into Claude Desktop in one click.
-  Put `.mcp.json` back into this same folder the day the organization is Verified -- a
+  **But the plugin may not say so**, which is what the scan refused v2.0.0 for: a README section
+  naming that command and those bundles is "text that tells Claude or the user to add an MCP
+  server that the plugin does not declare", and a server it doesn't declare is one whose tools
+  the scan cannot review. True and shipping is not the test. So the word is out of
+  `plugin/woodsketch/` altogether and that paragraph lives in the User Guide, which the README
+  links. Put `.mcp.json` back into this same folder the day the organization is Verified -- a
   submission's repo and folder are fixed, its contents are not.
   `apps/woodsketch/tests/plugin.rs` holds the whole thing to what it claims: that the skill has
   front matter Claude can load and a description that says when to use it, that the paths it
   sends Claude to are the ones the User Guide documents, that the README is long enough to list
   **and discloses what runs** -- a first submission failing the safety scan is rejected rather
-  than held -- that no file is over the size that stops validation, and, the two that matter
-  most, that **every file is a type the directory accepts** and that **nothing declares an MCP
-  server**. Those last two guard the change that is one line to make, passes every other test,
-  and is refused in a portal weeks later. `claude plugin validate` catches some of the rest but
+  than held -- that no file is over the size that stops validation, and, the three that matter
+  most, that **every file is a type the directory accepts**, that **nothing declares an MCP
+  server**, and that **no file so much as says "mcp"**. Those last three guard the change that is
+  one line to make, passes every other test, and is refused in a portal weeks later; the third
+  is blunt because whether a sentence reads as an instruction is not a judgement anybody here
+  can run, and the portal's is the only one that counts. `claude plugin validate` catches some of the rest but
   is not run by `cargo test`, so it is not run by CI. `docs/CLAUDE-DIRECTORY.md` is the research.
 
 ## Third-party notices

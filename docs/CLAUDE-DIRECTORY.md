@@ -8,13 +8,16 @@ check the sources at the end before acting on any of it.
 Re-checked against the live checklists on 5 December 2026, which corrected two things written
 here from the first reading -- see "What the rules actually say" below.
 
-**Submitted 6 December 2026: `woodsketch` v2.0.0 at `c4483fa`, as a skill.** It took two shapes
-to get there. The plugin with a local MCP server was refused with three blocking findings and
+**Submitted 6 December 2026: `woodsketch` v2.0.1, as a skill.** It took three shapes to get
+there. The plugin with a local MCP server was refused with three blocking findings and
 one refusal, every one of them the same sentence -- the directory takes local code *only from
 Verified organizations* -- so the server came out and a skill went in, and the same commit
-validated with nothing blocking. Read "What the portal actually refused" and then "The decision"
-below; together they supersede the reasoning under "Why this shape and not another", which was
-about which reviewer *hold* to accept, and holds turned out not to be the question at all.
+validated with nothing blocking. Then the security scan refused v2.0.0 anyway, over a section
+of the README that told the reader how to run the server the plugin no longer declared -- see
+"The scan refused the prose too" below. Read "What the portal actually refused", then "The
+decision", then that; together they supersede the reasoning under "Why this shape and not
+another", which was about which reviewer *hold* to accept, and holds turned out not to be the
+question at all.
 
 Still open: Verified status, which is what would let the MCP server go back into the same
 folder.
@@ -301,12 +304,38 @@ refusal. That is weaker, and it is the real price.
 contents are not. So `.mcp.json` and the launcher go back into `plugin/woodsketch/` the day the
 organization is Verified, and the listing gains the server without being resubmitted.
 
-Two tests guard the shape, because putting either file back is one line, passes everything else,
-and is refused in a portal weeks later: `every_file_is_a_type_the_directory_accepts` and
-`the_plugin_declares_no_mcp_server_of_its_own`.
+Three tests guard the shape, because putting any of it back is one line, passes everything
+else, and is refused in a portal weeks later: `every_file_is_a_type_the_directory_accepts`,
+`the_plugin_declares_no_mcp_server_of_its_own`, and
+`nothing_in_the_plugin_tells_anybody_to_add_an_mcp_server`.
 
 The server is unaffected everywhere else: `woodsketch-cli mcp` is one line of configuration, and
 the `.mcpb` bundles are how anybody installs the twenty tools into Claude Desktop.
+
+## The scan refused the prose too
+
+v2.0.0 passed validation, was submitted, and was refused by the security scan a few minutes
+later:
+
+> Text in your plugin tells Claude or the user to add an MCP server that the plugin does not
+> declare, so its tools could not be reviewed. If the server has a fixed https address, declare
+> it in the plugin, or point to your connector in the Claude directory. If it runs on the user's
+> machine, remove the step: only a Verified organization's plugin can include a local server.
+
+The cause was a README section, "Driving it over MCP instead", naming `woodsketch-cli mcp` and
+the `.mcpb` bundles. Every word of it was true and both still ship. But a plugin that declares
+no server cannot have that server's tools reviewed, so telling anybody to add it is the same
+finding as shipping it -- the rule reaches the prose, not just the files.
+
+**So the word is out of the plugin entirely**, which is what
+`nothing_in_the_plugin_tells_anybody_to_add_an_mcp_server` holds: no file under
+`plugin/woodsketch/` may contain "mcp" while no server is declared. Blunt on purpose, like the
+file-type test beside it, because the question is not whether a sentence reads as an
+instruction -- nobody here can run that judgement, and the portal's is the only one that counts.
+
+Where it belongs instead is the User Guide (`docs/guide/src/assistant.md`), which carries the
+configuration for Claude Desktop and Claude Code, and which the plugin's README links. Nothing
+was lost; it moved one click away.
 
 ## How to become a Verified organization
 

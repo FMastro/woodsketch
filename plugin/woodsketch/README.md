@@ -41,21 +41,6 @@ one. The skill tells Claude to look in three places, in this order:
 
 If it finds no copy, the skill says so and stops rather than trying to install anything.
 
-## Driving it over MCP instead
-
-`woodsketch-cli` also has an MCP server built in, which hands an assistant the same work as
-twenty tools rather than as shell commands, and keeps track of which drawing is open. This plugin
-does not configure it, but it is one command, and the
-[User Guide](https://woodsketch.net/help) gives the configuration for Claude Desktop, Claude Code
-and anything else that speaks MCP:
-
-```
-woodsketch-cli mcp
-```
-
-Every [release](https://github.com/FMastro/woodsketch/releases) also carries a packaged bundle
-(`.mcpb`) that installs that server into Claude Desktop in one click.
-
 ## Links
 
 - [WoodSketch](https://woodsketch.net): downloads, for Windows, macOS and Linux

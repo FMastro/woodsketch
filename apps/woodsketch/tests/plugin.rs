@@ -17,7 +17,7 @@
 //!
 //! The file types. Putting a shell script or a `.mcp.json` back is a one-line change that passes
 //! every other test here and silently makes the plugin unlistable again. That is what
-//! `every_file_is_a_type_the_directory_accepts` and its neighbour are for, because the refusal
+//! `every_file_is_a_type_the_directory_accepts` and its two neighbours are for, because the refusal
 //! happens in a portal nobody here can reach, weeks after the commit that caused it.
 //!
 //! The listing's own rules: a README too short to list, a file over the size where validation
@@ -111,6 +111,23 @@ fn the_plugin_declares_no_mcp_server_of_its_own() {
     assert!(!plugin().join(".mcp.json").exists(), ".mcp.json declares a local MCP server, which is refused unless the organization is Verified");
     let manifest = read(".claude-plugin/plugin.json");
     assert!(!manifest.contains("mcpServers"), "the manifest declares an MCP server, which is refused unless the organization is Verified");
+}
+
+/// The third turn of the same screw, and the one that failed v2.0.0 after the scan: declaring no
+/// server is not enough, because "text in your plugin tells Claude or the user to add an MCP
+/// server that the plugin does not declare, so its tools could not be reviewed". The README had a
+/// section naming `woodsketch-cli mcp` and the `.mcpb` bundles. Both are true and both still
+/// ship; what cannot travel inside the plugin is the instruction. So the word itself is out --
+/// with no server declared there is nothing the plugin's own text can say about one that the
+/// directory will read as anything but a step to follow. The User Guide is where it belongs, and
+/// the README links there.
+#[test]
+fn nothing_in_the_plugin_tells_anybody_to_add_an_mcp_server() {
+    for file in walk(&plugin()) {
+        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        let said = text.to_lowercase();
+        assert!(!said.contains("mcp"), "{} says \"mcp\", and a plugin declaring no server is refused for telling anyone to add one", file.display());
+    }
 }
 
 /// The README is the listing's description, and under forty words outside its code blocks it is
