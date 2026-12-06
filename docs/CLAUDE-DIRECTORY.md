@@ -250,10 +250,60 @@ for the listing and ignored by Claude Code, which is exactly what they are for. 
 without a code check", meaning a PNG was not read as code -- a note, not a fault. And "not on
 claude.ai" says a stdio server runs in Claude Code and Cowork, which is where this one belongs.
 
-**So the submission waits on Verified status**, asked for through Help and appeals, which wants
-a paid plan and a proven domain. Until then the two routes that already work are the ones to
-point people at: `/plugin install woodsketch --marketplace FMastro/woodsketch` from the
-repository, and the `.mcpb` bundles for Claude Desktop. Neither goes through the directory.
+**So the submission waits on Verified status.** How to ask for it is the next section. Until it
+is granted, the two routes that already work are the ones to point people at:
+`/plugin install woodsketch --marketplace FMastro/woodsketch` from the repository, and the
+`.mcpb` bundles for Claude Desktop. Neither goes through the directory.
+
+## How to become a Verified organization
+
+Researched 6 December 2026. The route exists, it is short, and it is the only thing standing
+between this plugin and a listing.
+
+**The documented steps**, from <https://claude.com/docs/directory/publish>:
+
+1. An **Owner** of the account opens <https://claude.ai/directory/manage>.
+2. On the **Submissions** page, choose **Help and appeals**, then **Request verified**.
+3. Name the plugin in the request.
+4. A person at Anthropic decides. Watch the portal for the answer.
+
+The page gives exactly two requirements -- a paid plan and a proven domain -- and says the
+request is "separate from the label on a connector listing". WoodSketch has both: the account is
+paid (submission already needs Pro or better) and woodsketch.net is ours.
+
+**What the page does not say**, and nobody should assume: whether a registered company is
+needed, whether an individual on Pro or Max qualifies, how a domain is proven, how long it
+takes, or what happens to a refused request. Those are all unanswered, so the request itself is
+how we find out.
+
+### What the rest of the world has found
+
+`anthropics/claude-plugins-official#7024` -- "Plugin directory: how can an organization become
+Verified?" -- was opened 6 November 2026 and has 43 comments from plugin authors in the same
+position, almost all of them one-person projects. **Nobody from Anthropic has replied in the
+thread.** Four things in it are worth knowing before filing:
+
+- **The rule arrived suddenly, around 5 November 2026.** Several authors report versions that
+  passed on 6 November and were refused on 7 November with no change to the code. Ours was never
+  going to pass; we simply arrived after the wall went up.
+- **Verifying a domain in Claude's own settings is not the same thing.** One author verified
+  theirs on 7 November and the next push was refused identically. Domain proof is a requirement
+  of the request, not a substitute for it.
+- **Emailing `directory@anthropic.com` went unanswered** for everyone in the thread who tried.
+  The portal request is the route; email is not.
+- **The self-serve request is new.** As late as 10 November the portal had no such step and
+  support was telling people there was no application. It appeared around 24 November, which is
+  why older advice -- including the first version of this file -- says verification wasn't
+  needed.
+
+No one in the thread has yet reported being granted it, so the wait is unmeasured.
+
+### One more thing the publish page settles
+
+The directory has **deprecated desktop-extension (`.mcpb`) listings** and says a local MCP server
+reaches the directory only inside a plugin bundle. That costs us nothing -- the `.mcpb` files
+were built for installing into Claude Desktop directly, which still works -- but it does close
+off the idea of listing the bundle instead of the plugin. The plugin really is the only route.
 
 ## What we already meet
 
