@@ -55,3 +55,4 @@ Claude Code and anything else that speaks MCP.
 - [WoodSketch](https://woodsketch.net): downloads, for Windows, macOS and Linux
 - [User Guide](https://woodsketch.net/help)
 - [Source and issues](https://github.com/FMastro/woodsketch)
+- [Privacy](https://woodsketch.net/privacy)

@@ -174,8 +174,10 @@ fn the_plugin_meets_the_limits_a_submission_is_checked_against() {
 /// of the question this repository can answer.
 #[test]
 fn the_manifest_carries_no_field_the_directory_has_not_accepted() {
-    const ACCEPTED: [&str; 10] =
-        ["name", "displayName", "version", "description", "author", "homepage", "documentationUrl", "supportUrl", "repository", "license"];
+    // `privacyPolicyUrl` is named by the portal itself, in the text of the `UNKNOWN_KEY` warning
+    // that `documentationUrl` and `supportUrl` raise, as a listing field only the directory reads.
+    const ACCEPTED: [&str; 11] =
+        ["name", "displayName", "version", "description", "author", "homepage", "documentationUrl", "supportUrl", "privacyPolicyUrl", "repository", "license"];
     // Plus the ones the checklist writes out as allowed beside what Claude Code reads.
     const ALSO_ALLOWED: [&str; 5] = ["keywords", "categories", "tags", "contributors", "_comment"];
     let manifest = read(".claude-plugin/plugin.json");

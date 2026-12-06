@@ -22,7 +22,7 @@ it with no warnings and the directory's own pre-checks report nothing.
 
 | File | What it is |
 |---|---|
-| `.claude-plugin/plugin.json` | Name, version, description, author, licence, and the two listing links. **No `network`**: it was there to declare that the plugin reaches no host, and the validator refuses every field outside its own list |
+| `.claude-plugin/plugin.json` | Name, version, description, author, licence, and the three listing links (documentation, support, privacy). **No `network`**: it was there to declare that the plugin reaches no host, and the validator refuses every field outside its own list |
 | `.claude-plugin/icon.png` | The app's own icon at 1024x1024 |
 | `.mcp.json` | One stdio server, started as `node ${CLAUDE_PLUGIN_ROOT}/scripts/woodsketch-mcp.js` |
 | `scripts/woodsketch-mcp.js` | 50 lines of JavaScript: find the installed `woodsketch-cli`, hand over to it |
