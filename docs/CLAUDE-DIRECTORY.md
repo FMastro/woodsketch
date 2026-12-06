@@ -8,8 +8,12 @@ check the sources at the end before acting on any of it.
 Re-checked against the live checklists on 5 December 2026, which corrected two things written
 here from the first reading -- see "What the rules actually say" below.
 
-**All three moves below are now built.** What is left is pressing the button, which is a
-decision rather than work: see "What we would be submitting" at the end, then "Where to submit".
+**All three moves below are built, and the directory refuses the plugin anyway.** The portal
+validated `main @ 2d327fd` on 6 December 2026 and answered with three blocking findings and one
+refusal, every one of them the same sentence: the directory takes local code *only from Verified
+organizations*. See "What the portal actually refused" below, which supersedes the reasoning
+under "Why this shape and not another" -- that reasoning was about which reviewer *hold* to take,
+and holds turned out not to be the question.
 
 ## What we would be submitting
 
@@ -18,7 +22,7 @@ it with no warnings and the directory's own pre-checks report nothing.
 
 | File | What it is |
 |---|---|
-| `.claude-plugin/plugin.json` | Name, version, description, author, licence, and `network: { hosts: [] }` -- declaring that it reaches no host, which is true |
+| `.claude-plugin/plugin.json` | Name, version, description, author, licence, and the two listing links. **No `network`**: it was there to declare that the plugin reaches no host, and the validator refuses every field outside its own list |
 | `.claude-plugin/icon.png` | The app's own icon at 1024x1024 |
 | `.mcp.json` | One stdio server, started as `node ${CLAUDE_PLUGIN_ROOT}/scripts/woodsketch-mcp.js` |
 | `scripts/woodsketch-mcp.js` | 50 lines of JavaScript: find the installed `woodsketch-cli`, hand over to it |
@@ -30,12 +34,12 @@ it with no warnings and the directory's own pre-checks report nothing.
 stop validation above 5 MiB. So the plugin finds the copy WoodSketch's own installer left behind.
 That is the whole design, and everything else follows from it.
 
-**The launcher is a shell script, started by `sh`.** The command in `.mcp.json` may hold no
+**The launcher is JavaScript, started by `node`.** The command in `.mcp.json` may hold no
 variable but `${CLAUDE_PLUGIN_ROOT}`, no command substitution and no wildcard -- those *block* a
 submission. Finding an installed program needs `$LOCALAPPDATA` on Windows, so that work happens
-inside the script, where a shell variable is a reviewer hold rather than a block. `sh <path>` is
-also the shape the docs' own example uses (`node ${CLAUDE_PLUGIN_ROOT}/server.js`), and it is
-what works on Windows, where Claude Code brings its own shell and a bare `.sh` is not executable.
+inside the file the command runs. `node ${CLAUDE_PLUGIN_ROOT}/scripts/woodsketch-mcp.js` is the
+docs' own worked example for starting a local server, and Node is what Claude Code itself runs
+on -- unlike `sh`, which on Windows is Git Bash and is on nobody's machine by default.
 
 **Nothing is hidden.** The script's three search paths are written out in the script and again in
 the README, and they are the same three the User Guide tells people to type when wiring it up by
@@ -211,15 +215,56 @@ Claude Code itself runs on. The hold that went away came free.
 There is still no stated path for a plugin that drives a separately installed program, so that
 verdict is unknown -- but it is a person's verdict on a disclosed launcher, not a wall.
 
+## What the portal actually refused
+
+The submission form validated `main @ 2d327fd` on 6 December 2026: **5 of 7 checks passed**, with
+Manifest schema and Directory lints failing. Three blocking findings, one refusal, three warnings.
+Everything written above about *holds* was answering the wrong question -- a hold is a person
+reading it, and the portal never got that far.
+
+| Code | What it says | Ours? |
+|---|---|---|
+| `LOCAL_CODE_MCP_SERVER` | The directory takes a server that runs on the user's computer only from a Verified organization | **Inherent.** A stdio server is what WoodSketch is. The stated alternative is a server at a public URL, which this is not and cannot be |
+| `LOCAL_CODE_FILE_TYPE` | The directory takes scripts and programs only from a Verified organization | **Inherent.** `scripts/woodsketch-mcp.js` is the launcher. The listed escapes -- rename it, move prose to `requirements/`, put instructions in `skills/` -- are for a file that merely *resembles* code |
+| `LOCAL_CODE_UNKNOWN_KEY` | Fields outside the allowed list are taken only from a Verified organization | **Fixed.** `network: { hosts: [] }` was the only one. It declared something true and nothing reads it |
+| `COMMAND_SCRIPT_NOT_FOLLOWED` | Will be refused: only a Verified organization may run a command from a local MCP server | **Inherent**, and the same cause again |
+
+So one of the four was a real mistake of ours and the other three are one sentence repeated:
+**the directory does not take local code from an unverified organization.** No arrangement of
+these five files changes that, because the thing being refused is the category, not the writing.
+Even the narrow path the fourth finding offers a Verified organization -- "a plain shell script
+with no variable but `CLAUDE_PLUGIN_ROOT` ... a file that script runs in turn isn't followed" --
+is closed to this launcher twice over, and closed for the reasons already written above. What
+rescues it is the sentence after: **"A Verified organization can also leave the scripts as they
+are."** Verification is not one more gate on the way; it is the whole of the difference.
+
+**`claude plugin validate` asks for the very field the portal refuses.** With `network` gone it
+still passes, but it now prints "Hosts not declared: list what these parts reach under
+`network.hosts` in plugin.json". The local command and the portal are two different checks and
+this is the one place they are known to contradict each other; the portal is the one that
+decides, so the field stays out and `the_manifest_carries_no_field_the_directory_has_not_accepted`
+keeps it out.
+
+The three warnings need nothing. `documentationUrl` and `supportUrl` are read by the directory
+for the listing and ignored by Claude Code, which is exactly what they are for. The icon "passed
+without a code check", meaning a PNG was not read as code -- a note, not a fault. And "not on
+claude.ai" says a stdio server runs in Claude Code and Cowork, which is where this one belongs.
+
+**So the submission waits on Verified status**, asked for through Help and appeals, which wants
+a paid plan and a proven domain. Until then the two routes that already work are the ones to
+point people at: `/plugin install woodsketch --marketplace FMastro/woodsketch` from the
+repository, and the `.mcpb` bundles for Claude Desktop. Neither goes through the directory.
+
 ## What we already meet
 
 - A public repository with a `LICENSE` and a README well past the forty-word minimum.
 - A name that is neither reserved (`claude`, `anthropic`, `official`, `plugin`, `mcp`, `test`)
   nor a look-alike of an existing listing.
 - A paid plan. Submission needs Pro, Max, Ultra, Team or Enterprise; free accounts cannot submit.
-- No partner programme to be admitted to first, and no verification needed to submit. Verified
-  status is separate, asked for through Help and appeals, and "needs a paid plan and a proven
-  domain".
+- No partner programme to be admitted to first. Verification is not needed to *submit* -- the
+  form takes the submission either way -- but it is needed to **pass**, for any plugin shaped
+  like this one. It is asked for through Help and appeals and "needs a paid plan and a proven
+  domain", both of which WoodSketch has (woodsketch.net).
 
 Submissions start at claude.ai/directory/manage, under **Submit new**. "Review time isn't fixed."
 

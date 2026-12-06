@@ -1,7 +1,7 @@
 {
   "name": "woodsketch",
   "displayName": "WoodSketch",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Design furniture and woodworking projects in WoodSketch: build a piece from a recipe, cut joinery, read a cut list, check wood movement, and render it.",
   "author": {
     "name": "Fred Mastropasqua",
@@ -18,8 +18,5 @@
     "cad",
     "cut-list",
     "joinery"
-  ],
-  "network": {
-    "hosts": []
-  }
+  ]
 }

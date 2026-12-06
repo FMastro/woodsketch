@@ -166,6 +166,31 @@ fn the_plugin_meets_the_limits_a_submission_is_checked_against() {
     }
 }
 
+/// A field the validator doesn't know is refused, however true it is: the directory takes
+/// "fields outside the allowed lists only from Verified organizations". `network: { hosts: [] }`
+/// said the plugin reaches no host, which is so, and was one of the four findings that failed
+/// the submission of 2d327fd. The list below is therefore not what the rules allow -- nobody
+/// here can read that list -- but what the portal has actually accepted, which is the only form
+/// of the question this repository can answer.
+#[test]
+fn the_manifest_carries_no_field_the_directory_has_not_accepted() {
+    const ACCEPTED: [&str; 10] =
+        ["name", "displayName", "version", "description", "author", "homepage", "documentationUrl", "supportUrl", "repository", "license"];
+    // Plus the ones the checklist writes out as allowed beside what Claude Code reads.
+    const ALSO_ALLOWED: [&str; 5] = ["keywords", "categories", "tags", "contributors", "_comment"];
+    let manifest = read(".claude-plugin/plugin.json");
+    // The file is written by hand and always this shape, as `value` above already relies on: a
+    // top-level field is a quoted name at one level of indentation.
+    for line in manifest.lines() {
+        let Some(rest) = line.strip_prefix("  \"") else { continue };
+        let Some(field) = rest.split('"').next() else { continue };
+        assert!(
+            ACCEPTED.contains(&field) || ALSO_ALLOWED.contains(&field),
+            "{field:?} is not a field the directory has accepted; it is refused unless the organization is Verified"
+        );
+    }
+}
+
 /// The listing's icon is settled by the *first* submission and cannot be changed afterwards, so
 /// it is worth knowing it is there and the right shape before anybody presses the button.
 #[test]

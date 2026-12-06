@@ -572,18 +572,20 @@ server of their own, and `docs/CLAUDE-DIRECTORY.md` is the research behind both.
   `${CLAUDE_PLUGIN_ROOT}`, which *blocks* a submission, so the work of finding the program --
   `$LOCALAPPDATA` and the rest -- happens inside the file it runs, where it is only a reviewer
   hold.
-  **The launcher is JavaScript, run by `node`, not a shell script.** Two of the directory's holds
-  pull opposite ways: one wants a server started by running a file with plain arguments rather
-  than "through a shell", the other follows "only plain shell scripts" and holds a non-shell file
-  from the plugin. A plain `.sh` run *directly*, with no `sh` in front of it, would clear both --
-  but only while it reads no variable but `${CLAUDE_PLUGIN_ROOT}` and runs no other file, and
-  this launcher exists precisely to read `$LOCALAPPDATA` and run a program outside the plugin.
-  So the second hold is ours in any language, and the only live question was whether to take the
-  first one too: a `.sh` trips both, a `.js` only the second. What actually settled it was not
-  the review, though: `sh` on
-  Windows is Git Bash, which is not on every machine Claude Code runs on, so the shell launcher
-  could fail to start on the very platform the app is most used on, and it had only ever been
-  tested through Git Bash. Node is what Claude Code itself runs on.
+  **The launcher is JavaScript, run by `node`, not a shell script.** `sh` on Windows is Git Bash,
+  which is not on every machine Claude Code runs on, so a shell launcher could fail to start on
+  the very platform the app is most used on, and it had only ever been tested through Git Bash.
+  Node is what Claude Code itself runs on, and `node ${CLAUDE_PLUGIN_ROOT}/<file>` is the docs'
+  own worked example for starting a local server.
+  **The directory will not take it until the organization is Verified**, which is not a fault in
+  the plugin: the portal's own validation of `2d327fd` refused it four times and three of those
+  say the same sentence -- a server that runs on the user's computer, a script or program in the
+  plugin, and a command run from a local MCP server are each taken "only from Verified
+  organizations". No arrangement of these files changes that; a Verified organization "can leave
+  the scripts as they are". The fourth was ours and is fixed: `network: { hosts: [] }` in
+  `plugin.json` is a field outside the allowed list, and a field the validator doesn't know is
+  refused however true it is. Until then `/plugin install` from the marketplace and the `.mcpb`
+  bundles are the routes that work. `docs/CLAUDE-DIRECTORY.md` has the findings in full.
   `apps/woodsketch/tests/plugin.rs` holds the whole thing to what it claims: that the file
   `.mcp.json` names exists, that the paths it searches are the ones the User Guide documents
   (three files now say the same thing), that nothing it prints goes to stdout where JSON-RPC
