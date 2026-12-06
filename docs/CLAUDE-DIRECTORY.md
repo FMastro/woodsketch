@@ -8,14 +8,14 @@ check the sources at the end before acting on any of it.
 Re-checked against the live checklists on 5 December 2026, which corrected two things written
 here from the first reading -- see "What the rules actually say" below.
 
-**Submitted 6 December 2026: `woodsketch` v2.0.1, as a skill.** It took three shapes to get
+**Submitted 6 December 2026: `woodsketch` v2.0.2, as a skill.** It took four shapes to get
 there. The plugin with a local MCP server was refused with three blocking findings and
 one refusal, every one of them the same sentence -- the directory takes local code *only from
 Verified organizations* -- so the server came out and a skill went in, and the same commit
 validated with nothing blocking. Then the security scan refused v2.0.0 anyway, over a section
 of the README that told the reader how to run the server the plugin no longer declared -- see
-"The scan refused the prose too" below. Read "What the portal actually refused", then "The
-decision", then that; together they supersede the reasoning under "Why this shape and not
+"The scan refused the prose too" and "And then it refused the icon" below. Read "What the portal
+actually refused", then "The decision", then those two; together they supersede the reasoning under "Why this shape and not
 another", which was about which reviewer *hold* to accept, and holds turned out not to be the
 question at all.
 
@@ -24,14 +24,14 @@ folder.
 
 ## What we would be submitting
 
-One plugin, `plugin/woodsketch/`, four files and 38 KB of them, of which the icon is 30.
-`claude plugin validate` passes it with no warnings. **It ships a skill and no server**, for the
-reason in "The decision" below.
+One plugin, `plugin/woodsketch/`, three files and 8.6 KB of them, every byte of it text.
+`claude plugin validate` passes it with one warning it is right to ignore (see "And then it
+refused the icon"). **It ships a skill, no server and no picture**, for the reasons in "The
+decision" and the two sections after it.
 
 | File | What it is |
 |---|---|
 | `.claude-plugin/plugin.json` | Name, version, description, author, licence, and the three listing links (documentation, support, privacy). **No `network`**: it was there to declare that the plugin reaches no host, and the validator refuses every field outside its own list |
-| `.claude-plugin/icon.png` | The app's own icon at 1024x1024 |
 | `skills/woodsketch/SKILL.md` | The whole plugin: where `woodsketch-cli` is, how a recipe is written, the commands, and the two dangers |
 | `README.md` | The listing's description. Says in as many words that the plugin carries no program of its own and runs one the installer already put there |
 
@@ -78,7 +78,8 @@ separately installed program, which is why the verdict is genuinely unknown.
   reviewer accepts that for an app that only runs on Windows and macOS. It works locally.
 - **The icon is permanent.** "That file may become the listing icon only once: the first time the
   plugin is saved or submitted in the developer portal. Adding or changing it later does not
-  change the icon." So the icon wants to be right *before* the first submission.
+  change the icon." So the icon wants to be right *before* the first submission. **Moot now**:
+  directory policy refused the icon outright and the plugin carries none.
 - **A paid plan is needed to submit.** Pro, Max, Ultra, Team or Enterprise; free accounts cannot.
 
 ## Where to submit
@@ -268,9 +269,13 @@ contradiction between the tooling and the portal, after `network.hosts` above, a
 same way: believe the portal.
 
 The three warnings need nothing. `documentationUrl` and `supportUrl` are read by the directory
-for the listing and ignored by Claude Code, which is exactly what they are for. The icon "passed
-without a code check", meaning a PNG was not read as code -- a note, not a fault. And "not on
+for the listing and ignored by Claude Code, which is exactly what they are for. And "not on
 claude.ai" says a stdio server runs in Claude Code and Cowork, which is where this one belongs.
+
+The icon "passed without a code check", meaning a PNG was not read as code. **Read here as a
+note and not a fault, which was wrong**: validation does let it through, and the directory
+policy step that runs after refuses what validation could not read. It is the finding that
+failed v2.0.1, and the last section below is about it.
 
 **So the submission waits on Verified status.** How to ask for it is the next section. Until it
 is granted, the two routes that already work are the ones to point people at:
@@ -304,10 +309,11 @@ refusal. That is weaker, and it is the real price.
 contents are not. So `.mcp.json` and the launcher go back into `plugin/woodsketch/` the day the
 organization is Verified, and the listing gains the server without being resubmitted.
 
-Three tests guard the shape, because putting any of it back is one line, passes everything
-else, and is refused in a portal weeks later: `every_file_is_a_type_the_directory_accepts`,
-`the_plugin_declares_no_mcp_server_of_its_own`, and
-`nothing_in_the_plugin_tells_anybody_to_add_an_mcp_server`.
+Four tests guard the shape, because putting any of it back is one line, passes everything else,
+and is refused in a portal weeks later: `every_file_is_a_type_the_directory_accepts`,
+`the_plugin_declares_no_mcp_server_of_its_own`,
+`nothing_in_the_plugin_tells_anybody_to_add_an_mcp_server`, and
+`the_plugin_carries_no_picture_for_the_directory_to_refuse`.
 
 The server is unaffected everywhere else: `woodsketch-cli mcp` is one line of configuration, and
 the `.mcpb` bundles are how anybody installs the twenty tools into Claude Desktop.
@@ -336,6 +342,33 @@ instruction -- nobody here can run that judgement, and the portal's is the only 
 Where it belongs instead is the User Guide (`docs/guide/src/assistant.md`), which carries the
 configuration for Claude Desktop and Claude Code, and which the plugin's README links. Nothing
 was lost; it moved one click away.
+
+## And then it refused the icon
+
+v2.0.1 cleared the MCP finding -- the portal marks v2.0.0's "resolved" the moment the new
+version lands, which is how you know a fix took. The security scan passed in two minutes. One
+thing was left, and it was `.claude-plugin/icon.png`:
+
+> **Images or fonts that can't be checked.** Remove the images and fonts the plugin doesn't
+> need, or keep them as they are in the live version.
+
+The validation step above it had already said what the cause was, in a line read here as
+harmless: "1 well-formed image or font file(s) were let through without being read as code
+(their printable text was still screened)". Validation lets a picture through with a note, and
+the policy step then refuses what validation could not read. **A PNG cannot be read as code by
+construction**, so there is no manifest wording that makes one checkable -- and of the two
+remedies offered, only the first is open to a first submission, the second needing a live
+version to have kept the file from.
+
+So the icon came out and the plugin is three files of Markdown and JSON. The listing loses its
+picture. That is a real cost, and it is the cheapest one left: the alternative is not being
+listed.
+
+**And this is the third contradiction between the tooling and the portal.** `claude plugin
+validate` now reports `ICON_MISSING` and tells you to "add a square PNG to the plugin folder at
+.claude-plugin/icon.png" -- the exact file directory policy had just refused. It is a warning
+and the validation still passes ("these plugin directory checks do not change the result
+below"), so it can be left standing. The rule holds for the third time: **believe the portal.**
 
 ## How to become a Verified organization
 
