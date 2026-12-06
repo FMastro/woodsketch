@@ -8,12 +8,16 @@ check the sources at the end before acting on any of it.
 Re-checked against the live checklists on 5 December 2026, which corrected two things written
 here from the first reading -- see "What the rules actually say" below.
 
-**All three moves below are built, and the directory refuses the plugin anyway.** The portal
-validated `main @ 2d327fd` on 6 December 2026 and answered with three blocking findings and one
-refusal, every one of them the same sentence: the directory takes local code *only from Verified
-organizations*. See "What the portal actually refused" below, which supersedes the reasoning
-under "Why this shape and not another" -- that reasoning was about which reviewer *hold* to take,
-and holds turned out not to be the question.
+**Submitted 6 December 2026: `woodsketch` v2.0.0 at `c4483fa`, as a skill.** It took two shapes
+to get there. The plugin with a local MCP server was refused with three blocking findings and
+one refusal, every one of them the same sentence -- the directory takes local code *only from
+Verified organizations* -- so the server came out and a skill went in, and the same commit
+validated with nothing blocking. Read "What the portal actually refused" and then "The decision"
+below; together they supersede the reasoning under "Why this shape and not another", which was
+about which reviewer *hold* to accept, and holds turned out not to be the question at all.
+
+Still open: Verified status, which is what would let the MCP server go back into the same
+folder.
 
 ## What we would be submitting
 
