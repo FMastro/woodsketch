@@ -8,8 +8,9 @@ check the sources at the end before acting on any of it.
 Re-checked against the live checklists on 5 December 2026, which corrected two things written
 here from the first reading -- see "What the rules actually say" below.
 
-**Submitted 6 December 2026: `woodsketch` v2.0.2, as a skill.** It took four shapes to get
-there. The plugin with a local MCP server was refused with three blocking findings and
+**v2.0.2 meets directory policy, 6 December 2026: three files of text, no server and no
+picture.** Scan passed, two warnings that do not block, waiting on an Anthropic reviewer. It
+took four shapes to get there. The plugin with a local MCP server was refused with three blocking findings and
 one refusal, every one of them the same sentence -- the directory takes local code *only from
 Verified organizations* -- so the server came out and a skill went in, and the same commit
 validated with nothing blocking. Then the security scan refused v2.0.0 anyway, over a section
@@ -362,7 +363,16 @@ version to have kept the file from.
 
 So the icon came out and the plugin is three files of Markdown and JSON. The listing loses its
 picture. That is a real cost, and it is the cheapest one left: the alternative is not being
-listed.
+listed. **v2.0.2 met directory policy with that one change**, which is the whole of what the
+four shapes were for.
+
+**Don't put an icon back.** The warning that remains invites it -- "add a square PNG at
+.claude-plugin/icon.png, or a square JPEG ... with `icon` in plugin.json set to it" -- and a
+JPEG is no more readable as code than a PNG, so it is the same coin flip at the policy step.
+More to the point, the same warning says the file "may become the listing icon only once: the
+first time the plugin is saved or submitted", and that moment was v2.0.0, which carried the
+icon. Whatever the listing shows now cannot be changed by adding one back. It would be risking
+a refusal to achieve nothing.
 
 **And this is the third contradiction between the tooling and the portal.** `claude plugin
 validate` now reports `ICON_MISSING` and tells you to "add a square PNG to the plugin folder at
