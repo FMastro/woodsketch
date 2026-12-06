@@ -575,8 +575,12 @@ server of their own, and `docs/CLAUDE-DIRECTORY.md` is the research behind both.
   **The launcher is JavaScript, run by `node`, not a shell script.** Two of the directory's holds
   pull opposite ways: one wants a server started by running a file with plain arguments rather
   than "through a shell", the other follows "only plain shell scripts" and holds a non-shell file
-  from the plugin. A `.sh` trips both, a `.js` trips one -- it being the first rule's own worked
-  example -- and no shape trips neither. What actually settled it was not the review: `sh` on
+  from the plugin. A plain `.sh` run *directly*, with no `sh` in front of it, would clear both --
+  but only while it reads no variable but `${CLAUDE_PLUGIN_ROOT}` and runs no other file, and
+  this launcher exists precisely to read `$LOCALAPPDATA` and run a program outside the plugin.
+  So the second hold is ours in any language, and the only live question was whether to take the
+  first one too: a `.sh` trips both, a `.js` only the second. What actually settled it was not
+  the review, though: `sh` on
   Windows is Git Bash, which is not on every machine Claude Code runs on, so the shell launcher
   could fail to start on the very platform the app is most used on, and it had only ever been
   tested through Git Bash. Node is what Claude Code itself runs on.

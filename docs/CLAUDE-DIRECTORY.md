@@ -182,7 +182,7 @@ What **blocks**, and so decides the shape:
 So the command carries no variable but `${CLAUDE_PLUGIN_ROOT}`, and the work of finding the
 installed CLI happens *inside* the file it runs, where it is only a hold.
 
-**The two holds pull in opposite directions, and no shape satisfies both.** Read together:
+**The two holds pull in opposite directions.** Read together:
 
 - **MCP server command wasn't read** asks that a server be started by "running a file in the
   plugin with plain arguments, such as `node ${CLAUDE_PLUGIN_ROOT}/server.js`, not through a
@@ -191,9 +191,17 @@ installed CLI happens *inside* the file it runs, where it is only a hold.
   scripts", and holds a command that "runs a non-shell file from the plugin". A `.js` is held
   by this one, and so is a shell script that runs another file or uses a variable of its own.
 
-A shell launcher trips both. A Node launcher trips only the second, because it is the first
-rule's own worked example. So the launcher is `woodsketch-mcp.js`, started with `node`: one
-hold instead of two.
+One shape would clear both: a plain shell script named *directly* as the command, with no `sh`
+in front of it. That is "running a file in the plugin with plain arguments", and a plain shell
+script is the one thing the validator follows. The catch is the rest of the second rule -- the
+script must read no variable but `${CLAUDE_PLUGIN_ROOT}` and must run no other file.
+
+**That is exactly what this launcher cannot promise.** Its whole job is to read `$LOCALAPPDATA`
+and start a program that lives outside the plugin. Both are named in the second hold, and
+neither depends on what language it is written in. So the second hold is ours whatever we do,
+and the only real choice was whether to take the first one as well: a shell launcher trips both,
+a Node launcher trips only the second, being the first rule's own worked example. Hence
+`woodsketch-mcp.js`, started with `node`: one hold instead of two.
 
 **The deciding reason was not the review, though.** `sh` on Windows is Git Bash, which is not
 on every machine Claude Code runs on, so the shell launcher could simply fail to start there --
