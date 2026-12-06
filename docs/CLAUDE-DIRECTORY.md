@@ -20,8 +20,8 @@ it with no warnings and the directory's own pre-checks report nothing.
 |---|---|
 | `.claude-plugin/plugin.json` | Name, version, description, author, licence, and `network: { hosts: [] }` -- declaring that it reaches no host, which is true |
 | `.claude-plugin/icon.png` | The app's own icon at 1024x1024 |
-| `.mcp.json` | One stdio server, started as `sh ${CLAUDE_PLUGIN_ROOT}/scripts/woodsketch-mcp.sh` |
-| `scripts/woodsketch-mcp.sh` | 50 lines of shell: find the installed `woodsketch-cli`, hand over to it |
+| `.mcp.json` | One stdio server, started as `node ${CLAUDE_PLUGIN_ROOT}/scripts/woodsketch-mcp.js` |
+| `scripts/woodsketch-mcp.js` | 50 lines of JavaScript: find the installed `woodsketch-cli`, hand over to it |
 | `README.md` | The listing's description. Says in as many words that the plugin carries no server and starts a program the installer already put there |
 
 ### Why this shape and not another
@@ -179,21 +179,29 @@ What **blocks**, and so decides the shape:
 - In an MCP server's `command`, any variable other than `${CLAUDE_PLUGIN_ROOT}`, any command
   substitution, any wildcard, any inline program such as `python3 -c`.
 
-So the command itself has to be a plain path -- `${CLAUDE_PLUGIN_ROOT}/bin/woodsketch-mcp.sh` --
-and the work of finding the installed CLI has to happen *inside* that script, where a shell
-variable is only a hold. Two holds are then certain and known by name:
+So the command carries no variable but `${CLAUDE_PLUGIN_ROOT}`, and the work of finding the
+installed CLI happens *inside* the file it runs, where it is only a hold.
 
-- **MCP server command wasn't read**, for starting a server by anything but running a file in
-  the plugin with plain arguments.
-- **Scripts the validator couldn't follow**, for a shell script that itself runs another file,
-  and for shell variables other than `${CLAUDE_PLUGIN_ROOT}` in what a server runs.
+**The two holds pull in opposite directions, and no shape satisfies both.** Read together:
 
-There is still no stated path for a plugin that drives a separately installed program, so the
+- **MCP server command wasn't read** asks that a server be started by "running a file in the
+  plugin with plain arguments, such as `node ${CLAUDE_PLUGIN_ROOT}/server.js`, not through a
+  shell". A `.sh` run by `sh` is held by this one.
+- **Scripts the validator couldn't follow** says "the validator follows only plain shell
+  scripts", and holds a command that "runs a non-shell file from the plugin". A `.js` is held
+  by this one, and so is a shell script that runs another file or uses a variable of its own.
+
+A shell launcher trips both. A Node launcher trips only the second, because it is the first
+rule's own worked example. So the launcher is `woodsketch-mcp.js`, started with `node`: one
+hold instead of two.
+
+**The deciding reason was not the review, though.** `sh` on Windows is Git Bash, which is not
+on every machine Claude Code runs on, so the shell launcher could simply fail to start there --
+and it had only ever been tested through Git Bash on the author's own machine. Node is what
+Claude Code itself runs on. The hold that went away came free.
+
+There is still no stated path for a plugin that drives a separately installed program, so that
 verdict is unknown -- but it is a person's verdict on a disclosed launcher, not a wall.
-
-**One risk the docs don't settle:** the validator "follows only plain shell scripts", and Claude
-Code on Windows runs them through Git Bash. Whether a `.sh` launcher is accepted for an app that
-only runs on Windows and macOS is untested.
 
 ## What we already meet
 

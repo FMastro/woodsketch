@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "woodsketch": {
-      "command": "sh",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/woodsketch-mcp.sh"]
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/woodsketch-mcp.js"]
     }
   }
 }

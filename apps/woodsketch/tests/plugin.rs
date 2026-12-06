@@ -3,8 +3,11 @@
 //! The plugin is the only route to a listing in Claude's directory: the directory takes remote
 //! connectors and plugin bundles, and WoodSketch's server is neither remote nor shippable inside
 //! a plugin -- it is an 11 MB native program installed with the app, and a plugin holds text
-//! files only. So the plugin is a short shell script that finds that program and hands over to
-//! it, and everything that can go wrong with it is wrong in a file nobody here compiles.
+//! files only. So the plugin is a short launcher that finds that program and hands over to it,
+//! and everything that can go wrong with it is wrong in a file nobody here compiles.
+//!
+//! The launcher is JavaScript rather than shell, because `sh` on Windows is Git Bash, which is
+//! not on every machine Claude Code runs on, while Node is what Claude Code itself runs on.
 //!
 //! Two kinds of check, for the two ways it rots:
 //!
@@ -43,7 +46,7 @@ fn value(json: &str, key: &str) -> String {
 
 /// Everything the launcher is: read once, checked several ways.
 fn launcher() -> String {
-    read("scripts/woodsketch-mcp.sh")
+    read("scripts/woodsketch-mcp.js")
 }
 
 /// The server has to start by running a file that is actually in the plugin. A renamed script
@@ -78,7 +81,7 @@ fn the_launcher_looks_where_the_user_guide_says_the_program_is() {
     let script = launcher();
     // As the guide writes them, Windows with its backslashes and its variable.
     let documented = [
-        ("%LOCALAPPDATA%\\WoodSketch\\current\\woodsketch-cli.exe", "/WoodSketch/current/woodsketch-cli.exe"),
+        ("%LOCALAPPDATA%\\WoodSketch\\current\\woodsketch-cli.exe", "WoodSketch/current/woodsketch-cli.exe"),
         ("/Applications/WoodSketch.app/Contents/MacOS/woodsketch-cli", "/Applications/WoodSketch.app/Contents/MacOS/woodsketch-cli"),
         ("/usr/bin/woodsketch-cli", "/usr/bin/woodsketch-cli"),
     ];
@@ -92,14 +95,14 @@ fn the_launcher_looks_where_the_user_guide_says_the_program_is() {
 /// English on it is a protocol error rather than a message anybody reads.
 #[test]
 fn the_launcher_says_nothing_on_the_channel_the_protocol_uses() {
-    for line in launcher().lines() {
-        let line = line.trim();
-        if line.starts_with("echo") || line.starts_with("printf") {
-            // `printf` is used to rewrite a path inside a substitution, which is not output.
-            let captured = line.contains("$(") || line.contains('`');
-            assert!(line.contains(">&2") || captured, "this writes to stdout, which carries JSON-RPC: {line}");
-        }
+    let script = launcher();
+    for writes_to_stdout in ["console.log", "process.stdout"] {
+        assert!(!script.contains(writes_to_stdout), "`{writes_to_stdout}` writes to stdout, which carries JSON-RPC");
     }
+    // What it has to say goes to stderr instead, and the server is handed this process's own
+    // streams, so nothing in between reads or rewrites the JSON-RPC going over them.
+    assert!(script.contains("console.error"), "the launcher has nothing to say when it can't find the program");
+    assert!(script.contains(r#"stdio: "inherit""#), "the server has to be given this process's own streams, or its JSON-RPC goes nowhere");
 }
 
 /// The README is the listing's description, and under forty words outside its code blocks it is

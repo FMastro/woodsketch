@@ -13,6 +13,11 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.13
+
+- **The Claude Code plugin starts without a shell on Windows** - it runs on Node, which Claude
+  Code brings with it, so a machine with no Git Bash installed can use the plugin.
+
 ## 0.2.12
 
 - **Claude Desktop installs the assistant connection in one click** - every release now carries

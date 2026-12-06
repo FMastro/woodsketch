@@ -26,15 +26,15 @@ copy on your machine; it edits your own files and nothing leaves the computer.
 ## How this plugin works, exactly
 
 **This plugin contains no server of its own.** It is four text files, and the only one that does
-anything is a short shell script.
+anything is a short launcher that Node runs.
 
 WoodSketch's MCP server is not a separate download — it is one command of `woodsketch-cli`, the
 command-line program that WoodSketch's installer puts beside the app. That program is a native
 binary of about 11 MB, and a plugin may hold text files only, so it cannot be shipped in here.
 
-So `scripts/woodsketch-mcp.sh` finds that program where the installer left it and hands over to it,
-relaying its input and output. It looks in three places, in order, and they are all written out
-in the script itself:
+So `scripts/woodsketch-mcp.js` finds that program where the installer left it and hands over to
+it, giving it this process's own input and output so nothing stands between you and the server.
+It looks in three places, in order, and they are all written out in the file itself:
 
 1. `WOODSKETCH_CLI`, if you set it — a standalone copy, or a build you are working on.
 2. The one path per platform that WoodSketch's own installer uses, as documented in the

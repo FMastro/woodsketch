@@ -567,11 +567,20 @@ server of their own, and `docs/CLAUDE-DIRECTORY.md` is the research behind both.
 - **A plugin** (`plugin/woodsketch/`, listed by `.claude-plugin/marketplace.json` at the root so
   `/plugin install woodsketch --marketplace FMastro/woodsketch` works from the repo today). This
   is the only route to a listing in Claude's directory, and its shape is forced: a plugin's files
-  stop validation above 5 MiB and the server is an 11 MB native binary, so the plugin is a shell
-  script that finds the installed one. The command in `.mcp.json` may hold no variable but
+  stop validation above 5 MiB and the server is an 11 MB native binary, so the plugin is a
+  launcher that finds the installed one. The command in `.mcp.json` may hold no variable but
   `${CLAUDE_PLUGIN_ROOT}`, which *blocks* a submission, so the work of finding the program --
-  `$LOCALAPPDATA` and the rest -- happens inside the script, where it is only a reviewer hold.
-  `apps/woodsketch/tests/plugin.rs` holds the whole thing to what it claims: that the script
+  `$LOCALAPPDATA` and the rest -- happens inside the file it runs, where it is only a reviewer
+  hold.
+  **The launcher is JavaScript, run by `node`, not a shell script.** Two of the directory's holds
+  pull opposite ways: one wants a server started by running a file with plain arguments rather
+  than "through a shell", the other follows "only plain shell scripts" and holds a non-shell file
+  from the plugin. A `.sh` trips both, a `.js` trips one -- it being the first rule's own worked
+  example -- and no shape trips neither. What actually settled it was not the review: `sh` on
+  Windows is Git Bash, which is not on every machine Claude Code runs on, so the shell launcher
+  could fail to start on the very platform the app is most used on, and it had only ever been
+  tested through Git Bash. Node is what Claude Code itself runs on.
+  `apps/woodsketch/tests/plugin.rs` holds the whole thing to what it claims: that the file
   `.mcp.json` names exists, that the paths it searches are the ones the User Guide documents
   (three files now say the same thing), that nothing it prints goes to stdout where JSON-RPC
   goes, that the README is long enough to list **and discloses the launcher** -- a first

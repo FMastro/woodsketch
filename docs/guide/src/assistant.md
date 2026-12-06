@@ -48,7 +48,7 @@ app it shipped with, so the two can never be different versions.
 /plugin install woodsketch --marketplace FMastro/woodsketch
 ```
 
-That plugin holds no server of its own. It is a short script that finds the copy of
+That plugin holds no server of its own. It is a short launcher that finds the copy of
 `woodsketch-cli` that WoodSketch's installer already put on your machine — the paths in the table
 above — and hands over to it. So WoodSketch has to be installed, and nothing else is downloaded.
 
