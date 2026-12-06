@@ -245,6 +245,21 @@ this is the one place they are known to contradict each other; the portal is the
 decides, so the field stays out and `the_manifest_carries_no_field_the_directory_has_not_accepted`
 keeps it out.
 
+**The `UNKNOWN_KEY` warning on `documentationUrl` and `supportUrl` cannot be cleared and should
+not be.** The plugins reference (<https://code.claude.com/docs/en/plugins-reference>) lists both
+under *Directory listing fields*, together with `icon`, `privacyPolicyUrl` and
+`termsOfServiceUrl`, and annotates each "Claude Code doesn't read it". The warning is that
+annotation read back: having the field is what produces it. Removing them would clear the
+warning by removing the listing's Documentation and Support links, which is the whole point of
+putting them there. Leave it yellow.
+
+**And the reference documents `network` while the portal refuses it.** The field is real --
+"The hosts your plugin reaches", Claude Code v2.1.328 or later -- and the directory still counts
+it as a field outside the allowed list and blocks on it. Two checks, two answers; the portal is
+the one that decides whether anything gets listed, so it stays out. That is the second known
+contradiction between the tooling and the portal, after `network.hosts` above, and both run the
+same way: believe the portal.
+
 The three warnings need nothing. `documentationUrl` and `supportUrl` are read by the directory
 for the listing and ignored by Claude Code, which is exactly what they are for. The icon "passed
 without a code check", meaning a PNG was not read as code -- a note, not a fault. And "not on
