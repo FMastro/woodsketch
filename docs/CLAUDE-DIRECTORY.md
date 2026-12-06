@@ -400,6 +400,20 @@ validate` now reports `ICON_MISSING` and tells you to "add a square PNG to the p
 and the validation still passes ("these plugin directory checks do not change the result
 below"), so it can be left standing. The rule holds for the third time: **believe the portal.**
 
+## A refused version is paid for later
+
+v2.0.4 passed its security scan and then sat waiting, with the portal saying:
+
+> Submitted. The security scan passed, and the directory-policy check hasn't finished yet.
+> Nothing to do on your side. **After an earlier version was refused or flagged, the check can
+> wait from minutes to about a week.**
+
+Every earlier version here came back in two to four minutes. So a plugin with refusals behind
+it is queued differently from one without, and the bill for iterating arrives at the end rather
+than as you go. Four refusals bought four facts that could not have been read anywhere -- but
+the cheaper order was to get the shape right first and submit once, and the way to do that is
+this file.
+
 ## How to become a Verified organization
 
 Researched 6 December 2026. The route exists, it is short, and it is the only thing standing
