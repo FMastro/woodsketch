@@ -15,8 +15,10 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.13
 
-- **The Claude Code plugin starts without a shell on Windows** - it runs on Node, which Claude
-  Code brings with it, so a machine with no Git Bash installed can use the plugin.
+- **The Claude Code plugin is a skill rather than a server** - it teaches Claude to drive
+  woodsketch-cli directly, so there is nothing to launch and nothing to go wrong on a machine
+  with no shell. The MCP server is unchanged: one line of configuration, or one click from the
+  .mcpb bundle on any release.
 
 ## 0.2.12
 

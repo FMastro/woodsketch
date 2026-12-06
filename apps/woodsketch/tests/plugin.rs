@@ -1,26 +1,28 @@
 //! What `plugin/woodsketch/` says about WoodSketch, held to what WoodSketch actually does.
 //!
-//! The plugin is the only route to a listing in Claude's directory: the directory takes remote
-//! connectors and plugin bundles, and WoodSketch's server is neither remote nor shippable inside
-//! a plugin -- it is an 11 MB native program installed with the app, and a plugin holds text
-//! files only. So the plugin is a short launcher that finds that program and hands over to it,
-//! and everything that can go wrong with it is wrong in a file nobody here compiles.
+//! The plugin is the only route to a listing in Claude's directory, and its shape is decided by
+//! two rules it cannot argue with. A plugin's files stop validation above 5 MiB and WoodSketch's
+//! server is an 11 MB native binary, so the server cannot travel inside it. And since about
+//! 5 November 2026 the directory takes a local MCP server, or any file that is not text or a
+//! picture, **only from a Verified organization** -- so until this one is verified the plugin
+//! carries neither. What it carries is a skill: a page of Markdown telling Claude how to drive
+//! `woodsketch-cli`, which the person's own machine already has.
 //!
-//! The launcher is JavaScript rather than shell, because `sh` on Windows is Git Bash, which is
-//! not on every machine Claude Code runs on, while Node is what Claude Code itself runs on.
+//! Three kinds of check, for the three ways it rots:
 //!
-//! Two kinds of check, for the two ways it rots:
+//! The paths. The skill tells Claude where WoodSketch's installer puts the program, and those
+//! paths are also in the User Guide's own table (`docs/guide/src/assistant.md`), which is what a
+//! person reads when they wire the server up by hand. Two files say the same thing and nothing
+//! but this connects them.
 //!
-//! The paths. The launcher looks where WoodSketch's installer puts the program, and those paths
-//! are also written in the User Guide's own table (`docs/guide/src/assistant.md`), which is what
-//! somebody reads when they wire the server up by hand. Three places now say the same thing and
-//! nothing but this connects them.
+//! The file types. Putting a shell script or a `.mcp.json` back is a one-line change that passes
+//! every other test here and silently makes the plugin unlistable again. That is what
+//! `every_file_is_a_type_the_directory_accepts` and its neighbour are for, because the refusal
+//! happens in a portal nobody here can reach, weeks after the commit that caused it.
 //!
-//! The directory's rules. They are checked by a portal nobody here can reach, on a submission
-//! that is reviewed by a person, and the expensive failures are the silly ones: a README too
-//! short to list, a file over the size where validation stops, a `.mcp.json` naming a script that
-//! was renamed. `claude plugin validate` catches most of it, but it is not run by `cargo test`
-//! and so is not run by CI.
+//! The listing's own rules: a README too short to list, a file over the size where validation
+//! stops, a field the validator refuses. `claude plugin validate` catches some of it, but it is
+//! not run by `cargo test` and so is not run by CI.
 
 use std::path::{Path, PathBuf};
 
@@ -44,71 +46,77 @@ fn value(json: &str, key: &str) -> String {
     rest[..rest.find('"').expect("an unterminated string")].to_owned()
 }
 
-/// Everything the launcher is: read once, checked several ways.
-fn launcher() -> String {
-    read("scripts/woodsketch-mcp.js")
+/// The one thing the plugin ships.
+fn skill() -> String {
+    read("skills/woodsketch/SKILL.md")
 }
 
-/// The server has to start by running a file that is actually in the plugin. A renamed script
-/// leaves a plugin that installs and then fails the moment anybody uses it, and the name is
-/// written in two files -- which is one more than one.
+/// A skill is only loaded if Claude can read its front matter, and it is only *reached* if the
+/// description says when to use it. A skill with no description is a file nobody ever opens.
 #[test]
-fn the_server_starts_a_script_the_plugin_really_has() {
-    let mcp = read(".mcp.json");
-    let named = mcp
-        .split('"')
-        .find(|part| part.contains("${CLAUDE_PLUGIN_ROOT}/"))
-        .unwrap_or_else(|| panic!("nothing in .mcp.json runs anything under ${{CLAUDE_PLUGIN_ROOT}}:\n{mcp}"));
-    let relative = named.replace("${CLAUDE_PLUGIN_ROOT}/", "");
-    assert!(plugin().join(&relative).is_file(), ".mcp.json runs {relative}, which isn't in the plugin");
-    // And the one thing that blocks a submission outright rather than holding it for a person:
-    // a path that climbs out of the plugin folder.
-    assert!(!named.contains(".."), "a path that climbs out of the plugin folder is refused: {named}");
-    // `${CLAUDE_PLUGIN_ROOT}` is the only variable allowed in what starts a server.
-    let variables: Vec<&str> = named.match_indices('$').map(|(at, _)| &named[at..]).collect();
-    for variable in variables {
-        assert!(variable.starts_with("${CLAUDE_PLUGIN_ROOT}"), "only ${{CLAUDE_PLUGIN_ROOT}} may appear here, not {variable}");
-    }
+fn the_skill_the_plugin_ships_is_one_claude_can_load() {
+    let skill = skill();
+    let front = skill.strip_prefix("---\n").expect("a skill starts with its front matter");
+    let front = &front[..front.find("\n---").expect("unterminated front matter")];
+    assert!(front.contains("name: woodsketch"), "the skill's name has to match its folder:\n{front}");
+    let at = front.find("description:").expect("a skill with no description is never reached");
+    let description = front[at..].trim();
+    // Long enough to say when to use it, short enough to be carried every session.
+    assert!(description.len() > 120, "the description is {} characters; it has to say when to use the skill", description.len());
+    assert!(description.len() < 1600, "the description is {} characters, which is too much to carry every session", description.len());
+    // It has to say the app is needed, or Claude takes the job on with nothing to do it with.
+    assert!(skill.to_lowercase().contains("woodsketch installed"), "the skill must say WoodSketch has to be installed");
 }
 
-/// The paths the launcher searches are the paths the User Guide tells people to type. The guide's
-/// table is what somebody reads to wire the server up by hand, and the launcher is what does it
-/// for them; if they ever disagree, one of them is sending somebody to a file that isn't there.
+/// The paths the skill sends Claude to are the paths the User Guide tells people to type. The
+/// guide's table is what somebody reads to wire the server up by hand, and the skill is what
+/// Claude reads; if they ever disagree, one of them is sending somebody to a file that isn't
+/// there.
 #[test]
-fn the_launcher_looks_where_the_user_guide_says_the_program_is() {
+fn the_skill_looks_where_the_user_guide_says_the_program_is() {
     let guide = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("docs").join("guide").join("src").join("assistant.md");
     let guide = std::fs::read_to_string(&guide).unwrap_or_else(|e| panic!("{}: {e}", guide.display()));
-    let script = launcher();
-    // As the guide writes them, Windows with its backslashes and its variable.
-    let documented = [
-        ("%LOCALAPPDATA%\\WoodSketch\\current\\woodsketch-cli.exe", "WoodSketch/current/woodsketch-cli.exe"),
-        ("/Applications/WoodSketch.app/Contents/MacOS/woodsketch-cli", "/Applications/WoodSketch.app/Contents/MacOS/woodsketch-cli"),
-        ("/usr/bin/woodsketch-cli", "/usr/bin/woodsketch-cli"),
-    ];
-    for (in_the_guide, in_the_script) in documented {
-        assert!(guide.contains(in_the_guide), "the User Guide no longer documents {in_the_guide}; the launcher still looks there");
-        assert!(script.contains(in_the_script), "the launcher doesn't look at {in_the_script}, which the User Guide documents");
+    let skill = skill();
+    let documented =
+        ["%LOCALAPPDATA%\\WoodSketch\\current\\woodsketch-cli.exe", "/Applications/WoodSketch.app/Contents/MacOS/woodsketch-cli", "/usr/bin/woodsketch-cli"];
+    for path in documented {
+        assert!(guide.contains(path), "the User Guide no longer documents {path}; the skill still sends Claude there");
+        assert!(skill.contains(path), "the skill doesn't mention {path}, which the User Guide documents");
+    }
+    // And it must never try to install the app when it finds none of them.
+    let said = skill.to_lowercase();
+    for installing in ["npm install", "brew install", "apt-get", "winget install"] {
+        assert!(!said.contains(installing), "the skill must never install WoodSketch itself, and it says {installing:?}");
     }
 }
 
-/// Nothing the launcher says may go to stdout: that is where JSON-RPC goes, and one stray line of
-/// English on it is a protocol error rather than a message anybody reads.
+/// Every file here has to be a type the directory accepts: "Markdown, text, JSON, YAML, or a
+/// PNG, JPEG, GIF, WebP, or ICO image". Anything else is `LOCAL_CODE_FILE_TYPE`, which blocks a
+/// submission from an organization that is not Verified -- and a `.sh`, `.js` or `.py` dropped in
+/// here would pass every other test in this file and be refused in a portal weeks later.
 #[test]
-fn the_launcher_says_nothing_on_the_channel_the_protocol_uses() {
-    let script = launcher();
-    for writes_to_stdout in ["console.log", "process.stdout"] {
-        assert!(!script.contains(writes_to_stdout), "`{writes_to_stdout}` writes to stdout, which carries JSON-RPC");
+fn every_file_is_a_type_the_directory_accepts() {
+    const ACCEPTED: [&str; 10] = ["md", "txt", "json", "yaml", "yml", "png", "jpg", "jpeg", "gif", "webp"];
+    for file in walk(&plugin()) {
+        let kind = file.extension().and_then(|e| e.to_str()).unwrap_or("");
+        assert!(ACCEPTED.contains(&kind), "{} is a .{kind}, which the directory accepts only from a Verified organization", file.display());
     }
-    // What it has to say goes to stderr instead, and the server is handed this process's own
-    // streams, so nothing in between reads or rewrites the JSON-RPC going over them.
-    assert!(script.contains("console.error"), "the launcher has nothing to say when it can't find the program");
-    assert!(script.contains(r#"stdio: "inherit""#), "the server has to be given this process's own streams, or its JSON-RPC goes nowhere");
+}
+
+/// The other half of the same rule: a local MCP server is `LOCAL_CODE_MCP_SERVER`, blocking for
+/// the same reason, and `.mcp.json` is how one gets declared. It lived here until the directory
+/// refused it, so this is the test that notices it coming back.
+#[test]
+fn the_plugin_declares_no_mcp_server_of_its_own() {
+    assert!(!plugin().join(".mcp.json").exists(), ".mcp.json declares a local MCP server, which is refused unless the organization is Verified");
+    let manifest = read(".claude-plugin/plugin.json");
+    assert!(!manifest.contains("mcpServers"), "the manifest declares an MCP server, which is refused unless the organization is Verified");
 }
 
 /// The README is the listing's description, and under forty words outside its code blocks it is
-/// refused outright. It also has to say plainly that the plugin starts a separately installed
-/// program: the safety scan looks for "behavior a plugin doesn't disclose", and a first
-/// submission that fails that scan is rejected rather than held.
+/// refused outright. It also has to say plainly what the plugin runs on the person's machine:
+/// the safety scan looks for "behavior a plugin doesn't disclose", and a first submission that
+/// fails that scan is rejected rather than held.
 #[test]
 fn the_readme_is_long_enough_to_list_and_says_what_the_plugin_does() {
     let readme = read("README.md");
@@ -124,45 +132,11 @@ fn the_readme_is_long_enough_to_list_and_says_what_the_plugin_does() {
     }
     let words = outside_code.split_whitespace().filter(|word| word.chars().any(char::is_alphanumeric)).count();
     assert!(words >= 40, "the README has {words} words outside its code blocks, and under 40 is refused");
-    let said = readme.to_lowercase();
-    for disclosure in ["no server of its own", "installer"] {
-        assert!(said.contains(disclosure), "the README doesn't say \"{disclosure}\", and an undisclosed launcher is what the scan is for");
-    }
-}
-
-/// The plugin's own rules, each of which stops a submission rather than holding it: a name of
-/// lowercase letters, digits and hyphens, a license, and no file over the size where validation
-/// stops. The 11 MB program this drives is exactly why that last one is worth a test.
-#[test]
-fn the_plugin_meets_the_limits_a_submission_is_checked_against() {
-    let manifest = read(".claude-plugin/plugin.json");
-    let name = value(&manifest, "name");
-    assert!(
-        !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
-        "a plugin name is lowercase letters, digits and hyphens: {name:?}"
-    );
-    for reserved in ["claude", "anthropic", "official", "plugin", "mcp", "test"] {
-        assert_ne!(name, reserved, "{reserved:?} is a reserved plugin name");
-    }
-    // A LICENSE file in the plugin folder, or `license` in the manifest. We do the second.
-    assert!(!value(&manifest, "license").is_empty() || plugin().join("LICENSE").is_file(), "a plugin with no license is not listed");
-    // Over 5 MiB stops validation; over 256 KiB for anything that isn't an image or a font is
-    // held for a person. Both are worth staying under, so the tighter one is the one checked.
-    const HELD: u64 = 256 * 1024;
-    let mut counted = 0;
-    for file in walk(&plugin()) {
-        counted += 1;
-        let size = file.metadata().expect("a file that was just listed").len();
-        let is_picture = matches!(file.extension().and_then(|e| e.to_str()), Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "ttf" | "otf"));
-        if !is_picture {
-            assert!(size <= HELD, "{} is {size} bytes, and over {HELD} is held for a reviewer", file.display());
-        }
-        assert!(size <= 5 * 1024 * 1024, "{} is {size} bytes, and over 5 MiB stops validation", file.display());
-    }
-    assert!(counted >= 4, "only {counted} files found; the plugin should have at least its manifest, .mcp.json, README and launcher");
-    // A system file in the folder is refused, and these arrive without being asked for.
-    for unwanted in [".DS_Store", "Thumbs.db", "desktop.ini"] {
-        assert!(!plugin().join(unwanted).exists(), "{unwanted} must not be in the plugin folder");
+    // Collapsed, because the README is wrapped at 98 columns and a phrase that happens to
+    // straddle a line break is still the README saying it.
+    let said = readme.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    for disclosure in ["no program of its own", "installs nothing", "installer"] {
+        assert!(said.contains(disclosure), "the README doesn't say \"{disclosure}\", and what a plugin doesn't disclose is what the scan is for");
     }
 }
 
@@ -190,6 +164,42 @@ fn the_manifest_carries_no_field_the_directory_has_not_accepted() {
             ACCEPTED.contains(&field) || ALSO_ALLOWED.contains(&field),
             "{field:?} is not a field the directory has accepted; it is refused unless the organization is Verified"
         );
+    }
+}
+
+/// The plugin's own rules, each of which stops a submission rather than holding it: a name of
+/// lowercase letters, digits and hyphens, a license, and no file over the size where validation
+/// stops.
+#[test]
+fn the_plugin_meets_the_limits_a_submission_is_checked_against() {
+    let manifest = read(".claude-plugin/plugin.json");
+    let name = value(&manifest, "name");
+    assert!(
+        !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
+        "a plugin name is lowercase letters, digits and hyphens: {name:?}"
+    );
+    for reserved in ["claude", "anthropic", "official", "plugin", "mcp", "test"] {
+        assert_ne!(name, reserved, "{reserved:?} is a reserved plugin name");
+    }
+    // A LICENSE file in the plugin folder, or `license` in the manifest. We do the second.
+    assert!(!value(&manifest, "license").is_empty() || plugin().join("LICENSE").is_file(), "a plugin with no license is not listed");
+    // Over 5 MiB stops validation; over 256 KiB for anything that isn't an image or a font is
+    // held for a person. Both are worth staying under, so the tighter one is the one checked.
+    const HELD: u64 = 256 * 1024;
+    let mut counted = 0;
+    for file in walk(&plugin()) {
+        counted += 1;
+        let size = file.metadata().expect("a file that was just listed").len();
+        let is_picture = matches!(file.extension().and_then(|e| e.to_str()), Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "ttf" | "otf"));
+        if !is_picture {
+            assert!(size <= HELD, "{} is {size} bytes, and over {HELD} is held for a reviewer", file.display());
+        }
+        assert!(size <= 5 * 1024 * 1024, "{} is {size} bytes, and over 5 MiB stops validation", file.display());
+    }
+    assert!(counted >= 4, "only {counted} files found; the plugin should have at least its manifest, icon, README and skill");
+    // A system file in the folder is refused, and these arrive without being asked for.
+    for unwanted in [".DS_Store", "Thumbs.db", "desktop.ini"] {
+        assert!(!plugin().join(unwanted).exists(), "{unwanted} must not be in the plugin folder");
     }
 }
 

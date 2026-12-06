@@ -20,35 +20,41 @@ piece take shape and can take the work over by hand at any point.
 
 ## What you need
 
-**[WoodSketch](https://woodsketch.net) installed**, on Windows or macOS. The plugin drives the
-copy on your machine; it edits your own files and nothing leaves the computer.
+**[WoodSketch](https://woodsketch.net) installed**, on Windows, macOS or Linux. The plugin drives
+the copy on your machine; it edits your own files and nothing leaves the computer.
 
-## How this plugin works, exactly
+## What is in this plugin
 
-**This plugin contains no server of its own.** It is four text files, and the only one that does
-anything is a short launcher that Node runs.
+**One skill, and nothing else.** `skills/woodsketch/SKILL.md` is a page of instructions that
+teaches Claude how to design in WoodSketch: where the program is, how a project recipe is
+written, which commands to run, and what to be careful of. It is text. It carries no program of
+its own, installs nothing, and downloads nothing.
 
-WoodSketch's MCP server is not a separate download. It is one command of `woodsketch-cli`, the
-command-line program that WoodSketch's installer puts beside the app. That program is a native
-binary of about 11 MB, and a plugin may hold text files only, so it cannot be shipped in here.
-
-So `scripts/woodsketch-mcp.js` finds that program where the installer left it and hands over to
-it, giving it this process's own input and output so nothing stands between you and the server.
-It looks in three places, in order, and they are all written out in the file itself:
+The work is done by `woodsketch-cli`, the command-line program that WoodSketch's installer puts
+beside the app. Claude runs it the way it runs any other command, so you see and approve each
+one. The skill tells Claude to look in three places, in this order:
 
 1. `WOODSKETCH_CLI`, if you set it: a standalone copy, or a build you are working on.
 2. The one path per platform that WoodSketch's own installer uses, as documented in the
    [User Guide](https://woodsketch.net/help).
 3. Your `PATH`.
 
-It downloads nothing, installs nothing, and starts nothing that WoodSketch's installer had not
-already put on the machine. If it finds no copy of the program it says so and stops.
+If it finds no copy, the skill says so and stops rather than trying to install anything.
 
-## Without the plugin
+## Driving it over MCP instead
 
-The server is a plain MCP server and can be wired up by hand instead. The
-[User Guide](https://woodsketch.net/help) gives the path and the configuration for Claude Desktop,
-Claude Code and anything else that speaks MCP.
+`woodsketch-cli` also has an MCP server built in, which hands an assistant the same work as
+twenty tools rather than as shell commands, and keeps track of which drawing is open. This plugin
+does not configure it, but it is one command, and the
+[User Guide](https://woodsketch.net/help) gives the configuration for Claude Desktop, Claude Code
+and anything else that speaks MCP:
+
+```
+woodsketch-cli mcp
+```
+
+Every [release](https://github.com/FMastro/woodsketch/releases) also carries a packaged bundle
+(`.mcpb`) that installs that server into Claude Desktop in one click.
 
 ## Links
 

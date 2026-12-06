@@ -17,16 +17,16 @@ and holds turned out not to be the question.
 
 ## What we would be submitting
 
-One plugin, `plugin/woodsketch/`, four files and 5.7 KB of them. `claude plugin validate` passes
-it with no warnings and the directory's own pre-checks report nothing.
+One plugin, `plugin/woodsketch/`, four files and 38 KB of them, of which the icon is 30.
+`claude plugin validate` passes it with no warnings. **It ships a skill and no server**, for the
+reason in "The decision" below.
 
 | File | What it is |
 |---|---|
 | `.claude-plugin/plugin.json` | Name, version, description, author, licence, and the three listing links (documentation, support, privacy). **No `network`**: it was there to declare that the plugin reaches no host, and the validator refuses every field outside its own list |
 | `.claude-plugin/icon.png` | The app's own icon at 1024x1024 |
-| `.mcp.json` | One stdio server, started as `node ${CLAUDE_PLUGIN_ROOT}/scripts/woodsketch-mcp.js` |
-| `scripts/woodsketch-mcp.js` | 50 lines of JavaScript: find the installed `woodsketch-cli`, hand over to it |
-| `README.md` | The listing's description. Says in as many words that the plugin carries no server and starts a program the installer already put there |
+| `skills/woodsketch/SKILL.md` | The whole plugin: where `woodsketch-cli` is, how a recipe is written, the commands, and the two dangers |
+| `README.md` | The listing's description. Says in as many words that the plugin carries no program of its own and runs one the installer already put there |
 
 ### Why this shape and not another
 
@@ -269,6 +269,40 @@ claude.ai" says a stdio server runs in Claude Code and Cowork, which is where th
 is granted, the two routes that already work are the ones to point people at:
 `/plugin install woodsketch --marketplace FMastro/woodsketch` from the repository, and the
 `.mcpb` bundles for Claude Desktop. Neither goes through the directory.
+
+## The decision: ship the skill first, put the server back when Verified
+
+Taken 6 December 2026, with the submission sitting at two blocking findings and one refusal and
+no way to clear any of them.
+
+**The directory accepts Markdown.** Its own refusal says so: "To ship a skill or instructions for
+Claude, put them in `skills/`." So a plugin that is one skill and no server trips none of the
+three findings and can be submitted today, verified or not.
+
+What that buys beyond a listing is a submission that **exists**, which is most likely what the
+Help and appeals page needs before it will show anything. Four attempts to find "Request
+verified" came up empty, and the simplest theory left is that the page has nothing to offer an
+account with no submissions on it.
+
+**What it costs is the session, and only the session.** `woodsketch-cli` already exposes every
+piece of work the MCP server does -- `build`, `summary`, `recipe`, `schema`, `guide`, `select`,
+`cutlist`, `cutsheet`, `buildsheets`, `movement`, `export`, `render` -- so the commands all
+survive. What does not is `mcp::Session`: which drawing is open, `changed_underneath` refusing an
+edit that would write over what somebody just did by hand in the app, `why_not_edit` refusing one
+whose read-back loses geometry, and progress on a long build. The skill names both dangers and
+tells Claude to build to a new file and compare, which is an instruction where there used to be a
+refusal. That is weaker, and it is the real price.
+
+**And it is reversible.** A submission's repository and folder are fixed once submitted; its
+contents are not. So `.mcp.json` and the launcher go back into `plugin/woodsketch/` the day the
+organization is Verified, and the listing gains the server without being resubmitted.
+
+Two tests guard the shape, because putting either file back is one line, passes everything else,
+and is refused in a portal weeks later: `every_file_is_a_type_the_directory_accepts` and
+`the_plugin_declares_no_mcp_server_of_its_own`.
+
+The server is unaffected everywhere else: `woodsketch-cli mcp` is one line of configuration, and
+the `.mcpb` bundles are how anybody installs the twenty tools into Claude Desktop.
 
 ## How to become a Verified organization
 

@@ -566,33 +566,33 @@ server of their own, and `docs/CLAUDE-DIRECTORY.md` is the research behind both.
   `darwin` and not on architecture.
 - **A plugin** (`plugin/woodsketch/`, listed by `.claude-plugin/marketplace.json` at the root so
   `/plugin install woodsketch --marketplace FMastro/woodsketch` works from the repo today). This
-  is the only route to a listing in Claude's directory, and its shape is forced: a plugin's files
-  stop validation above 5 MiB and the server is an 11 MB native binary, so the plugin is a
-  launcher that finds the installed one. The command in `.mcp.json` may hold no variable but
-  `${CLAUDE_PLUGIN_ROOT}`, which *blocks* a submission, so the work of finding the program --
-  `$LOCALAPPDATA` and the rest -- happens inside the file it runs, where it is only a reviewer
-  hold.
-  **The launcher is JavaScript, run by `node`, not a shell script.** `sh` on Windows is Git Bash,
-  which is not on every machine Claude Code runs on, so a shell launcher could fail to start on
-  the very platform the app is most used on, and it had only ever been tested through Git Bash.
-  Node is what Claude Code itself runs on, and `node ${CLAUDE_PLUGIN_ROOT}/<file>` is the docs'
-  own worked example for starting a local server.
-  **The directory will not take it until the organization is Verified**, which is not a fault in
-  the plugin: the portal's own validation of `2d327fd` refused it four times and three of those
-  say the same sentence -- a server that runs on the user's computer, a script or program in the
-  plugin, and a command run from a local MCP server are each taken "only from Verified
-  organizations". No arrangement of these files changes that; a Verified organization "can leave
-  the scripts as they are". The fourth was ours and is fixed: `network: { hosts: [] }` in
-  `plugin.json` is a field outside the allowed list, and a field the validator doesn't know is
-  refused however true it is. Until then `/plugin install` from the marketplace and the `.mcpb`
-  bundles are the routes that work. `docs/CLAUDE-DIRECTORY.md` has the findings in full.
-  `apps/woodsketch/tests/plugin.rs` holds the whole thing to what it claims: that the file
-  `.mcp.json` names exists, that the paths it searches are the ones the User Guide documents
-  (three files now say the same thing), that nothing it prints goes to stdout where JSON-RPC
-  goes, that the README is long enough to list **and discloses the launcher** -- a first
-  submission failing the safety scan is rejected rather than held -- and that no file is over the
-  size that stops validation. `claude plugin validate` catches most of the rest but is not run by
-  `cargo test`, so it is not run by CI.
+  is the only route to a listing in Claude's directory, and **it ships a skill, not a server**.
+  Two rules decide that. A plugin's files stop validation above 5 MiB and the server is an 11 MB
+  native binary, so it was never going to travel inside one; and since about 5 November 2026 the
+  directory takes a local MCP server, or any file that is not text or a picture, **only from a
+  Verified organization**. The portal refused `2d327fd` three times over exactly that, so the
+  `.mcp.json` and the Node launcher came out and `skills/woodsketch/SKILL.md` went in: a page
+  telling Claude where `woodsketch-cli` is, how a recipe is written, which commands to run, and
+  the two things to be careful of. Four files, all Markdown, JSON or a PNG.
+  **What the skill cannot carry is the session**, and that is the honest cost: `mcp::Session`
+  remembers which drawing is open, `changed_underneath` refuses an edit that would write over
+  what somebody just did by hand in the app, and `why_not_edit` refuses one that would drop
+  geometry a recipe can't say. None of that survives as shell commands, so the skill says both
+  dangers out loud instead and tells Claude to build to a new file and compare. Instructions are
+  weaker than a refusal; they are what there is.
+  The MCP server is not gone, only unbundled: `woodsketch-cli mcp` is one line of configuration
+  (the User Guide gives it), and the `.mcpb` bundles install it into Claude Desktop in one click.
+  Put `.mcp.json` back into this same folder the day the organization is Verified -- a
+  submission's repo and folder are fixed, its contents are not.
+  `apps/woodsketch/tests/plugin.rs` holds the whole thing to what it claims: that the skill has
+  front matter Claude can load and a description that says when to use it, that the paths it
+  sends Claude to are the ones the User Guide documents, that the README is long enough to list
+  **and discloses what runs** -- a first submission failing the safety scan is rejected rather
+  than held -- that no file is over the size that stops validation, and, the two that matter
+  most, that **every file is a type the directory accepts** and that **nothing declares an MCP
+  server**. Those last two guard the change that is one line to make, passes every other test,
+  and is refused in a portal weeks later. `claude plugin validate` catches some of the rest but
+  is not run by `cargo test`, so it is not run by CI. `docs/CLAUDE-DIRECTORY.md` is the research.
 
 ## Third-party notices
 `THIRD-PARTY-NOTICES.md` lists every package WoodSketch is built with and its license, and
