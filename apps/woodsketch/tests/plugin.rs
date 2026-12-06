@@ -15,7 +15,7 @@
 //! person reads when they wire the server up by hand. Two files say the same thing and nothing
 //! but this connects them.
 //!
-//! The file types. Putting a shell script, a picture or a `.mcp.json` back is a one-line change that passes
+//! The file types. Putting a shell script or a `.mcp.json` back is a one-line change that passes
 //! every other test here and silently makes the plugin unlistable again. That is what
 //! `every_file_is_a_type_the_directory_accepts` and its two neighbours are for, because the refusal
 //! happens in a portal nobody here can reach, weeks after the commit that caused it.
@@ -90,15 +90,13 @@ fn the_skill_looks_where_the_user_guide_says_the_program_is() {
     }
 }
 
-/// Every file here has to be a type the directory accepts. The checklist says "Markdown, text,
-/// JSON, YAML, or a PNG, JPEG, GIF, WebP, or ICO image" -- but the picture half of that sentence
-/// did not survive contact with the portal (see the test below that used to check the icon), so
-/// the list here is the text half alone. Anything else is `LOCAL_CODE_FILE_TYPE`, which blocks a
-/// submission from an organization that is not Verified, and a `.sh`, `.js` or `.py` dropped in
-/// here would pass every other test in this file and be refused in a portal weeks later.
+/// Every file here has to be a type the directory accepts: "Markdown, text, JSON, YAML, or a
+/// PNG, JPEG, GIF, WebP, or ICO image". Anything else is `LOCAL_CODE_FILE_TYPE`, which blocks a
+/// submission from an organization that is not Verified -- and a `.sh`, `.js` or `.py` dropped
+/// in here would pass every other test in this file and be refused in a portal weeks later.
 #[test]
 fn every_file_is_a_type_the_directory_accepts() {
-    const ACCEPTED: [&str; 5] = ["md", "txt", "json", "yaml", "yml"];
+    const ACCEPTED: [&str; 6] = ["md", "txt", "json", "yaml", "yml", "png"];
     for file in walk(&plugin()) {
         let kind = file.extension().and_then(|e| e.to_str()).unwrap_or("");
         assert!(ACCEPTED.contains(&kind), "{} is a .{kind}, which the directory accepts only from a Verified organization", file.display());
@@ -169,8 +167,24 @@ fn the_readme_is_long_enough_to_list_and_says_what_the_plugin_does() {
 fn the_manifest_carries_no_field_the_directory_has_not_accepted() {
     // `privacyPolicyUrl` is named by the portal itself, in the text of the `UNKNOWN_KEY` warning
     // that `documentationUrl` and `supportUrl` raise, as a listing field only the directory reads.
-    const ACCEPTED: [&str; 11] =
-        ["name", "displayName", "version", "description", "author", "homepage", "documentationUrl", "supportUrl", "privacyPolicyUrl", "repository", "license"];
+    // `icon` is the one here the portal has *not* yet accepted -- v2.0.0 carried the file with
+    // no field pointing at it. It is documented in the plugins reference and the validator's own
+    // ICON_MISSING warning asks for it by name, so if it joins the three fields already warned
+    // about as unrecognized, that is a warning and not a block.
+    const ACCEPTED: [&str; 12] = [
+        "name",
+        "displayName",
+        "version",
+        "description",
+        "author",
+        "homepage",
+        "icon",
+        "documentationUrl",
+        "supportUrl",
+        "privacyPolicyUrl",
+        "repository",
+        "license",
+    ];
     // Plus the ones the checklist writes out as allowed beside what Claude Code reads.
     const ALSO_ALLOWED: [&str; 5] = ["keywords", "categories", "tags", "contributors", "_comment"];
     let manifest = read(".claude-plugin/plugin.json");
@@ -209,38 +223,48 @@ fn the_plugin_meets_the_limits_a_submission_is_checked_against() {
     for file in walk(&plugin()) {
         counted += 1;
         let size = file.metadata().expect("a file that was just listed").len();
-        // Every file here is text, so the picture allowance the limit carves out never applies.
-        assert!(size <= HELD, "{} is {size} bytes, and over {HELD} is held for a reviewer", file.display());
+        let is_picture = matches!(file.extension().and_then(|e| e.to_str()), Some("png" | "jpg" | "jpeg" | "gif" | "webp"));
+        if !is_picture {
+            assert!(size <= HELD, "{} is {size} bytes, and over {HELD} is held for a reviewer", file.display());
+        }
+        assert!(size <= 5 * 1024 * 1024, "{} is {size} bytes, and over 5 MiB stops validation", file.display());
     }
-    assert!(counted >= 3, "only {counted} files found; the plugin should have at least its manifest, README and skill");
+    assert!(counted >= 4, "only {counted} files found; the plugin should have at least its manifest, icon, README and skill");
     // A system file in the folder is refused, and these arrive without being asked for.
     for unwanted in [".DS_Store", "Thumbs.db", "desktop.ini"] {
         assert!(!plugin().join(unwanted).exists(), "{unwanted} must not be in the plugin folder");
     }
 }
 
-/// This test used to check that the icon was square, a PNG and the right size. It now checks
-/// that there is no icon, which is this plugin's whole story in one reversal.
+/// The icon, and the one thing about it that is written down here in blood.
 ///
-/// Directory policy refused v2.0.1 over `.claude-plugin/icon.png` and nothing else. Validation
-/// had passed it with a note -- "1 well-formed image or font file(s) were let through without
-/// being read as code (their printable text was still screened)" -- and the policy step then
-/// refused what validation could not read, under "Images or fonts that can't be checked". A PNG
-/// cannot be read as code by construction, so no wording of the manifest makes one checkable,
-/// and of the two remedies offered only one is open to a first submission: "remove the images
-/// and fonts the plugin doesn't need". The other, "keep them as they are in the live version",
-/// needs a live version to have kept them from.
+/// Directory policy refused v2.0.1 over `.claude-plugin/icon.png` and nothing else, under
+/// "Images or fonts that can't be checked": validation passes a picture with a note ("let
+/// through without being read as code") and the policy step then refuses what validation could
+/// not read. Taking it out got v2.0.2 through. It is back by decision, with the one thing that
+/// was missing the first time -- **the manifest declares it**. The refusal's own remedy was to
+/// "remove the images and fonts the plugin doesn't need", and an icon no field points at is
+/// precisely a file the plugin does not need; a declared one is not. Whether that is the
+/// distinction the policy step actually draws is unknown, and this repository cannot find out.
 ///
-/// So the plugin is three files of text and carries no picture at all. The listing loses its
-/// icon, and that is the cheapest cost left on the table.
+/// So: if a future version is refused over the icon again, the answer is to delete the file and
+/// the `icon` field, as v2.0.2 did, and not to spend another round on the wording.
 #[test]
-fn the_plugin_carries_no_picture_for_the_directory_to_refuse() {
-    for file in walk(&plugin()) {
-        let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-        // Every file is text, so every byte of one is. A picture fails on its first.
-        assert!(std::str::from_utf8(&bytes).is_ok(), "{} is not text, and the directory refuses what its validator cannot read as code", file.display());
-    }
-    assert!(!plugin().join(".claude-plugin").join("icon.png").exists(), "the icon was refused by directory policy, so putting it back is a refused submission");
+fn the_plugin_has_an_icon_of_a_size_the_directory_takes_and_says_so() {
+    let manifest = read(".claude-plugin/plugin.json");
+    let declared = value(&manifest, "icon");
+    assert!(!declared.is_empty(), "the icon has to be declared, or it is a file the plugin does not need");
+    let at = plugin().join(declared.trim_start_matches("./"));
+    assert!(at.is_file(), "the manifest declares {declared:?}, which is not a file in the plugin");
+    let bytes = std::fs::read(&at).unwrap_or_else(|e| panic!("{}: {e}", at.display()));
+    assert!(bytes.len() < 2 * 1024 * 1024, "an icon over 2 MB is refused");
+    // A PNG says its size in the IHDR chunk, which is always the first one: 8 bytes of
+    // signature, 4 of length, 4 of type, then width and height as big-endian u32s.
+    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n", "the icon has to be a PNG or a JPEG; SVG and WebP are not accepted");
+    let number = |at: usize| u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
+    let (width, height) = (number(16), number(20));
+    assert_eq!(width, height, "the icon has to be square, and this one is {width}x{height}");
+    assert!((512..=2048).contains(&width), "the icon has to be 512 to 2048 px, and this one is {width}x{height}");
 }
 
 /// The marketplace at the repository root is what makes `/plugin install` work from the repo
