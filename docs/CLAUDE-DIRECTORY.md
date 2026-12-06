@@ -9,9 +9,10 @@ Re-checked against the live checklists on 5 December 2026, which corrected two t
 here from the first reading -- see "What the rules actually say" below.
 
 **v2.0.2 met directory policy, 6 December 2026: three files of text, no server and no
-picture.** Scan passed, two warnings, neither blocking. **v2.0.3 puts the icon back by
-decision**, declared in the manifest this time -- see "And then it refused the icon". It took
-five shapes to get here. The plugin with a local MCP server was refused with three blocking findings and
+picture.** Scan passed, two warnings, neither blocking. v2.0.3 put the icon back, declared in
+the manifest, and was refused in the same words; v2.0.4 is v2.0.2 again. **An unverified
+organization's plugin can carry no image at all** -- see "And then it refused the icon". It
+took six shapes to get here, and the last two of them were one experiment and its result. The plugin with a local MCP server was refused with three blocking findings and
 one refusal, every one of them the same sentence -- the directory takes local code *only from
 Verified organizations* -- so the server came out and a skill went in, and the same commit
 validated with nothing blocking. Then the security scan refused v2.0.0 anyway, over a section
@@ -26,14 +27,14 @@ folder.
 
 ## What we would be submitting
 
-One plugin, `plugin/woodsketch/`, four files and 39 KB of them, of which the icon is 30.
-`claude plugin validate` passes it with nothing to report. **It ships a skill and no server**,
-for the reasons in "The decision" and the two sections after it.
+One plugin, `plugin/woodsketch/`, three files and 8.6 KB of them, every byte of it text.
+`claude plugin validate` passes it with one warning it is right to ignore (`ICON_MISSING`; see
+"And then it refused the icon"). **It ships a skill, no server and no picture**, for the
+reasons in "The decision" and the two sections after it.
 
 | File | What it is |
 |---|---|
 | `.claude-plugin/plugin.json` | Name, version, description, author, licence, and the three listing links (documentation, support, privacy). **No `network`**: it was there to declare that the plugin reaches no host, and the validator refuses every field outside its own list |
-| `.claude-plugin/icon.png` | The app's own icon at 1024x1024, **declared** as `icon` in the manifest. Out in v2.0.2, back in v2.0.3 |
 | `skills/woodsketch/SKILL.md` | The whole plugin: where `woodsketch-cli` is, how a recipe is written, the commands, and the two dangers |
 | `README.md` | The listing's description. Says in as many words that the plugin carries no program of its own and runs one the installer already put there |
 
@@ -316,7 +317,7 @@ Four tests guard the shape, because putting any of it back is one line, passes e
 and is refused in a portal weeks later: `every_file_is_a_type_the_directory_accepts`,
 `the_plugin_declares_no_mcp_server_of_its_own`,
 `nothing_in_the_plugin_tells_anybody_to_add_an_mcp_server`, and
-`the_plugin_has_an_icon_of_a_size_the_directory_takes_and_says_so`.
+`the_plugin_carries_no_picture_for_the_directory_to_refuse`.
 
 The server is unaffected everywhere else: `woodsketch-cli mcp` is one line of configuration, and
 the `.mcpb` bundles are how anybody installs the twenty tools into Claude Desktop.
@@ -368,24 +369,30 @@ picture. That is a real cost, and it is the cheapest one left: the alternative i
 listed. **v2.0.2 met directory policy with that one change**, which is the whole of what the
 four shapes were for.
 
-**The icon is back in v2.0.3, by decision, with the one thing that was missing.** The advice
-here was to leave it out: a JPEG is no more readable as code than a PNG, so the remaining
-`ICON_MISSING` warning invites the same coin flip at the policy step, and the portal's own text
-says the listing icon was settled at the first save or submit, which was v2.0.0 and carried
-one. That argument still stands and the decision went the other way, which is allowed.
+**v2.0.3 put it back and was refused in the same words, which settles what the rule is.**
+The reading worth testing was that "remove the images and fonts the plugin **doesn't need**"
+meant an icon nothing points at -- v2.0.0 and v2.0.1 both shipped the file undeclared. So
+v2.0.3 added `"icon": "./.claude-plugin/icon.png"`, making it a file the plugin demonstrably
+needs.
 
-What is different this time is that **the manifest declares it**: `"icon":
-"./.claude-plugin/icon.png"`. The refusal's own remedy was to "remove the images and fonts the
-plugin **doesn't need**", and an icon no field points at is exactly a file the plugin does not
-need -- v2.0.0 and v2.0.1 both shipped it undeclared. Whether "doesn't need" is the test the
-policy step actually applies, or whether the headline "can't be checked" is, nothing here can
-find out; the portal is the only instrument. The declaration costs nothing and is the only
-untried variable.
+The portal took the field without complaint and refused the picture anyway:
 
-Two things to watch when v2.0.3 is scanned. `icon` is a field the portal has not yet seen from
-this plugin, so it may join the three already warned about as unrecognized -- a warning, not a
-block. And if the policy step refuses the picture again, **the answer is to delete the file and
-the field, as v2.0.2 did, and not to spend another round on the wording.**
+> **Field from another tool's manifest.** The plugin directory reads 'icon' for the listing;
+> Claude Code itself ignores it at load time. No action needed.
+>
+> **Images or fonts that can't be checked.** Remove the images and fonts the plugin doesn't
+> need, or keep them as they are in the live version.
+
+So the headline is the rule and the remedy is only a hint at it: **the test is whether the file
+can be read, and a picture never can.** An unverified organization's plugin can carry no image
+at all, declared or not, PNG or JPEG. v2.0.4 is v2.0.2 again, and this is the fourth and last
+thing on the same list as the native binary, the Node launcher, the server declaration and the
+sentence describing a server.
+
+The one thing that might still be true, and that nothing here can test: the portal says the
+listing icon "may become the listing icon only once: the first time the plugin is saved or
+submitted", and v2.0.0 carried one. If that capture happened, the listing has its icon already
+and none of this cost anything but four scans.
 
 **And this is the third contradiction between the tooling and the portal.** `claude plugin
 validate` now reports `ICON_MISSING` and tells you to "add a square PNG to the plugin folder at

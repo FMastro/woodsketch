@@ -573,14 +573,16 @@ server of their own, and `docs/CLAUDE-DIRECTORY.md` is the research behind both.
   Verified organization**. The portal refused `2d327fd` three times over exactly that, so the
   `.mcp.json` and the Node launcher came out and `skills/woodsketch/SKILL.md` went in: a page
   telling Claude where `woodsketch-cli` is, how a recipe is written, which commands to run, and
-  the two things to be careful of. **The icon went out and came back**: directory policy refused
-  it in v2.0.1 under "images or fonts that can't be checked" -- validation passes a picture
-  without reading it as code and the policy step refuses what validation could not read -- and
-  taking it out got v2.0.2 through. v2.0.3 puts it back by decision, this time **declared** in
-  the manifest, the refusal's own remedy having been to remove images "the plugin doesn't need"
-  and an undeclared icon being exactly that. If it is refused again, delete the file and the
-  field as v2.0.2 did rather than spend a round on the wording. Four files, Markdown, JSON and
-  one PNG.
+  the two things to be careful of. **And no picture either.** Directory policy refused the icon
+  in v2.0.1 under "images or fonts that can't be checked": validation passes a picture without
+  reading it as code and the policy step refuses what validation could not read. v2.0.3 tested
+  the other reading of the remedy -- "remove the images the plugin doesn't need" -- by
+  declaring the icon in the manifest, and the portal took the field without complaint and
+  refused the picture in the same words. So the rule is checkability and a picture never
+  passes: **an unverified organization's plugin carries no image at all.** Three files, all
+  Markdown or JSON, and the listing has no icon. `claude plugin validate` asks for one anyway
+  (`ICON_MISSING`), which is the third contradiction between the tooling and the portal after
+  `network.hosts` and the listing fields; the rule each time is believe the portal.
   **What the skill cannot carry is the session**, and that is the honest cost: `mcp::Session`
   remembers which drawing is open, `changed_underneath` refuses an edit that would write over
   what somebody just did by hand in the app, and `why_not_edit` refuses one that would drop
@@ -606,9 +608,8 @@ server of their own, and `docs/CLAUDE-DIRECTORY.md` is the research behind both.
   one line to make, passes every other test, and is refused in a portal weeks later; the third
   is blunt because whether a sentence reads as an instruction is not a judgement anybody here
   can run, and the portal's is the only one that counts. A fourth,
-  `the_plugin_has_an_icon_of_a_size_the_directory_takes_and_says_so`, holds the icon to square,
-  PNG, 512-2048 px and under 2 MB **and to being named by the manifest**, which is the part the
-  two refused versions were missing. `claude plugin validate` catches some of the rest but
+  `the_plugin_carries_no_picture_for_the_directory_to_refuse`, reads every file as UTF-8 and is
+  the old icon test turned inside out. `claude plugin validate` catches some of the rest but
   is not run by `cargo test`, so it is not run by CI. `docs/CLAUDE-DIRECTORY.md` is the research.
 
 ## Third-party notices
