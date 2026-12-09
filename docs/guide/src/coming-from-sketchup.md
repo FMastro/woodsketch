@@ -127,6 +127,15 @@ looking:
 **File > Open** reads a `.skp` saved by SketchUp 2021 or later, as a new unsaved drawing.
 **File > Import SketchUp Model...** pastes one into the drawing you already have.
 
+**Older than 2021?** Those files are a different format on disk rather than an older version of
+the same one, so WoodSketch cannot read them directly. There is a way round it, found and written
+up by K9reno in [discussion 37](https://github.com/FMastro/woodsketch/discussions/37): open the
+old drawing in [SketchUp Free](https://app.sketchup.com) in a browser, save it there, then
+download the copy it offers you. SketchUp Free writes the current format, so that copy opens
+here. Compare what arrives against the original before you rely on it, because a round trip
+through another program promises nothing. The overall size and the number of parts in the cut
+list are the quick checks.
+
 What comes across: component definitions and instances, top-level geometry, faces with holes,
 materials (matched to WoodSketch's library by name), layers as tags and their folders, hidden
 layers, hidden and softened edges, guides, construction lines, dimensions and text.
