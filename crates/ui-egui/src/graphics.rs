@@ -145,6 +145,32 @@ fn write(dir: &Path, tried: &Tried) {
     let _ = std::fs::write(dir.join(FILE), tried.to_text());
 }
 
+/// Write down that the graphics stack took this run down with a panic, so the next run starts on
+/// another backend instead of meeting the same crash (#35). Does nothing for a panic that is not
+/// the graphics stack's: see [`rule::took_us_down`].
+///
+/// Called from the panic hook, which is why the note is read off the disk rather than taken from
+/// the [`Record`] that owns it. The hook is installed in `main` before there is a window to have
+/// a `Record` at all, it runs on whichever thread panicked, and it has to work whether or not the
+/// graphics ever got as far as starting. The same reasoning as [`Note`]: the app has no next pass
+/// to write this on, so it is written here and now.
+pub fn crashed(dir: &Path, where_it_happened: &str, message: &str) {
+    // A backend asked for by hand shouldn't decide what the next run does -- and the note on disk
+    // belongs to some earlier run, since nothing writes one when `WGPU_BACKEND` is set.
+    if asked_for().is_some() || !rule::took_us_down(where_it_happened) {
+        return;
+    }
+    let Some(mut note) = left(dir) else { return };
+    // Only this run's own note. A panic this early is barely possible -- it takes the graphics
+    // starting to reach wgpu's code at all -- but a note left by a version that has since been
+    // updated would strike a backend for what another wgpu did.
+    if note.version != crate::updates::VERSION || note.crashed.is_some() {
+        return;
+    }
+    note.crashed = Some(format!("{} at {where_it_happened}", message.trim()));
+    write(dir, &note);
+}
+
 /// A way to write "the card complained" into the note from wherever the complaint arrives.
 ///
 /// Cloneable and `Send`, because `wgpu` calls its error handler on whichever thread hit the
@@ -317,6 +343,43 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A panic from the graphics stack reaches the note, and the next run starts somewhere else.
+    ///
+    /// This is #35. A lost device is handed back as `Err(Lost)` and unwrapped inside `wgpu-core`,
+    /// which `on_uncaptured_error` never hears about -- so the run had drawn thousands of frames,
+    /// the card had never "complained", and nothing counted the failure at all. That machine
+    /// started on the same backend and died the same way every single launch.
+    #[test]
+    fn a_panic_from_the_graphics_is_written_down_so_the_next_run_moves_off() {
+        let dir = std::env::temp_dir().join(format!("woodsketch-graphics-panic-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut record = Record::new(Some(&dir), wgpu::Backend::Dx12);
+        for _ in 0..4 {
+            record.drew();
+        }
+        assert!(!left(&dir).unwrap().failed(), "a window that drew is not a window that failed");
+
+        // Our own panic says nothing about the backend: another one would not mend our bug.
+        crashed(&dir, "crates/doc/src/cutlist.rs:120:7", "attempt to subtract with overflow");
+        assert!(!left(&dir).unwrap().failed(), "a panic of ours is not the backend's fault");
+
+        // The driver's does. Nothing else happens: no frame, no pass through the app. The
+        // process is gone as the hook returns.
+        crashed(&dir, "wgpu-core-30.0.1/src/device/queue.rs:503:22", "called `Result::unwrap()` on an `Err` value: Lost");
+        drop(record);
+
+        let read = left(&dir).expect("the note the next run reads");
+        assert!(read.failed(), "the next run would read this as a backend that worked");
+        let crashed = read.crashed.as_deref().expect("the panic is written down");
+        assert!(crashed.contains("Lost") && crashed.contains("queue.rs:503:22"), "{crashed}");
+
+        let windows = [rule::VULKAN, rule::DX12, rule::GL];
+        let next = rule::start(&windows, Some(&read), crate::updates::VERSION);
+        assert_eq!(next.after.as_deref(), Some(rule::DX12), "the next run should say what it is leaving behind");
+        assert_eq!(next.order[0], rule::GL, "the next run should start on the backend after the one that took it down");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// The strike table has to survive the handover: `trying` writes the note before the window
     /// opens, `Record::new` writes it again with the backend wgpu really gave us, and a count
     /// dropped in between would mean no backend is ever settled.
@@ -341,5 +404,10 @@ mod tests {
         record.drew();
         record.trouble("Validation Error");
         assert_eq!(record.backend(), rule::VULKAN);
+        // And a settings folder with no note of this run in it is left alone rather than given one.
+        let empty = std::env::temp_dir().join(format!("woodsketch-graphics-none-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&empty);
+        crashed(&empty, "wgpu-core-30.0.1/src/device/queue.rs:503:22", "Lost");
+        assert_eq!(left(&empty), None, "a panic with no run to pin it on writes nothing");
     }
 }

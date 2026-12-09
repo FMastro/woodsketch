@@ -7,9 +7,19 @@
 //! closed the window (#13).
 //!
 //! So the choice is made here instead. There is a list to try, best first, and a note of what the
-//! last run did with the one it picked. Two things count as going wrong: a run that never got as
-//! far as a second frame, and a run whose graphics card complained. Either one moves the next run
-//! on to the backend after it; nothing else does, so a machine where Vulkan works keeps Vulkan.
+//! last run did with the one it picked. Three things count as going wrong: a run that never got
+//! as far as a second frame, a run whose graphics card complained, and a run the graphics stack
+//! took down with a panic. Any one of them moves the next run on to the backend after it; nothing
+//! else does, so a machine where Vulkan works keeps Vulkan.
+//!
+//! **A panic counts because it is the loudest thing a run can do and it was the one thing this
+//! rule ignored.** A lost device arrives as `Err(Lost)` and is unwrapped inside `wgpu-core`
+//! (#35, an Intel UHD 615 whose driver reported the device suspended), which never reaches
+//! [`crate::feedback`]'s seatbelt: `on_uncaptured_error` does not hear a device being lost. So
+//! the run drew its frames, the card never "complained", nothing was counted, and that machine
+//! met the same crash on every single launch. Only a panic from the graphics stack itself counts
+//! ([`took_us_down`]) -- a panic in the cut list is our bug, and stepping off Vulkan for it would
+//! move a working machine onto a slower backend for no reason at all.
 //!
 //! A new version of WoodSketch gives the preferred backend one more go. It brings a new wgpu
 //! with it, and nobody should be left on a fall-back for ever by a bug that has since been fixed
@@ -62,6 +72,10 @@ pub struct Tried {
     pub frames: u32,
     /// What the graphics card complained about, if it did.
     pub trouble: Option<String>,
+    /// The panic that ended the run, where it came from the graphics stack rather than from our
+    /// own code: see [`took_us_down`]. Kept as the message and where it happened, which is what
+    /// makes the note readable by hand when somebody is working out what a machine is doing.
+    pub crashed: Option<String>,
     /// How many times each backend has gone wrong, carried from run to run and across versions.
     /// Two is enough: see the rule at the top of this file. Kept as a list rather than a map so
     /// that the note is written and read in a fixed order and two runs never disagree about it.
@@ -76,10 +90,14 @@ pub const ENOUGH: u32 = 2;
 /// where the fourth line is whatever the driver said -- is still read correctly.
 const STRIKES: &str = "strikes: ";
 
+/// The line that carries the panic, marked for the same reason as [`STRIKES`]: what the driver
+/// said is the unmarked tail of the note, so anything added above it has to name itself.
+const CRASHED: &str = "crashed: ";
+
 impl Tried {
     /// The note a run starts with: this backend, this version, nothing drawn yet.
     pub fn starting(backend: &str, version: &str) -> Self {
-        Self { backend: backend.to_owned(), version: version.to_owned(), frames: 0, trouble: None, strikes: Vec::new() }
+        Self { backend: backend.to_owned(), version: version.to_owned(), frames: 0, trouble: None, crashed: None, strikes: Vec::new() }
     }
 
     /// The strike table the next run should carry: this one's, with the backend of a run that
@@ -102,14 +120,20 @@ impl Tried {
         strikes.iter().any(|(named, count)| named == backend && *count >= ENOUGH)
     }
 
-    /// As saved: the backend, the version, the frames, the strike table where there is one, then
-    /// anything the card said.
+    /// As saved: the backend, the version, the frames, the strike table where there is one, the
+    /// panic that ended the run where one did, then anything the card said.
     pub fn to_text(&self) -> String {
         let mut text = format!("{}\n{}\n{}\n", self.backend, self.version, self.frames);
         if !self.strikes.is_empty() {
             let said: Vec<String> = self.strikes.iter().map(|(backend, count)| format!("{backend}={count}")).collect();
             text.push_str(STRIKES);
             text.push_str(&said.join(","));
+            text.push('\n');
+        }
+        if let Some(crashed) = &self.crashed {
+            text.push_str(CRASHED);
+            // On its own line, so the unmarked tail below it is still only what the card said.
+            text.push_str(&crashed.replace('\n', " "));
             text.push('\n');
         }
         if let Some(trouble) = &self.trouble {
@@ -136,8 +160,14 @@ impl Tried {
                 }
             }
         }
+        // Same again: only when marked, so a note from before this existed reads its tail as the
+        // driver's words and not as a panic.
+        let crashed = lines.peek().and_then(|l| l.trim().strip_prefix(CRASHED)).map(|said| said.trim().to_owned());
+        if crashed.is_some() {
+            lines.next();
+        }
         let trouble = lines.collect::<Vec<_>>().join("\n").trim().to_owned();
-        Some(Self { backend, version, frames, trouble: (!trouble.is_empty()).then_some(trouble), strikes })
+        Some(Self { backend, version, frames, trouble: (!trouble.is_empty()).then_some(trouble), crashed: crashed.filter(|said| !said.is_empty()), strikes })
     }
 
     /// A frame went by. True where the count is worth writing down: the moment the run has drawn
@@ -148,10 +178,34 @@ impl Tried {
         SAVE_AT.contains(&self.frames)
     }
 
-    /// Whether the run went wrong in the graphics: it never drew, or the card complained.
+    /// Whether the run went wrong in the graphics: it never drew, the card complained, or the
+    /// graphics stack took it down. See the rule at the top of this file for why all three.
     pub fn failed(&self) -> bool {
-        self.frames < DREW_AFTER || self.trouble.is_some()
+        self.frames < DREW_AFTER || self.trouble.is_some() || self.crashed.is_some()
     }
+}
+
+/// Whether a panic at this place in the code is the graphics stack's doing, and so says something
+/// about the backend being drawn with.
+///
+/// `where_it_happened` is [`crate::feedback::source_location`]'s answer, which for a library is
+/// `<crate>-<version>/src/...` and for our own code is `crates/...` or `apps/...`. So the test is
+/// the crate the panic happened in.
+///
+/// Only somebody else's graphics code counts. A panic in `crates/render` or `crates/ui-egui` is
+/// our bug and a new backend would not fix it; a panic anywhere else in the app has nothing to do
+/// with the graphics at all. What this is for is the panic that happens *because* of the driver,
+/// which is the one that happens inside the crates that talk to it: `wgpu` and its `wgpu-core`
+/// and `wgpu-hal` (#35, a lost device unwrapped in the queue), `egui-wgpu` (#22, a staging
+/// allocation the driver refused), and `naga`, where a shader is compiled for the card.
+pub fn took_us_down(where_it_happened: &str) -> bool {
+    // The crate is the first part of the path, named `<crate>-<version>`; a version is always
+    // there, so splitting it off cannot leave a bare name that happens to match.
+    let Some(crate_name) = where_it_happened.split('/').next().and_then(|first| first.rsplit_once('-')).map(|(name, _version)| name) else {
+        return false;
+    };
+    let said = crate_name.replace('_', "-");
+    said == "wgpu" || said.starts_with("wgpu-") || said == "egui-wgpu" || said == "naga" || said.starts_with("naga-")
 }
 
 /// What to draw with this run: the backends to try, the chosen one first, and the one being left
@@ -296,6 +350,56 @@ mod tests {
         );
     }
 
+    /// Which panics say something about the backend and which say nothing. Only somebody else's
+    /// graphics code counts: our own bug is not mended by drawing another way, and stepping off
+    /// Vulkan for a panic in the cut list would put a working machine on a slower backend.
+    #[test]
+    fn only_a_panic_from_the_graphics_is_the_backends_fault() {
+        // The two that have actually been reported.
+        assert!(took_us_down("wgpu-core-30.0.1/src/device/queue.rs:503:22"), "#35, a lost device");
+        assert!(took_us_down("egui-wgpu-0.36.0/src/renderer.rs:812:13"), "#22, a staging buffer the driver refused");
+        // The rest of the stack that talks to the driver.
+        for place in
+            ["wgpu-30.0.1/src/lib.rs:1:1", "wgpu-hal-30.0.1/src/dx12/device.rs:9:9", "naga-27.0.0/src/back/spv/mod.rs:4:4", "egui_wgpu-0.36.0/src/lib.rs:2:2"]
+        {
+            assert!(took_us_down(place), "{place}");
+        }
+        // Ours, wherever it is. A panic in our renderer is still our panic.
+        for place in ["crates/render/src/lib.rs:40:5", "crates/ui-egui/src/gpu.rs:51:9", "crates/doc/src/cutlist.rs:120:7", "apps/woodsketch/src/main.rs:12:1"]
+        {
+            assert!(!took_us_down(place), "{place}");
+        }
+        // And nothing that merely reads like it. A crate with no version before `/src` is not a
+        // library path at all, so it cannot be mistaken for one.
+        for place in ["wgpu/src/lib.rs:1:1", "my-wgpu-thing-0.1.0/src/lib.rs:1:1", "winit-0.30.0/src/event_loop.rs:3:3", "unknown", ""] {
+            assert!(!took_us_down(place), "{place}");
+        }
+    }
+
+    /// A panic goes through the note and comes back as itself, under the strikes and above what
+    /// the card said, so a note can carry all three at once.
+    #[test]
+    fn the_panic_reads_back_as_it_was_written() {
+        let note = Tried {
+            frames: 4_000,
+            trouble: Some("Validation Error".to_owned()),
+            crashed: Some("called `Result::unwrap()` on an `Err` value: Lost".to_owned()),
+            strikes: vec![(VULKAN.to_owned(), 1)],
+            ..Tried::starting(DX12, "0.2.13")
+        };
+        assert_eq!(Tried::from_text(&note.to_text()), Some(note.clone()));
+        assert!(note.failed());
+        // A note from before this existed reads its tail as the driver's words, as ever.
+        let old = "dx12
+0.2.12
+4000
+The GPU device instance has been suspended
+";
+        let read = Tried::from_text(old).expect("reads");
+        assert_eq!(read.crashed, None);
+        assert_eq!(read.trouble.as_deref(), Some("The GPU device instance has been suspended"));
+    }
+
     /// Everybody already has a note on disk from before strikes existed, where the fourth line is
     /// whatever the driver said. It has to keep reading as trouble and not as a strike table.
     #[test]
@@ -325,7 +429,7 @@ Validation Error
         assert_eq!(start(&WINDOWS, Some(&drew), "0.1.75"), Start { order: vec![DX12, GL, VULKAN], after: None });
     }
 
-    /// The two ways a run goes wrong, and the one way it doesn't.
+    /// The three ways a run goes wrong, and the ways it doesn't.
     #[test]
     fn a_backend_that_went_wrong_is_stepped_off() {
         // It started but never drew: whatever it was, it wasn't a working window.
@@ -334,6 +438,15 @@ Validation Error
         // It drew, and then the card complained -- #13 itself, where the window went away.
         let complained = Tried { frames: 1_200, trouble: Some("Validation Error".to_owned()), ..Tried::starting(VULKAN, "0.1.75") };
         assert_eq!(start(&WINDOWS, Some(&complained), "0.1.75"), Start { order: vec![DX12, GL, VULKAN], after: Some(VULKAN.to_owned()) });
+        // It drew, and then the graphics stack took it down -- #35, a lost device unwrapped
+        // inside wgpu-core, which the card's own error handler never hears about. This is the
+        // case that used to count for nothing, so that machine met the same crash every launch.
+        let panicked = Tried {
+            frames: 4_000,
+            crashed: Some("called `Result::unwrap()` on an `Err` value: Lost at wgpu-core-30.0.1/src/device/queue.rs:503:22".to_owned()),
+            ..Tried::starting(DX12, "0.1.75")
+        };
+        assert_eq!(start(&WINDOWS, Some(&panicked), "0.1.75"), Start { order: vec![GL, VULKAN, DX12], after: Some(DX12.to_owned()) });
         // One frame is not a working window either: a driver can take the app down presenting it.
         let mut counting = Tried::starting(VULKAN, "0.1.75");
         assert!(!counting.drew() && counting.failed(), "one frame proves nothing");

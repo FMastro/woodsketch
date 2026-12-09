@@ -15,6 +15,9 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.13
 
+- **A graphics crash now moves the app onto another way of drawing** - a card that took the app
+  down without complaining first was not counted, so the same machine met the same crash on
+  every launch.
 - **The Claude Code plugin is a skill rather than a server** - it teaches Claude to drive
   woodsketch-cli directly, so there is nothing to launch and nothing to go wrong on a machine
   with no shell. The MCP server is unchanged: one line of configuration, or one click from the

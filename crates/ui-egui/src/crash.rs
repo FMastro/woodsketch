@@ -35,6 +35,11 @@ pub fn install(dir: PathBuf) {
         let crash = Crash { message: scrub(&message, home.as_deref(), user.as_deref()), location, frames, version: crate::updates::VERSION.to_owned() };
         let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::write(dir.join(FILE), crash.to_text());
+        // A panic from the graphics stack is the backend going wrong, and it was the one way of
+        // going wrong that the fall-back counted for nothing: a lost device is unwrapped inside
+        // `wgpu-core` and never reaches the card's own error handler, so the run drew its frames,
+        // nothing was written down, and the machine met the same crash on every launch (#35).
+        crate::graphics::crashed(&dir, &crash.location, &crash.message);
     }));
 }
 

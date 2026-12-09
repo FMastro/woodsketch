@@ -299,10 +299,22 @@ machine (`order` per platform, `draw_with` pinning eframe's `instance_descriptor
 `Record` writing the note). Vulkan is still first everywhere it can be, so a machine where it
 works sees no change at all; macOS has Metal alone.
 Each run leaves a note beside the crash report (`graphics.txt`: the backend, the version, the
-frames, anything the card said). Two things count as going wrong -- fewer than two frames drawn,
-or `gpu::Trouble` hearing from the card -- and either one starts the next run on the backend
-after it, saying so in the status bar (`status-graphics-fell-back`) and in the report's graphics
-line. Nothing else moves it.
+frames, anything the card said, and a panic the graphics stack caused). **Three** things count as
+going wrong -- fewer than two frames drawn, `gpu::Trouble` hearing from the card, or a panic from
+inside the graphics stack -- and any one starts the next run on the backend after it, saying so in
+the status bar (`status-graphics-fell-back`) and in the report's graphics line. Nothing else moves
+it.
+**A panic counts because it was the one way of going wrong that counted for nothing.** A lost
+device comes back as `Err(Lost)` and is unwrapped inside `wgpu-core` (#35, an Intel UHD 615 whose
+driver reported the device suspended), and `on_uncaptured_error` never hears a device being lost
+-- so the run had drawn its frames, the card had never complained, no strike was written, and
+that machine met the same crash every launch. `crash::install`'s hook calls `graphics::crashed`,
+which reads the note off the disk rather than from the `Record` that owns it: the hook is
+installed in `main` before there is a window, runs on whichever thread panicked, and has to work
+whether or not the graphics ever started. Only somebody else's graphics code counts
+(`graphics::took_us_down`, by the crate the panic happened in: `wgpu*`, `egui-wgpu`, `naga`) --
+a panic in `crates/render` or the cut list is our bug, and stepping a working machine onto a
+slower backend would not mend it.
 **A complaint is written down in the handler, as it arrives** (`graphics::Note`, handed to
 `Trouble::watch`), not on the app's next pass over `Trouble::taken`. For a year it was the pass,
 which works for everything the app survives and fails for exactly the complaint that matters
