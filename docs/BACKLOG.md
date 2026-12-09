@@ -638,3 +638,23 @@ that shows the most).
 ## Testing and infra
 - Two full test runs once died without a failing assertion, likely a GPU driver crash with
   several wgpu devices at once. UI tests now take turns on the GPU; watch for recurrences.
+- **A release can't be cut when GitHub has no Apple Silicon runner to give**, which from late
+  November 2026 is often. The job is never assigned a machine at all (`The job was not acquired
+  by Runner of type hosted`, with GitHub's own annotation blaming macOS arm64 capacity), sits for
+  15 minutes and is cancelled with no steps run; `release` then needs all six channels and is
+  skipped, so nothing ships. 0.2.13 took four attempts over two hours, the other five channels
+  rebuilding nothing each time. Nothing here can fix it and nothing can be bought: larger runners
+  are organizations on Team or Enterprise Cloud only, and the macOS concurrency cap is 5 on both
+  Free and Pro, so a personal account has no lever. Re-running only the failed job is free and
+  keeps the good artifacts, and waiting an hour or two is what worked. The answer if it keeps
+  happening is a self-hosted runner on a Mac, which needs two changes here:
+  **(a)** [1] point the `osx-arm64` matrix entry at `[self-hosted, macOS, ARM64,
+  woodsketch-release]`. A custom label, because this repository is public and a fork's pull
+  request must never reach that machine: `release.yml` is tag-triggered and safe, `ci.yml` runs on
+  pull requests and is not, so CI stays on hosted runners.
+  **(b)** [1] restore the keychain search list after signing. `Prepare macOS signing` calls
+  `security list-keychains -d user -s "$keychain" ...` and never puts it back, which is harmless
+  on a runner that is destroyed afterwards and wrong on a machine somebody owns: every release
+  would leave another dead reference to a deleted temporary keychain. Read it first and restore it
+  at the end of the job, whatever the job did. Worth fixing before any self-hosted Mac signs a
+  release, not after.
