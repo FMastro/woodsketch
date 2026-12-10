@@ -22,6 +22,8 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
   woodsketch-cli directly, so there is nothing to launch and nothing to go wrong on a machine
   with no shell. The MCP server is unchanged: one line of configuration, or one click from the
   .mcpb bundle on any release.
+- **The Start page imports OBJ models too** - its Import card takes an .obj as well as a
+  SketchUp model, so it no longer means going through File > Import OBJ Model.
 
 ## 0.2.12
 

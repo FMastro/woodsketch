@@ -1187,7 +1187,9 @@ fn import_an_obj_beside_the_drawing_in_one_undo_step() {
     harness.state().export_to(&dir.join("board.obj"), ExportFormat::Obj).unwrap();
     let bounds = harness.state().document().bounds().unwrap();
 
-    harness.state_mut().import_obj(&dir.join("board.obj")).unwrap();
+    // The Start page's Import, which tells an .obj from a .skp by its name and reads it as the
+    // File menu's Import OBJ Model does.
+    harness.state_mut().import_model(&dir.join("board.obj")).unwrap();
     harness.run();
     let doc = harness.state().document();
     assert_eq!(doc.container().instances().count(), 2, "the board, and the board read back");
