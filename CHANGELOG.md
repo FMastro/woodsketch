@@ -13,6 +13,12 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.14
+
+- **A hidden edge stays hidden when a line splits it** - a line drawn across a hidden or softened
+  edge, such as the seam an imported SketchUp or OBJ model keeps out of sight, brought both halves
+  back as drawn lines.
+
 ## 0.2.13
 
 - **A graphics crash now moves the app onto another way of drawing** - a card that took the app
