@@ -26,7 +26,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 5 | Agent-ready | 10 | Nothing is packaged for Claude; and an import's bare edges don't survive |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
-| 8 | Importing | 238 | DWG/DXF first; then more of what people already have |
+| 8 | Importing | 237 | DWG/DXF first; then more of what people already have |
 | 9 | Cut list and materials | 181 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
@@ -37,7 +37,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1419** | |
+| | **All** | **1418** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -355,14 +355,13 @@ check and the build sheets.
 14. [40] SketchUp 2020 and older (a different format; refused with a message now: open and save
     them in SketchUp 2021+ first, or use DAE).
 15. [100] Saving back to `.skp`.
-16. [1] A hidden (softened) edge split by a new line comes back as two drawn edges.
-17. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
+16. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
     back as a recipe part plus a group around it and its contents, so the cut list measures its
     faces alone instead of the whole group; recipe parts that hold other parts would keep it.
-18. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
+17. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
     come in as one level of groups, not nested ones.
-19. [2] The Start page's Import offers SketchUp models only; OBJ is File > Import OBJ Model.
-20. [2] A SketchUp object locked there comes in unlocked. Which flag bit it is isn't known from
+18. [2] The Start page's Import offers SketchUp models only; OBJ is File > Import OBJ Model.
+19. [2] A SketchUp object locked there comes in unlocked. Which flag bit it is isn't known from
     the files read so far, and the clean-room rule means it is worked out from files or not at
     all -- a guessed bit would lock things at random.
 
