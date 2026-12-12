@@ -647,7 +647,14 @@ that shows the most).
   are organizations on Team or Enterprise Cloud only, and the macOS concurrency cap is 5 on both
   Free and Pro, so a personal account has no lever. Re-running only the failed job is free and
   keeps the good artifacts, and waiting an hour or two is what worked. The answer if it keeps
-  happening is a self-hosted runner on a Mac, which needs two changes here:
+  happening is a self-hosted runner on an **Apple Silicon** Mac. Intel will not do, and not just
+  for want of a smoke test: `scripts/make-mcpb.py` starts the very binary it is packing to read
+  its tool list out of it, and Rosetta only translates x86-64 to arm64, so an Apple Silicon mac
+  builds both channels (which is how `osx-x64` is built today) while an Intel one cannot run the
+  arm64 binary at all and dies at the bundle step. Generating the arm64 manifest from the x64
+  binary would let an Intel Mac do it, both being the same commit, but that trades away the
+  guarantee that the manifest describes the binary shipping, which is the whole reason the step
+  reads it from the package. The move needs two changes here:
   **(a)** [1] point the `osx-arm64` matrix entry at `[self-hosted, macOS, ARM64,
   woodsketch-release]`. A custom label, because this repository is public and a fork's pull
   request must never reach that machine: `release.yml` is tag-triggered and safe, `ci.yml` runs on
