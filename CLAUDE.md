@@ -299,11 +299,27 @@ machine (`order` per platform, `draw_with` pinning eframe's `instance_descriptor
 `Record` writing the note). Vulkan is still first everywhere it can be, so a machine where it
 works sees no change at all; macOS has Metal alone.
 Each run leaves a note beside the crash report (`graphics.txt`: the backend, the version, the
-frames, anything the card said, and a panic the graphics stack caused). **Three** things count as
-going wrong -- fewer than two frames drawn, `gpu::Trouble` hearing from the card, or a panic from
-inside the graphics stack -- and any one starts the next run on the backend after it, saying so in
-the status bar (`status-graphics-fell-back`) and in the report's graphics line. Nothing else moves
-it.
+frames, anything the card said, a panic the graphics stack caused, and a mark where the run
+stopped without saying why). **Four** things count as going wrong -- fewer than two frames drawn,
+`gpu::Trouble` hearing from the card, a panic from inside the graphics stack, or a quiet stop
+within the first `STOPPED_BY` (600) frames -- and any one starts the next run on the backend after
+it, saying so in the status bar (`status-graphics-fell-back`) and in the report's graphics line.
+Nothing else moves it.
+**A quiet stop counts only where it happened early, and that line is the whole judgement.** The
+run that dies writes nothing, so what it was doing is read from the note it had already written
+plus the fact that it never said goodbye -- and a machine switched off at the wall looks exactly
+the same, which is why this counted for nothing until the reports were sorted by how long the dead
+run lasted. Two shapes came out: runs of sixteen minutes to nearly three hours (#31, #42), as
+likely to be somebody shutting down as a driver, and runs that died inside the first minute or two
+of drawing (#36, #38), which is not how people close a program they just opened. So `STOPPED_BY`
+is `SAVE_AT[2]` rather than a number written out -- the count in a note is a floor taken at those
+milestones, so `frames <= STOPPED_BY` is exactly "never reached the milestone above this one", and
+writing 600 by hand would stop meaning that the day a milestone moved. **The mark is written by
+`crash::running`**, not by the run that died: renaming `running.txt` to `stopped.txt` is the first
+moment anything knows, and it has to happen before `graphics::plan` reads the note to pick this
+run's backend, which is the next thing `main` does. A panic is excluded there -- the hook has
+already written what happened and `graphics::crashed` has already judged it, so calling it a quiet
+stop would record something untrue.
 **A panic counts because it was the one way of going wrong that counted for nothing.** A lost
 device comes back as `Err(Lost)` and is unwrapped inside `wgpu-core` (#35, an Intel UHD 615 whose
 driver reported the device suspended), and `on_uncaptured_error` never hears a device being lost

@@ -2678,6 +2678,40 @@ fn copy_and_paste_carries_a_board_to_where_you_click() {
     assert_eq!(harness.state().document().container().instances().count(), 1);
 }
 
+/// Paste in Place is how a part is moved into a group without shifting it, which is what someone
+/// coming from SketchUp asks for first (#40), and `Ctrl+Shift+V` is the only way to it from the
+/// keyboard. Nothing checked that keystroke: it arrives as the same `Event::Paste` as `Ctrl+V`
+/// and is told apart only by the Shift being held, so the menu could have gone on advertising a
+/// shortcut that had quietly stopped reaching anything.
+#[test]
+fn ctrl_shift_v_pastes_in_place_rather_than_carrying_it() {
+    let mut harness = app();
+    let at = glam::DVec3::new(12.0, 7.0, 0.0);
+    {
+        let doc = harness.state_mut().document_mut();
+        let board = add_board(doc, at, 24.0, 3.5, 1.5);
+        doc.selection_mut().extend([board]);
+    }
+    harness.event(Event::Cut);
+    harness.run();
+    assert_eq!(harness.state().document().container().instances().count(), 0, "the cut took it out of the drawing");
+
+    // `egui-winit` reports Ctrl+V as a paste whether or not Shift is down (`is_paste_command` is
+    // the command key and V, and nothing else), so what tells the two apart here is the modifier
+    // state the handler reads -- which is why this goes in as a modifier change and a paste.
+    harness.event(Event::ModifiersChanged(Modifiers::COMMAND | Modifiers::SHIFT));
+    harness.event(Event::Paste("WoodSketch".into()));
+    harness.run();
+    harness.event(Event::ModifiersChanged(Modifiers::NONE));
+    harness.run();
+
+    assert_ne!(harness.state().tools().active(), woodsketch_tools::ToolId::Move, "put down where it was, not handed to the cursor");
+    let doc = harness.state().document();
+    assert_eq!(doc.container().instances().count(), 1, "the board came back");
+    let (_, back) = doc.container().instances().next().expect("the board");
+    assert!((back.transform.translation - at).length() < 1e-9, "back exactly where it was cut from, not at the origin: {:?}", back.transform.translation);
+}
+
 #[test]
 fn escape_takes_a_carried_paste_back_out_and_duplicate_places_beside() {
     let mut harness = app();

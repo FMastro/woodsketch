@@ -506,7 +506,8 @@ row of the Materials panel, as a tag's things do from the Tags panel.
 4. [3] Selected groups drawn with a blue bounding box like SketchUp (tinted now).
 5. [3] An active tag that new groups get automatically.
 6. [5] Tag colors and "color by tag"; dashed tag lines.
-7. [8] Drag to re-parent in the Outliner.
+7. [8] Drag to re-parent in the Outliner (#40, the second person to ask; Cut and Paste in
+   Place is the way there now, and the guide says so).
 8. [8] Move stretching reaches into groups from outside (Move moves the whole group now).
 9. [3] Copy and paste: guides are copied too.
 10. [3] Duplicate repeats (always 2" to the right now; Move with Ctrl and `3x` does arrays).

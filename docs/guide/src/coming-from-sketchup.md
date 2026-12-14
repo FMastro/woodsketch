@@ -78,6 +78,14 @@ entry and every comma in it is a decimal point.
 **Units belong to the drawing.** Not to the program and not to a template. A drawing made in
 millimetres opens in millimetres on anyone's machine. `View > Units` changes it.
 
+**Moving a part into a group is Cut and Paste in Place, as it is in SketchUp.** The Outliner
+shows the tree but does not yet re-parent by dragging in it, so to put a part you have already
+drawn inside an existing group: select it and cut it (`Ctrl+X`), open the group you want it in
+(double-click it, or open it from the Outliner so the breadcrumb shows you are inside), then
+`Ctrl+Shift+V`. The clipboard holds world coordinates, so the part lands in the same spot it was
+cut from, now inside the group. Close the group when you are done. Going the other way, if you
+open the group *before* you draw, the new part is made inside it and there is nothing to move.
+
 **Parts know they're wood.** This is the real difference and it's why the app exists. A group
 can have a species, a grain direction, a sawing (flat-sawn or quartersawn), a reference face
 and edge, stock it is cut from, joints to its neighbours and an edge profile. From that you get

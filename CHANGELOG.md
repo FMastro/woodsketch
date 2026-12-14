@@ -13,6 +13,12 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.14
+
+- **The app now moves off graphics that stop it seconds after opening** - a driver that took the
+  app down without a word left it on the same graphics, so it went the same way on every launch.
+  A stop later in a session is still left alone, since that is what switching off looks like.
+
 ## 0.2.13
 
 - **A graphics crash now moves the app onto another way of drawing** - a card that took the app
