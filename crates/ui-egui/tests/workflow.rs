@@ -1250,6 +1250,67 @@ fn import_a_cad_plan_as_linework_on_its_own_layers() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// What a real architectural plan is mostly made of: a symbol drawn once and placed everywhere it
+/// is needed. Before blocks were read, such a plan came in as its walls and little else, with the
+/// loss counted and named -- so the thing to drive through the whole app is that the symbols now
+/// arrive, as components standing where the plan puts them, and that nothing is reported missing.
+#[test]
+fn a_cad_plans_repeated_symbols_arrive_as_components_where_the_plan_puts_them() {
+    let dir = std::env::temp_dir().join(format!("woodsketch-import-dxf-blocks-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // One door, drawn once in the blocks section and placed twice: once at the front, once turned
+    // end for end at the back, which is exactly how a plan writes a pair of doors.
+    let plan = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n\
+         0\nSECTION\n2\nBLOCKS\n\
+         0\nBLOCK\n8\n0\n2\nDOOR\n70\n0\n10\n0.0\n20\n0.0\n30\n0.0\n\
+         0\nLWPOLYLINE\n8\n0\n90\n4\n70\n1\n10\n0.0\n20\n0.0\n10\n30.0\n20\n0.0\n10\n30.0\n20\n2.0\n10\n0.0\n20\n2.0\n\
+         0\nENDBLK\n8\n0\n0\nENDSEC\n\
+         0\nSECTION\n2\nENTITIES\n\
+         0\nLWPOLYLINE\n8\nWALLS\n90\n4\n70\n1\n10\n0.0\n20\n0.0\n10\n120.0\n20\n0.0\n10\n120.0\n20\n96.0\n10\n0.0\n20\n96.0\n\
+         0\nINSERT\n8\nDOORS\n2\nDOOR\n10\n12.0\n20\n0.0\n30\n0.0\n\
+         0\nINSERT\n8\nDOORS\n2\nDOOR\n10\n60.0\n20\n96.0\n30\n0.0\n50\n180.0\n\
+         0\nENDSEC\n0\nEOF\n";
+    let path = dir.join("plan.dxf");
+    std::fs::write(&path, plan).unwrap();
+
+    let mut harness = app();
+    harness.state_mut().import_dxf(&path).unwrap();
+    harness.run();
+
+    // Nothing is reported left out: the plan came in whole, which is the change itself.
+    assert!(harness.state().last_error().is_none(), "{:?}", harness.state().last_error());
+
+    let doc = harness.state().document();
+    let doors = doc
+        .container()
+        .instances()
+        .find(|(_, i)| doc.scene().definition(i.definition).unwrap().name == "DOORS")
+        .map(|(_, i)| &doc.scene().definition(i.definition).unwrap().container)
+        .expect("the doors layer");
+
+    // One definition for the symbol, two placements of it -- not two doors' worth of geometry.
+    let of: Vec<_> = doors.instances().map(|(_, i)| i.definition).collect();
+    assert_eq!(of.len(), 2, "both doors are placed");
+    assert_eq!(of[0], of[1], "and both are the same door");
+    let door = doc.scene().definition(of[0]).expect("the door itself");
+    assert_eq!(door.name, "DOOR");
+    assert_eq!(door.kind, woodsketch_doc::DefinitionKind::Component, "a symbol repeated is a component");
+    assert!(door.container.model.faces().next().is_some(), "the door's own outline came with it");
+
+    // And each stands where the plan puts it, the second turned end for end.
+    let mut at: Vec<glam::DVec3> = doors.instances().map(|(_, i)| i.transform.translation).collect();
+    at.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
+    assert!((at[0] - glam::DVec3::new(12.0, 0.0, 0.0)).length() < 1e-9, "{at:?}");
+    assert!((at[1] - glam::DVec3::new(60.0, 96.0, 0.0)).length() < 1e-9, "{at:?}");
+    let turned = doors.instances().find(|(_, i)| i.transform.translation.y > 1.0).map(|(_, i)| i.transform).expect("the far door");
+    let corner = turned.transform_point3(glam::DVec3::new(30.0, 0.0, 0.0));
+    assert!((corner - glam::DVec3::new(30.0, 96.0, 0.0)).length() < 1e-9, "turned end for end, it reaches back along the wall: {corner:?}");
+
+    harness.state_mut().document_mut().undo();
+    assert_eq!(harness.state().document().container().instances().count(), 0, "one undo takes the whole import out, doors and all");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// A DWG is refused with a reason, because the alternative is a file that opens to nothing. The
 /// format is undocumented and every open reader of it is GPL.
 #[test]

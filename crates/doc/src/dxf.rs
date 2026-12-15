@@ -6,6 +6,16 @@
 //! with the layer's name, which is SketchUp's "Import Layers as Groups" and the only sensible
 //! answer here, since a tag in WoodSketch goes on a group rather than on raw geometry.
 //!
+//! **A block becomes a component and each insert of it an instance**, which is where a real plan
+//! keeps every symbol it repeats: a door, a window, a WC. That is not a translation so much as a
+//! recognition -- a definition placed many times is what both formats already mean -- and it is
+//! what takes an architectural plan from arriving as its walls and little else to arriving whole.
+//! The block's own base point is where an insert puts it, so the geometry is moved onto it and the
+//! component's origin is its own corner rather than wherever it happened to sit in the file.
+//! A block's contents are one group and the layers *inside* it are not kept: the insert's own
+//! layer is what the placement is tagged with, which is the rule AutoCAD itself follows for
+//! anything drawn on layer 0 inside a block.
+//!
 //! The linework is drawn through [`Model::add_line`] and its neighbours rather than pushed
 //! straight in, which is what makes an imported plan usable instead of merely visible: a closed
 //! outline arrives as a face that can be pushed into a part, and a line crossing another splits
@@ -24,11 +34,16 @@
 
 use std::collections::BTreeMap;
 
-use glam::DVec3;
+use glam::{DAffine3, DVec3};
 
 use crate::curves::{self, ARC_SEGMENTS, CIRCLE_SEGMENTS};
 use crate::export::ExportUnits;
-use crate::{Container, Definition, DefinitionKind, EPS, Instance, Model, Scene};
+use crate::{Container, Definition, DefinitionId, DefinitionKind, EPS, Instance, Model, Scene};
+
+/// The most rows or the most columns one insert is read as. One insert can stand for a grid of
+/// its block, and a count read out of a file that says something daft would otherwise be built:
+/// a plan repeats a symbol a few dozen times at the very outside.
+const MOST_PLACED: usize = 1024;
 
 /// A DXF file read into a scene: a group per layer, at the top level.
 #[derive(Debug)]
@@ -50,35 +65,34 @@ pub fn read(dxf: &str, name: &str, units: ExportUnits) -> Imported {
     // Inches per unit of the file. `ExportUnits::scale` is the other direction (inches out to
     // millimeters), so the app's own answer is its reciprocal.
     let per_unit = header_units(&pairs).unwrap_or(1.0 / units.scale());
-    let mut scene = Scene::default();
-    let mut layers: Vec<Layer> = Vec::new();
-    let mut skipped: BTreeMap<String, usize> = BTreeMap::new();
+    let mut build = Build { scene: Scene::default(), per_unit, blocks: blocks(&pairs), made: BTreeMap::new(), inside: Vec::new(), skipped: BTreeMap::new() };
+    let mut layers: Vec<(String, Part)> = Vec::new();
     for (kind, body) in entities(&pairs) {
         let on = layer_of(&body);
-        let at = match layers.iter().position(|l| l.name == on) {
+        let at = match layers.iter().position(|(layer, _)| *layer == on) {
             Some(at) => at,
             None => {
-                layers.push(Layer { name: on, model: Model::default() });
+                layers.push((on, Part::default()));
                 layers.len() - 1
             }
         };
-        if !layers[at].entity(&kind, &body, per_unit) {
-            *skipped.entry(kind).or_default() += 1;
+        if !build.draw(&kind, &body, &mut layers[at].1) {
+            *build.skipped.entry(kind).or_default() += 1;
         }
     }
-    for layer in layers {
-        if layer.model.edges().next().is_none() && layer.model.faces().next().is_none() {
+    for (layer, part) in layers {
+        if part.is_empty() {
             continue;
         }
         // A tag per layer, so the drawing comes apart the way it was drawn. Geometry on DXF's own
         // default layer ("0") is the file's unsorted remainder rather than a layer anybody named,
         // so it goes in under the file's name and carries no tag.
-        let named = !layer.name.is_empty() && layer.name != "0";
-        let tag = named.then(|| scene.add_tag(layer.name.clone()));
-        let definition = scene.add_definition(Definition {
-            name: if named { layer.name.clone() } else { name.to_owned() },
+        let named = !layer.is_empty() && layer != "0";
+        let tag = named.then(|| build.scene.add_tag(layer.clone()));
+        let definition = build.scene.add_definition(Definition {
+            name: if named { layer } else { name.to_owned() },
             kind: DefinitionKind::Group,
-            container: container(layer.model),
+            container: part.finish(),
             part: Default::default(),
             template: None,
             parametric: None,
@@ -86,9 +100,9 @@ pub fn read(dxf: &str, name: &str, units: ExportUnits) -> Imported {
             image: None,
             moves: false,
         });
-        scene.root.add_instance(Instance { definition, transform: glam::DAffine3::IDENTITY, tag, material: None, hidden: false, locked: false });
+        build.scene.root.add_instance(Instance { definition, transform: DAffine3::IDENTITY, tag, material: None, hidden: false, locked: false });
     }
-    Imported { scene, skipped }
+    Imported { scene: build.scene, skipped: build.skipped }
 }
 
 /// The file as group code and value pairs. A code that isn't a number ends the reading: the rest
@@ -125,6 +139,13 @@ fn header_units(pairs: &[Pair]) -> Option<f64> {
 
 /// Every entity in the ENTITIES section, as its type and the pairs under it.
 fn entities(pairs: &[Pair]) -> Vec<(String, Vec<Pair>)> {
+    gather_polylines(records(pairs, "ENTITIES"))
+}
+
+/// Every `0`-record in the named section, as its type and the pairs under it. ENTITIES and BLOCKS
+/// are written the same way -- a type, then its pairs, until the next type -- which is what lets
+/// one walk read both and a block's contents be read by exactly the code that reads a drawing's.
+fn records(pairs: &[Pair], section: &str) -> Vec<(String, Vec<Pair>)> {
     let mut found = Vec::new();
     let mut inside = false;
     let mut current: Option<(String, Vec<Pair>)> = None;
@@ -137,7 +158,7 @@ fn entities(pairs: &[Pair]) -> Vec<(String, Vec<Pair>)> {
                 found.push(entity);
             }
             match value {
-                "SECTION" => inside = pairs.get(at + 1).is_some_and(|(code, name)| *code == 2 && name == "ENTITIES"),
+                "SECTION" => inside = pairs.get(at + 1).is_some_and(|(code, name)| *code == 2 && name == section),
                 "ENDSEC" | "EOF" => inside = false,
                 // A polyline's vertices are entities in their own right, gathered into it below.
                 _ if inside => current = Some((value.to_owned(), Vec::new())),
@@ -151,7 +172,45 @@ fn entities(pairs: &[Pair]) -> Vec<(String, Vec<Pair>)> {
     if let Some(entity) = current {
         found.push(entity);
     }
-    gather_polylines(found)
+    found
+}
+
+/// One block: where its own origin sits, and what is drawn in it.
+#[derive(Clone, Debug, Default)]
+struct Block {
+    base: DVec3,
+    drawn: Vec<(String, Vec<Pair>)>,
+}
+
+/// The BLOCKS section, by name. Read whether or not anything inserts them, since which blocks are
+/// wanted isn't known until the entities have been walked -- but turned into components only on
+/// demand, which is what keeps a file's layout blocks (`*Model_Space` and its like, never
+/// inserted by anything) out of the drawing.
+fn blocks(pairs: &[Pair]) -> BTreeMap<String, Block> {
+    let mut found: BTreeMap<String, Block> = BTreeMap::new();
+    let mut open: Option<(String, Block)> = None;
+    let shut = |open: &mut Option<(String, Block)>, found: &mut BTreeMap<String, Block>| {
+        if let Some((name, mut block)) = open.take() {
+            block.drawn = gather_polylines(std::mem::take(&mut block.drawn));
+            found.insert(name, block);
+        }
+    };
+    for (kind, body) in records(pairs, "BLOCKS") {
+        match kind.as_str() {
+            "BLOCK" => {
+                shut(&mut open, &mut found);
+                open = Some((word(&body, 2).unwrap_or_default(), Block { base: point(&body, 0).unwrap_or(DVec3::ZERO), drawn: Vec::new() }));
+            }
+            "ENDBLK" => shut(&mut open, &mut found),
+            _ => {
+                if let Some((_, block)) = &mut open {
+                    block.drawn.push((kind, body));
+                }
+            }
+        }
+    }
+    shut(&mut open, &mut found);
+    found
 }
 
 /// Fold each `VERTEX` into the `POLYLINE` it belongs to, so the old-style polyline is one entity
@@ -172,7 +231,9 @@ fn gather_polylines(found: Vec<(String, Vec<Pair>)>) -> Vec<(String, Vec<Pair>)>
                     into.extend(body);
                 }
             }
-            "SEQEND" if open => open = false,
+            // The end of a run of vertices, or of an insert's attributes. Punctuation either
+            // way, so it is dropped rather than counted as something nothing could read.
+            "SEQEND" => open = false,
             _ => {
                 open = false;
                 out.push((kind, body));
@@ -185,6 +246,11 @@ fn gather_polylines(found: Vec<(String, Vec<Pair>)>) -> Vec<(String, Vec<Pair>)>
 /// The layer an entity is on (code 8), empty where it doesn't say.
 fn layer_of(body: &[Pair]) -> String {
     body.iter().find(|(code, _)| *code == 8).map_or_else(String::new, |(_, name)| name.clone())
+}
+
+/// The first value of `code`, as it is written.
+fn word(body: &[Pair], code: i32) -> Option<String> {
+    body.iter().find(|(at, _)| *at == code).map(|(_, value)| value.clone())
 }
 
 /// The first value of `code`, as a number.
@@ -206,57 +272,169 @@ fn facing(body: &[Pair]) -> DVec3 {
     if normal.length() > EPS { normal.normalize() } else { DVec3::Z }
 }
 
-/// A container holding `model` and nothing else. `Container`'s own fields are private, so this
-/// is the way in, as [`crate::obj`] does it.
-fn container(model: Model) -> Container {
-    let mut container = Container::default();
-    container.model = model;
-    container
-}
-
-/// One layer's geometry as it is read.
-struct Layer {
-    name: String,
+/// One group's worth of a drawing as it is read: what is drawn in it, and what is placed in it.
+#[derive(Default)]
+struct Part {
     model: Model,
+    placed: Vec<Instance>,
 }
 
-impl Layer {
-    /// Read one entity into this layer. False where nothing here knows the type, so the caller
-    /// can count it and the window can say what was left behind.
-    fn entity(&mut self, kind: &str, body: &[Pair], per_unit: f64) -> bool {
+impl Part {
+    /// Nothing drawn and nothing placed, so there is no group worth making. A part holding only
+    /// placements is not empty: a layer of nothing but doors is a layer of doors.
+    fn is_empty(&self) -> bool {
+        self.model.edges().next().is_none() && self.model.faces().next().is_none() && self.placed.is_empty()
+    }
+
+    /// The container this becomes. `Container`'s own fields are private, so this is the way in,
+    /// as [`crate::obj`] does it.
+    fn finish(self) -> Container {
+        let mut container = Container::default();
+        container.model = self.model;
+        for instance in self.placed {
+            container.add_instance(instance);
+        }
+        container
+    }
+}
+
+/// A drawing as it is being read: the scene it is going into, the blocks it can place, and which
+/// of them have been made into components already.
+struct Build {
+    scene: Scene,
+    per_unit: f64,
+    blocks: BTreeMap<String, Block>,
+    /// The component each block became, made once however many inserts name it. `None` is an
+    /// answer too: a block the file doesn't have, or holds nothing this reader can draw.
+    made: BTreeMap<String, Option<DefinitionId>>,
+    /// The blocks being read, so one that inserts itself is refused rather than followed.
+    inside: Vec<String>,
+    skipped: BTreeMap<String, usize>,
+}
+
+impl Build {
+    /// Read one entity into `into`. False where nothing here knows the type, so the caller can
+    /// count it and the window can say what was left behind.
+    fn draw(&mut self, kind: &str, body: &[Pair], into: &mut Part) -> bool {
+        let per_unit = self.per_unit;
         match kind {
             "LINE" => {
                 if let (Some(a), Some(b)) = (point(body, 0), point(body, 1)) {
-                    self.line(a * per_unit, b * per_unit);
+                    into.line(a * per_unit, b * per_unit);
                 }
                 true
             }
             "CIRCLE" => {
                 if let (Some(center), Some(radius)) = (point(body, 0), number(body, 40)) {
-                    self.model.draw_circle(center * per_unit, facing(body), radius * per_unit, CIRCLE_SEGMENTS);
+                    into.model.draw_circle(center * per_unit, facing(body), radius * per_unit, CIRCLE_SEGMENTS);
                 }
                 true
             }
             "ARC" => {
-                self.arc(body, per_unit);
+                into.arc(body, per_unit);
                 true
             }
             "LWPOLYLINE" => {
-                self.lwpolyline(body, per_unit);
+                into.lwpolyline(body, per_unit);
                 true
             }
             "POLYLINE" => {
-                self.polyline(body, per_unit);
+                into.polyline(body, per_unit);
                 true
             }
             "3DFACE" => {
-                self.face(body, per_unit);
+                into.face(body, per_unit);
                 true
             }
+            // `MINSERT` is the same entity with the grid it stands for filled in, and is read by
+            // the same code because `INSERT` carries those fields too.
+            "INSERT" | "MINSERT" => self.insert(body, into),
             _ => false,
         }
     }
 
+    /// A placed block: where it goes, how it is turned and scaled, and the rows and columns of it
+    /// that one insert can stand for. False where there is no such block to place, which is a
+    /// loss worth saying rather than a placement worth inventing.
+    ///
+    /// Which way the insert's own plane faces (210/220/230) is not read, so a symbol written
+    /// against a flipped axis arrives the right way round rather than mirrored -- see
+    /// `docs/BACKLOG.md`. Every plan drawn the usual way up is unaffected.
+    fn insert(&mut self, body: &[Pair], into: &mut Part) -> bool {
+        let Some(name) = word(body, 2) else { return false };
+        let Some(definition) = self.block(&name) else { return false };
+        let at = point(body, 0).unwrap_or(DVec3::ZERO) * self.per_unit;
+        // A scale of nothing would collapse the placement to a point, so it is read as unscaled:
+        // plenty of writers put a zero where they mean they never set one.
+        let scaled = |said: Option<f64>| said.filter(|s| s.abs() > EPS).unwrap_or(1.0);
+        let scale = DVec3::new(scaled(number(body, 41)), scaled(number(body, 42)), scaled(number(body, 43)));
+        let turning = DAffine3::from_rotation_z(number(body, 50).unwrap_or(0.0).to_radians());
+        let count = |said: Option<f64>| (said.unwrap_or(1.0).max(1.0) as usize).min(MOST_PLACED);
+        let (columns, rows) = (count(number(body, 70)), count(number(body, 71)));
+        let (across, up) = (number(body, 44).unwrap_or(0.0) * self.per_unit, number(body, 45).unwrap_or(0.0) * self.per_unit);
+        for row in 0..rows {
+            for column in 0..columns {
+                // The grid is laid out the way the symbol is turned, so a row of windows along a
+                // wall at an angle runs along that wall rather than along the drawing's own red.
+                let step = turning.transform_vector3(DVec3::new(across * column as f64, up * row as f64, 0.0));
+                let transform = DAffine3::from_translation(at + step) * turning * DAffine3::from_scale(scale);
+                into.placed.push(Instance { definition, transform, tag: None, material: None, hidden: false, locked: false });
+            }
+        }
+        true
+    }
+
+    /// The component a block becomes, made once however many inserts name it.
+    fn block(&mut self, name: &str) -> Option<DefinitionId> {
+        if let Some(made) = self.made.get(name) {
+            return *made;
+        }
+        // A block holding an insert of itself describes a drawing of no finite size, so it is
+        // refused where it closes the loop rather than followed until the stack runs out.
+        if self.inside.iter().any(|open| open == name) {
+            return None;
+        }
+        let Some(block) = self.blocks.get(name).cloned() else {
+            self.made.insert(name.to_owned(), None);
+            return None;
+        };
+        self.inside.push(name.to_owned());
+        let mut part = Part::default();
+        for (kind, body) in &block.drawn {
+            if !self.draw(kind, body, &mut part) {
+                *self.skipped.entry(kind.clone()).or_default() += 1;
+            }
+        }
+        self.inside.pop();
+        // The block's base point is the spot an insert puts down, so the geometry is moved onto
+        // it: the component's own origin is its corner rather than wherever it sat in the file.
+        let base = block.base * self.per_unit;
+        if base.length() > EPS {
+            let drawn: Vec<_> = part.model.vertices().map(|(id, _)| id).collect();
+            part.model.translate_vertices(drawn, -base);
+            for instance in &mut part.placed {
+                instance.transform.translation -= base;
+            }
+        }
+        let made = (!part.is_empty()).then(|| {
+            self.scene.add_definition(Definition {
+                name: name.to_owned(),
+                kind: DefinitionKind::Component,
+                container: part.finish(),
+                part: Default::default(),
+                template: None,
+                parametric: None,
+                hardware: None,
+                image: None,
+                moves: false,
+            })
+        });
+        self.made.insert(name.to_owned(), made);
+        made
+    }
+}
+
+impl Part {
     fn line(&mut self, a: DVec3, b: DVec3) {
         if (b - a).length() > EPS {
             self.model.add_line(a, b);
@@ -399,6 +577,48 @@ mod tests {
 
     fn inches(entities: &str) -> Imported {
         read(&file(entities), "plan", ExportUnits::Inches)
+    }
+
+    /// A DXF with a blocks section as well, which is how a real plan keeps every symbol it
+    /// repeats and the shape an architectural plan actually arrives in.
+    fn with_blocks(blocks: &str, entities: &str) -> Imported {
+        let text = format!(
+            "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n\
+             0\nSECTION\n2\nBLOCKS\n{blocks}0\nENDSEC\n\
+             0\nSECTION\n2\nENTITIES\n{entities}0\nENDSEC\n0\nEOF\n"
+        );
+        read(&text, "plan", ExportUnits::Inches)
+    }
+
+    /// A block of `name` whose own origin is `base`, holding `drawn`.
+    fn block(name: &str, base: (f64, f64), drawn: &str) -> String {
+        format!("0\nBLOCK\n8\n0\n2\n{name}\n70\n0\n10\n{}\n20\n{}\n30\n0.0\n{drawn}0\nENDBLK\n8\n0\n", base.0, base.1)
+    }
+
+    /// An insert of `name` on `layer` at `at`, with whatever else the placement says.
+    fn insert(name: &str, layer: &str, at: (f64, f64), extra: &str) -> String {
+        format!("0\nINSERT\n8\n{layer}\n2\n{name}\n10\n{}\n20\n{}\n30\n0.0\n{extra}", at.0, at.1)
+    }
+
+    /// Something to draw in a block: a closed 3 by 1 outline, so it can be measured and has a
+    /// corner at (3, 0) to follow through a placement.
+    const PANEL: &str = "0\nLWPOLYLINE\n8\n0\n90\n4\n70\n1\n10\n0.0\n20\n0.0\n10\n3.0\n20\n0.0\n10\n3.0\n20\n1.0\n10\n0.0\n20\n1.0\n";
+
+    /// The container a named group or component became.
+    fn named<'a>(imported: &'a Imported, name: &str) -> &'a Container {
+        imported
+            .scene
+            .definitions()
+            .find(|(_, d)| d.name == name)
+            .map(|(_, d)| &d.container)
+            .unwrap_or_else(|| panic!("nothing called {name}: {:?}", imported.scene.definitions().map(|(_, d)| d.name.clone()).collect::<Vec<_>>()))
+    }
+
+    /// Where each of a container's placements puts its definition down, in reading order.
+    fn placements(container: &Container) -> Vec<DVec3> {
+        let mut at: Vec<DVec3> = container.instances().map(|(_, i)| i.transform.translation).collect();
+        at.sort_by(|a, b| a.to_array().partial_cmp(&b.to_array()).expect("no NaN"));
+        at
     }
 
     /// Only one group is made, so these read the whole drawing's geometry.
@@ -584,6 +804,138 @@ mod tests {
 
         // The part's label is text rather than geometry, and is reported rather than dropped.
         assert_eq!(back.skipped.get("TEXT").copied().unwrap_or(0), parts.len(), "one label a part, all said");
+    }
+
+    /// The gap this was all for: a plan keeps every symbol it repeats in a block and places it
+    /// with inserts, so a plan read without them arrives as its walls and little else. A block is
+    /// a component and an insert is one of it, which is what both formats already mean.
+    #[test]
+    fn a_block_arrives_as_a_component_and_each_insert_as_one_of_it() {
+        let plan = with_blocks(
+            &block("DOOR", (0.0, 0.0), PANEL),
+            &format!("{}{}", insert("DOOR", "DOORS", (10.0, 0.0), ""), insert("DOOR", "DOORS", (20.0, 5.0), "")),
+        );
+        assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
+
+        // One definition for the symbol however many times it is placed, which is the whole point
+        // of a component: two doors are two placements of one door, not two doors' worth of
+        // geometry. A group drawn twice is what a cut list and a renderer both count once.
+        let doors: Vec<_> = plan.scene.definitions().filter(|(_, d)| d.name == "DOOR").collect();
+        assert_eq!(doors.len(), 1, "one block, one definition");
+        assert_eq!(doors[0].1.kind, DefinitionKind::Component, "a symbol repeated is a component, not a group");
+        assert!(doors[0].1.container.model.faces().next().is_some(), "the block's own outline came in with it");
+
+        // Both placements are in the group of the layer the inserts are on, pointing at it.
+        let on_layer = named(&plan, "DOORS");
+        assert_eq!(placements(on_layer), vec![DVec3::new(10.0, 0.0, 0.0), DVec3::new(20.0, 5.0, 0.0)]);
+        assert!(on_layer.instances().all(|(_, i)| i.definition == doors[0].0), "both are of the one door");
+
+        // And the layer still carries its tag, so the doors put away with the rest of the layer.
+        let tagged = plan
+            .scene
+            .root
+            .instances()
+            .find(|(_, i)| plan.scene.definition(i.definition).expect("it").name == "DOORS")
+            .and_then(|(_, i)| i.tag)
+            .and_then(|t| plan.scene.tag(t))
+            .map(|t| t.name.clone());
+        assert_eq!(tagged.as_deref(), Some("DOORS"), "a layer of nothing but placements is still a tagged layer");
+    }
+
+    /// An insert is a placement, so everything a placement can say has to arrive with it: where it
+    /// goes, which way it is turned, and how big it is drawn. A corner followed through all three
+    /// is the one assertion that holds the whole transform rather than a third of it.
+    #[test]
+    fn an_insert_turns_and_scales_the_block_it_places() {
+        let plan = with_blocks(&block("SINK", (0.0, 0.0), PANEL), &insert("SINK", "FIXTURES", (10.0, 0.0), "41\n2.0\n42\n2.0\n50\n90.0\n"));
+        let (_, placed) = named(&plan, "FIXTURES").instances().next().expect("the sink is placed");
+        // The panel's far corner is (3, 0): twice as big is (6, 0), turned a quarter is (0, 6),
+        // and put down at (10, 0) that is (10, 6).
+        let corner = placed.transform.transform_point3(DVec3::new(3.0, 0.0, 0.0));
+        assert!((corner - DVec3::new(10.0, 6.0, 0.0)).length() < 1e-9, "{corner:?}");
+        // A scale of nothing is a placement collapsed to a point, so it is read as unscaled.
+        let none = with_blocks(&block("SINK", (0.0, 0.0), PANEL), &insert("SINK", "FIXTURES", (0.0, 0.0), "41\n0.0\n42\n0.0\n"));
+        let (_, placed) = named(&none, "FIXTURES").instances().next().expect("still placed");
+        let corner = placed.transform.transform_point3(DVec3::new(3.0, 0.0, 0.0));
+        assert!((corner - DVec3::new(3.0, 0.0, 0.0)).length() < 1e-9, "a zero scale is no scale at all: {corner:?}");
+    }
+
+    /// One insert can stand for a grid of its block, which is how a run of windows along a wall or
+    /// a row of studs is written. The grid is laid out the way the symbol is turned, so a row
+    /// along a wall at an angle runs along that wall.
+    #[test]
+    fn one_insert_can_stand_for_a_grid_of_its_block() {
+        let plan = with_blocks(&block("STUD", (0.0, 0.0), PANEL), &insert("STUD", "FRAMING", (0.0, 0.0), "70\n3\n71\n2\n44\n5.0\n45\n4.0\n"));
+        assert_eq!(
+            placements(named(&plan, "FRAMING")),
+            vec![
+                DVec3::new(0.0, 0.0, 0.0),
+                DVec3::new(0.0, 4.0, 0.0),
+                DVec3::new(5.0, 0.0, 0.0),
+                DVec3::new(5.0, 4.0, 0.0),
+                DVec3::new(10.0, 0.0, 0.0),
+                DVec3::new(10.0, 4.0, 0.0)
+            ],
+            "three columns 5 apart, two rows 4 apart"
+        );
+        // Turned a quarter, the columns run up the green instead of along the red.
+        let turned = with_blocks(&block("STUD", (0.0, 0.0), PANEL), &insert("STUD", "FRAMING", (0.0, 0.0), "70\n2\n44\n5.0\n50\n90.0\n"));
+        let along = placements(named(&turned, "FRAMING"));
+        assert!(along.iter().any(|p| (*p - DVec3::new(0.0, 5.0, 0.0)).length() < 1e-9), "{along:?}");
+    }
+
+    /// A block's own base point is the spot an insert puts down, so a symbol drawn out in the
+    /// corner of the file still lands where the plan says it goes rather than that far away again.
+    #[test]
+    fn a_block_is_placed_by_its_own_base_point() {
+        let plan = with_blocks(&block("MARK", (3.0, 0.0), PANEL), &insert("MARK", "NOTES", (10.0, 0.0), ""));
+        // The component's geometry is moved onto its base point, so its own origin is its corner.
+        let (lo, hi) = named(&plan, "MARK").model.bounds().expect("a size");
+        assert!((lo.x + 3.0).abs() < 1e-9 && hi.x.abs() < 1e-9, "the base point is the origin now: {lo:?} {hi:?}");
+        // And in the drawing it stands where the insert says, measured from that same point.
+        let (_, placed) = named(&plan, "NOTES").instances().next().expect("placed");
+        let corner = placed.transform.transform_point3(DVec3::new(-3.0, 0.0, 0.0));
+        assert!((corner - DVec3::new(7.0, 0.0, 0.0)).length() < 1e-9, "{corner:?}");
+    }
+
+    /// A block holds blocks of its own: a door leaf and its swing inside a door, a window inside a
+    /// bay of them. Each comes in as what it is, nested as it was drawn.
+    #[test]
+    fn a_block_inside_a_block_comes_in_as_one_inside_the_other() {
+        let plan = with_blocks(
+            &format!("{}{}", block("LEAF", (0.0, 0.0), PANEL), block("DOOR", (0.0, 0.0), &insert("LEAF", "0", (2.0, 0.0), ""))),
+            &insert("DOOR", "DOORS", (10.0, 10.0), ""),
+        );
+        assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
+        assert_eq!(placements(named(&plan, "DOORS")), vec![DVec3::new(10.0, 10.0, 0.0)], "the door is placed in the drawing");
+        assert_eq!(placements(named(&plan, "DOOR")), vec![DVec3::new(2.0, 0.0, 0.0)], "and the leaf inside the door");
+        assert!(named(&plan, "LEAF").model.faces().next().is_some(), "the leaf is where the geometry actually is");
+    }
+
+    /// A block holding an insert of itself describes a drawing of no finite size. It is refused
+    /// where it closes the loop rather than followed until the stack runs out, and what the file
+    /// does say is still read.
+    #[test]
+    fn a_block_that_inserts_itself_is_refused_rather_than_followed() {
+        let plan =
+            with_blocks(&block("LOOP", (0.0, 0.0), &format!("{PANEL}{}", insert("LOOP", "0", (1.0, 0.0), ""))), &insert("LOOP", "SYMBOLS", (0.0, 0.0), ""));
+        assert_eq!(placements(named(&plan, "SYMBOLS")), vec![DVec3::ZERO], "the outer placement is fine");
+        assert!(named(&plan, "LOOP").model.faces().next().is_some(), "and what it does draw came in");
+        assert_eq!(plan.skipped.get("INSERT"), Some(&1), "the one that closed the loop is said, not dropped");
+    }
+
+    /// An insert of a block the file hasn't got, and an insert of one holding nothing this reader
+    /// can draw. Both are a symbol that didn't arrive, so both are counted and named rather than
+    /// passed off as placed.
+    #[test]
+    fn an_insert_that_places_nothing_is_counted_rather_than_dropped() {
+        let missing = with_blocks("", &insert("GHOST", "DOORS", (0.0, 0.0), ""));
+        assert_eq!(missing.skipped.get("INSERT"), Some(&1));
+        assert_eq!(missing.scene.root.instances().count(), 0, "no group for a layer that got nothing");
+
+        let wordy = with_blocks(&block("LABEL", (0.0, 0.0), "0\nTEXT\n8\n0\n10\n0.0\n20\n0.0\n1\nWC\n"), &insert("LABEL", "NOTES", (0.0, 0.0), ""));
+        assert_eq!(wordy.skipped.get("TEXT"), Some(&1), "the text inside it is said");
+        assert_eq!(wordy.skipped.get("INSERT"), Some(&1), "and so is the placement that came to nothing");
     }
 
     /// Nothing worth reading, and nothing invented: an empty file, a file that is not one at all,

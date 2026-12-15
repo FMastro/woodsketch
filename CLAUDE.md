@@ -1257,8 +1257,27 @@ OBJ (`doc::obj`, contributed in #26): File > Import OBJ Model reads one in besid
    quarter angle, which over a half chord is exactly the sagitta `curves::arc_points` wants. Units
    come from `$INSUNITS` and from the app where the file says nothing, the same rule as OBJ, but
    with no axis flip: DXF is Z up as we are. What it can't read is **counted by type and named**
-   (`Imported::skipped`), because a plan whose blocks didn't arrive is a plan missing most of
-   itself and that has to be said. **DWG is not read and won't be**: the format is undocumented
+   (`Imported::skipped`), because a plan missing half of itself has to say so rather than let
+   somebody find out later.
+   **A block is a component and an `INSERT` of it one placement**, which is where a real plan keeps
+   every symbol it repeats and was most of what a plan used to arrive without. `records` walks
+   ENTITIES and BLOCKS alike, since the two are written the same way, so a block's contents are
+   read by exactly the code that reads a drawing's -- nested blocks included, with `Build::inside`
+   refusing a block that inserts itself rather than following it until the stack runs out.
+   `Build::made` makes each block once however many inserts name it, which is also what keeps a
+   file's layout blocks (`*Model_Space` and its like, inserted by nothing) out of the drawing: a
+   block becomes a component on demand and never otherwise. The block's **base point** is the spot
+   an insert puts down, so the geometry is moved onto it (`Model::translate_vertices`, a uniform
+   move, so every face stays as planar as it was) and the component's origin is its own corner
+   rather than wherever it sat in the file. One insert can stand for a grid of its block (70/71
+   with 44/45), laid out the way the symbol is turned and capped at `MOST_PLACED` so a count read
+   out of a daft file isn't built. Two things are deliberately left (`docs/BACKLOG.md`): an
+   insert's own 210/220/230, so a symbol written against a flipped axis comes in unmirrored rather
+   than through the arbitrary-axis algorithm; and layers named *inside* a block, a block's contents
+   being one group tagged with the layer its insert is on, which is AutoCAD's own rule for layer 0
+   there. `SEQEND` is dropped rather than counted -- it ends a run of vertices and an insert's
+   attributes both, and is punctuation either way.
+   **DWG is not read and won't be**: the format is undocumented
    and every open reader is GPL, which can't be linked into a binary shipped under MIT or
    Apache-2.0, so `Files::read_dxf` refuses a `.dwg` with the reason and the way round it. The
    guard that matters is `what_woodsketch_writes_it_reads_back`: `flat::to_dxf` writes the old-style

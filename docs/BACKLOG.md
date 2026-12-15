@@ -8,9 +8,10 @@ when they're done (mention them in the commit); add what a feature leaves out.
 every push to main that touches it, so write items for anyone to read, and keep the summary
 table's totals right -- CI fails when a total disagrees with the items under it.
 
-**Next, after DXF in:** shadows and the sun (16.1), then blocks and inserts (8.2), without which a
-real CAD plan arrives as its walls and little else. They are written first in their categories
-rather than moved out of them, so each still sits beside the work it belongs with.
+**Next, after blocks and inserts:** shadows and the sun (16.1), then dimensions and text from a
+CAD drawing (8.2), which is the last of a plan that still arrives as a count rather than as
+itself. They are written first in their categories rather than moved out of them, so each still
+sits beside the work it belongs with.
 
 Each item has a relative effort in points (modified Fibonacci: 1, 2, 3, 5, 8, 13, 21, 40, 100).
 A 1 is a quick tweak; a 3 is about a focused hour or two; an 8 is a feature-sized change like a
@@ -26,7 +27,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 5 | Agent-ready | 10 | Nothing is packaged for Claude; and an import's bare edges don't survive |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
-| 8 | Importing | 235 | DXF is in; blocks and inserts next, then more of what people already have |
+| 8 | Importing | 234 | DXF is in, blocks and all; dimensions and text next, then more of what people already have |
 | 9 | Cut list and materials | 181 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
@@ -37,7 +38,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1407** | |
+| | **All** | **1406** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -328,7 +329,10 @@ WoodSketch wrote the file. DXF drawings in (File > Import CAD Drawing): the line
 made of -- lines, polylines of both kinds with the bulges on their segments read as the arcs they
 are, arcs and circles -- and `3DFACE` for a 3D model, drawn in through the Line tool's own
 machinery so a closed outline arrives as a face that can be pushed into a part, a group and a tag
-per layer, read in the units `$INSUNITS` names and the app's own where it names none. A photo or a
+per layer, read in the units `$INSUNITS` names and the app's own where it names none; and the
+symbols a plan repeats, a block becoming a component and each `INSERT` of it one placement of that
+component, turned, scaled and laid out in rows and columns the way the plan has it, nested blocks
+and all, which is what takes an architectural plan from arriving as its walls to arriving whole. A photo or a
 plan as a reference image to build over (File > Import
 Reference Image): carried in like a paste, drawn as a picture over its own rectangle, so it picks,
 snaps, scales, tags, hides and locks like any group, and is left out of the cut list, the movement
@@ -336,47 +340,49 @@ check and the build sheets.
 1. [3] A reference image placed by its two corners as it arrives, SketchUp's way (it comes in
    two feet across now and is scaled afterwards, which is a step more for a plan whose size is
    known up front).
-2. [5] Blocks and the inserts of them (`BLOCK`, `INSERT`), which is where a real CAD plan keeps
-   every symbol it repeats: a door, a window, a WC. They arrive as nothing now, counted and named
-   as left out so the loss is said rather than silent, but a plan drawn the usual way comes in as
-   its walls and little else. The answer's shape is a component per block and an instance per
-   insert, which is what both already are here.
-3. [3] Dimensions and text from a CAD drawing, as the guides they are (`DIMENSION`, `TEXT`,
+2. [3] Dimensions and text from a CAD drawing, as the guides they are (`DIMENSION`, `TEXT`,
    `MTEXT`). `doc::skp` already reads SketchUp's own into `Guide::Dimension` and `Guide::Text`, so
    the types and the drawing of them exist; what is missing is DXF's way of saying it.
-4. [2] `SPLINE` and `ELLIPSE` as the segments they are, the way `ARC` and `CIRCLE` already come in.
-5. [2] Lumber told by size only moves parts painted as a whole; a part painted face by face stays
+3. [2] `SPLINE` and `ELLIPSE` as the segments they are, the way `ARC` and `CIRCLE` already come in.
+4. [2] Lumber told by size only moves parts painted as a whole; a part painted face by face stays
    with the boards (and 1x lumber, 3/4" thick, always reads as boards).
-6. [3] Painted wood parts (a material named like `[Color_009]`) come in as Other; materials are
+5. [3] Painted wood parts (a material named like `[Color_009]`) come in as Other; materials are
    sorted into wood, sheet goods and Other by name only, and their stock may need setting.
-7. [3] A sample saved by SketchUp 2021 or 2022 (only 2023-2026 files tested so far).
-8. [3] SketchUp smooth edges shade smooth (soft and hidden edges aren't drawn now; faces are shaded
+6. [3] A sample saved by SketchUp 2021 or 2022 (only 2023-2026 files tested so far).
+7. [3] SketchUp smooth edges shade smooth (soft and hidden edges aren't drawn now; faces are shaded
    flat).
-9. [5] SketchUp back-face materials and transparency.
-10. [2] SketchUp guide points (not found in the sample files yet).
-11. [21] COLLADA (.dae) import: groups, components, names and materials. Most 3D programs and
+8. [5] SketchUp back-face materials and transparency.
+9. [2] SketchUp guide points (not found in the sample files yet).
+10. [21] COLLADA (.dae) import: groups, components, names and materials. Most 3D programs and
    SketchUp (including the free SketchUp Make 2017) export it, so it's also a way in for
    SketchUp 2020 and older.
-12. [8] SketchUp scenes and cameras.
-13. [3] SketchUp dimension and text details: custom dimension text, screen text (pinned to the view),
+11. [8] SketchUp scenes and cameras.
+12. [3] SketchUp dimension and text details: custom dimension text, screen text (pinned to the view),
     angular and radial dimensions, and attachment types other than a vertex (2) or a point (12) are
     taken from their stored point.
-14. [8] SketchUp images (`1390` > `1f40`) read in as reference images (there is somewhere to put
+13. [8] SketchUp images (`1390` > `1f40`) read in as reference images (there is somewhere to put
     one now).
-15. [13] SketchUp textures (needs textured materials).
-16. [40] SketchUp 2020 and older (a different format; refused with a message now: open and save
+14. [13] SketchUp textures (needs textured materials).
+15. [40] SketchUp 2020 and older (a different format; refused with a message now: open and save
     them in SketchUp 2021+ first, or use DAE).
-17. [100] Saving back to `.skp`.
-18. [1] A hidden (softened) edge split by a new line comes back as two drawn edges.
-19. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
+16. [100] Saving back to `.skp`.
+17. [1] A hidden (softened) edge split by a new line comes back as two drawn edges.
+18. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
     back as a recipe part plus a group around it and its contents, so the cut list measures its
     faces alone instead of the whole group; recipe parts that hold other parts would keep it.
-20. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
+19. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
     come in as one level of groups, not nested ones.
-21. [2] The Start page's Import offers SketchUp models only; OBJ is File > Import OBJ Model.
-22. [2] A SketchUp object locked there comes in unlocked. Which flag bit it is isn't known from
+20. [2] The Start page's Import offers SketchUp models only; OBJ is File > Import OBJ Model.
+21. [2] A SketchUp object locked there comes in unlocked. Which flag bit it is isn't known from
     the files read so far, and the clean-room rule means it is worked out from files or not at
     all -- a guessed bit would lock things at random.
+22. [2] A DXF symbol written against a flipped axis (an insert's own 210/220/230) comes in the
+    right way round rather than mirrored. Doing it properly means DXF's arbitrary-axis algorithm,
+    and every plan drawn the usual way up is unaffected, so it waits for a file that needs it.
+23. [2] Layers named inside a DXF block aren't kept: a block's contents are one group, tagged with
+    the layer the insert is on. That is AutoCAD's own rule for anything drawn on layer 0 in a
+    block and wrong for anything drawn on a layer of its own, which would want a group per layer
+    inside the component the way the top level already has one.
 
 ## 9. Cut list and materials
 1. [2] A part's size is measured over its bare edges too, so a part with setting-out lines

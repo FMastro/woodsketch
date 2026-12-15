@@ -10,6 +10,14 @@ The linework the plan is drawn with: lines, polylines of both kinds, arcs and ci
 polyline segments come in as the arcs they are rather than as the straight lines between their
 ends. A 3D model written as faces arrives as those faces.
 
+**The symbols the plan repeats come in as components.** A CAD drawing keeps a door, a window, a WC
+or a chair in a block and places it everywhere it is needed, which is most of what is on a real
+plan. Each block becomes one component, and each place it was put becomes one of it, turned and
+sized the way the plan has it. So the twenty doors in a house are twenty placements of one door:
+change the component and all twenty change, exactly as a component you drew yourself would.
+Where one insert stands for a whole grid of a symbol, a run of studs or a row of windows, the grid
+comes in as the rows and columns it is.
+
 **Each layer becomes a group with a tag of its own**, named after the layer. So a plan drawn the
 usual way comes apart the way the person drew it: hide the Dimensions tag, show the Walls tag,
 work on one and leave the rest alone. Geometry that was on the CAD default layer has no layer
@@ -36,9 +44,10 @@ switch units under View, and import it again.
 WoodSketch says so. After an import it names what it could not read and how many of each there
 were, rather than leaving you to notice later that half the plan is missing.
 
-The one to expect is **blocks**. A CAD drawing keeps every symbol it repeats in a block: a door, a
-window, a WC, a chair. Those do not come in yet, so a plan drawn the usual way arrives as its walls
-and little else, and the message will say so. Dimensions, text and splines are the others.
+The ones to expect are **dimensions, text and splines**. A dimension is measured where it is drawn
+rather than written down, so it is of no use once the geometry is here; text and splines are simply
+not read yet. A symbol whose block the file is missing is named too, since a door that did not
+arrive is worth more than a silence.
 
 ## DWG files
 

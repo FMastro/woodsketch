@@ -13,6 +13,10 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.16
+
+- **A CAD plan's doors, windows and fixtures come in with it** - Import CAD Drawing reads the blocks a .dxf keeps its repeated symbols in: each block becomes a component and each place it was put becomes one of it, turned and sized the way the plan has it, so a plan that used to arrive as its walls and little else now arrives whole.
+
 ## 0.2.15
 
 - **CAD plans and shop drawings open in WoodSketch** - File > Import CAD Drawing reads a .dxf into
