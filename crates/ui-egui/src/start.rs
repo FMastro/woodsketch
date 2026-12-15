@@ -33,7 +33,7 @@ const SAMPLE_CARD_HEIGHT: f32 = 48.0;
 pub enum Picked {
     /// Something that puts a different drawing on screen, so unsaved work is asked about first.
     Instead(Discard),
-    /// A SketchUp model added to the drawing that's already open, which discards nothing.
+    /// A SketchUp or OBJ model added to the drawing that's already open, which discards nothing.
     Import,
     /// Take the drawing at this place in the recent list off it; nothing on screen changes.
     Forget(usize),

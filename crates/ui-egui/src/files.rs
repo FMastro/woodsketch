@@ -341,6 +341,24 @@ pub fn picture_dialog(ctx: &egui::Context, current: Option<&Path>) -> Option<Pat
 /// OBJ's file extension.
 pub const OBJ: &str = "obj";
 
+/// Whether `path` is an OBJ model.
+pub fn is_obj(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case(OBJ))
+}
+
+/// The native dialog for the Start page's Import: either kind of model, told apart afterwards by
+/// [`is_obj`].
+pub fn model_dialog(ctx: &egui::Context, current: Option<&Path>) -> Option<PathBuf> {
+    let mut dialog = rfd::FileDialog::new()
+        .add_filter(t!("files-filter-models"), &[SKETCHUP, OBJ])
+        .add_filter(t!("files-filter-sketchup"), &[SKETCHUP])
+        .add_filter(t!("files-filter-obj"), &[OBJ]);
+    if let Some(dir) = current.and_then(Path::parent) {
+        dialog = dialog.set_directory(dir);
+    }
+    asking(ctx, || dialog.pick_file())
+}
+
 /// The native dialog for choosing an OBJ model to import.
 pub fn obj_dialog(ctx: &egui::Context, current: Option<&Path>) -> Option<PathBuf> {
     let mut dialog = rfd::FileDialog::new().add_filter(t!("files-filter-obj"), &[OBJ]);
@@ -366,5 +384,11 @@ mod tests {
             remember(&mut recent, Path::new(&format!("{i}.woodsketch")));
         }
         assert_eq!(recent.len(), RECENT_COUNT);
+    }
+
+    #[test]
+    fn an_obj_is_told_from_a_sketchup_model_by_its_extension() {
+        assert!(is_obj(Path::new("chair.obj")) && is_obj(Path::new("CHAIR.OBJ")));
+        assert!(!is_obj(Path::new("chair.skp")) && !is_obj(Path::new("chair.mtl")) && !is_obj(Path::new("obj")));
     }
 }
