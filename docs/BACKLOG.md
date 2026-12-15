@@ -630,6 +630,14 @@ that shows the most).
   the one to revisit if seeing joints inside an assembly is wanted. [21]
 
 ## Deliberate differences from SketchUp (not planned)
+- Feet and inches shows the plain inches beside it in the Measurements box, `10' 3" (123")`, where
+  a single length is what's on show. SketchUp's Units panel makes you pick one format and live
+  without the other, and a shop wants both: a piece is read in feet and a fence is set in inches.
+  Only a single length, since a pair or an angle has no room for it.
+- A length under a foot is written as plain inches in feet-and-inches, so a board's thickness is
+  `3/4"` rather than `0' 3/4"`; and ten feet and a quarter inch is always `10' 0 1/4"`, never
+  `10' 1/4"`, which reads as ten and a quarter feet. SketchUp has a Force Display of 0" setting for
+  that second one, which says it hit the same ambiguity; here there is nothing to set.
 - Starting Line, Rectangle, Circle, Arc, Push/Pull or Offset on a closed group's face opens the
   group, so the work goes into the board. (Paint still paints the whole group.)
 - Paint Bucket paints the whole object; Ctrl paints one face.

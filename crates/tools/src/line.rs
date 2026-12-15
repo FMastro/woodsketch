@@ -10,7 +10,7 @@
 //!   `[x,y,z]` to place the next point exactly.
 
 use glam::{DVec3, Vec2};
-use woodsketch_doc::units::{format_length, parse_length};
+use woodsketch_doc::units::parse_length;
 use woodsketch_doc::{Document, EPS};
 use woodsketch_i18n::t;
 
@@ -19,7 +19,7 @@ use crate::carry::Carry;
 use crate::infer::{self, Direction, Hints, Query, Target};
 use crate::move_tool::parse_offset;
 use crate::pick::{Screen, Snap, snap};
-use crate::{Axis, Guide, Overlay};
+use crate::{Axis, Guide, Measurement, Overlay};
 
 #[derive(Default)]
 pub struct LineTool {
@@ -218,10 +218,10 @@ impl LineTool {
         if self.start.is_some() { t!("tool-line-end") } else { t!("tool-line-start") }
     }
 
-    pub fn measurement(&self) -> String {
+    pub fn measured(&self) -> Measurement {
         match (self.start, self.end) {
-            (Some(start), Some(end)) => format_length(start.point.distance(end.point)),
-            _ => String::new(),
+            (Some(start), Some(end)) => Measurement::Length(start.point.distance(end.point)),
+            _ => Measurement::Nothing,
         }
     }
 
@@ -334,7 +334,7 @@ mod tests {
         let (lo, hi) = doc.model().bounds().unwrap();
         assert!(lo.abs_diff_eq(DVec3::ZERO, 1e-12) && hi.abs_diff_eq(DVec3::new(36.0, 1.5, 0.0), 1e-12), "{lo} {hi}");
         assert!(tool.is_busy(), "no face yet, so the chain continues");
-        assert_eq!(tool.measurement(), "0\"");
+        assert_eq!(tool.measured().to_string(), "0\"");
     }
 
     #[test]

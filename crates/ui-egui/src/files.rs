@@ -93,7 +93,9 @@ impl Files {
         let text = read(path).map_err(|e| t!("files-open-failed", "path" => path.display().to_string(), "error" => e.to_string()))?;
         let mtl = obj::material_library(&text).and_then(|name| read(&path.with_file_name(name)).ok());
         let units = match woodsketch_doc::units::units() {
-            Units::Inches => ExportUnits::Inches,
+            // Feet are how an inch is written, not a thing to measure in, so a file with no unit
+            // of its own is read in inches either way.
+            Units::Inches | Units::FeetInches => ExportUnits::Inches,
             Units::Millimeters => ExportUnits::Millimeters,
         };
         let name = path.file_stem().map_or_else(|| t!("files-untitled"), |s| s.to_string_lossy().into_owned());
@@ -114,7 +116,9 @@ impl Files {
         let bytes = std::fs::read(path).map_err(|e| t!("files-open-failed", "path" => path.display().to_string(), "error" => e.to_string()))?;
         let text = String::from_utf8_lossy(&bytes);
         let units = match woodsketch_doc::units::units() {
-            Units::Inches => ExportUnits::Inches,
+            // Feet are how an inch is written, not a thing to measure in, so a file with no unit
+            // of its own is read in inches either way.
+            Units::Inches | Units::FeetInches => ExportUnits::Inches,
             Units::Millimeters => ExportUnits::Millimeters,
         };
         let name = path.file_stem().map_or_else(|| t!("files-untitled"), |s| s.to_string_lossy().into_owned());

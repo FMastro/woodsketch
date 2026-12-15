@@ -15,6 +15,7 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.16
 
+- **Lengths can read in feet and inches** - View > Units offers it beside inches and millimeters, so a drawing's lengths are written like 10' 3" instead of 123". A length under a foot stays plain inches, so a board is still 3/4" thick and not 0' 3/4", and where the Measurements box is showing a single length it says the inches too, as 10' 3" (123"), since a piece is read in feet and a fence is set in inches.
 - **A CAD plan's doors, windows and fixtures come in with it** - Import CAD Drawing reads the blocks a .dxf keeps its repeated symbols in: each block becomes a component and each place it was put becomes one of it, turned and sized the way the plan has it, so a plan that used to arrive as its walls and little else now arrives whole.
 
 ## 0.2.15

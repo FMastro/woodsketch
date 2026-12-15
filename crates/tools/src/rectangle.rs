@@ -9,7 +9,7 @@ use woodsketch_i18n::t;
 use crate::carry::Carry;
 use crate::infer::Hints;
 use crate::pick::{AXIS_RADIUS, Screen, Snap, SnapKind, snap};
-use crate::{Axis, Overlay};
+use crate::{Axis, Measurement, Overlay};
 
 #[derive(Default)]
 pub struct RectangleTool {
@@ -204,13 +204,13 @@ impl RectangleTool {
     }
 
     /// Live dimensions for the Measurements box.
-    pub fn measurement(&self) -> String {
+    pub fn measured(&self) -> Measurement {
         let extents = match (&self.sizing, &self.last) {
             (Some(sizing), _) => sizing.extents,
             (None, Some(last)) => last.extents,
-            (None, None) => return String::new(),
+            (None, None) => return Measurement::Nothing,
         };
-        format!("{}, {}", format_length(extents.0.abs()), format_length(extents.1.abs()))
+        Measurement::Other(format!("{}, {}", format_length(extents.0.abs()), format_length(extents.1.abs())))
     }
 
     pub fn overlay(&self, overlay: &mut Overlay) {
@@ -376,7 +376,7 @@ mod tests {
         let (lo, hi) = doc.model().bounds().unwrap();
         assert!(lo.abs_diff_eq(DVec3::new(-1.5, 0.0, 0.0), 1e-9), "{lo}");
         assert!(hi.abs_diff_eq(DVec3::new(0.0, 3.5, 0.0), 1e-9), "{hi}");
-        assert_eq!(tool.measurement(), "1 1/2\", 3 1/2\"");
+        assert_eq!(tool.measured().to_string(), "1 1/2\", 3 1/2\"");
     }
 
     #[test]

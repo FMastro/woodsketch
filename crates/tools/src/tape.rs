@@ -11,14 +11,14 @@
 //! Click, or type the distance; typing right after placing a guide moves it.
 
 use glam::{DVec3, Vec2};
-use woodsketch_doc::units::{format_length, parse_length};
+use woodsketch_doc::units::parse_length;
 use woodsketch_doc::{Document, EPS, Guide};
 use woodsketch_i18n::t;
 
 use crate::infer::{self, Direction, Hints, Query, Target};
 use crate::move_tool::parse_offset;
 use crate::pick::{Screen, Snap, hit_edge, snap};
-use crate::{Axis, Overlay, SnapKind};
+use crate::{Axis, Measurement, Overlay, SnapKind};
 
 /// What the tape leaves behind.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -258,17 +258,17 @@ impl TapeTool {
         }
     }
 
-    pub fn measurement(&self) -> String {
+    pub fn measured(&self) -> Measurement {
         if self.start.is_none()
             && let Some(length) = self.edge_length
         {
-            return format_length(length);
+            return Measurement::Length(length);
         }
         let offset = if self.start.is_some() { self.offset() } else { self.last.map_or(DVec3::ZERO, |l| l.offset) };
         if self.start.is_none() && self.last.is_none() {
-            return String::new();
+            return Measurement::Nothing;
         }
-        format_length(offset.length())
+        Measurement::Length(offset.length())
     }
 
     pub fn overlay(&self, overlay: &mut Overlay) {
@@ -443,7 +443,7 @@ mod tests {
         let [Guide::Line { point, dir }] = guides[..] else { panic!("{guides:?}") };
         assert!(dir.cross(DVec3::X).length() < 1e-9, "parallel to the edge");
         assert!((point.y - 3.5).abs() < 1e-9 && point.z.abs() < 1e-9, "{point}");
-        assert_eq!(tool.measurement(), "3 1/2\"");
+        assert_eq!(tool.measured().to_string(), "3 1/2\"");
         // Typing again moves it, in one undo step.
         tool.enter(&mut doc, "2").unwrap();
         let (_, &Guide::Line { point, .. }) = doc.model().guides().next().unwrap() else { panic!() };
@@ -533,10 +533,10 @@ mod tests {
         let before = doc.model_version();
         tool.click(&mut doc, screen, at(screen, 0.0, 0.0)).unwrap();
         tool.click(&mut doc, screen, at(screen, 10.0, 0.0)).unwrap();
-        assert_eq!(tool.measurement(), "10\"");
+        assert_eq!(tool.measured().to_string(), "10\"");
         assert_eq!(doc.model_version(), before, "measuring changes nothing");
         tool.hover(&doc, screen, at(screen, 0.0, 6.0) + Vec2::new(2.0, 0.0));
-        assert_eq!(tool.measurement(), "10\"", "the hovered edge's length");
+        assert_eq!(tool.measured().to_string(), "10\"", "the hovered edge's length");
 
         tool.cycle_mode();
         assert_eq!(tool.mode, TapeMode::GuideLine);

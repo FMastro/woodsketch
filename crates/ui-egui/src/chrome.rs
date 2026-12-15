@@ -228,6 +228,18 @@ fn language_menu(ui: &mut egui::Ui) {
 }
 
 /// What a theme is called on screen, by the same reasoning as `view_name`.
+/// What View > Units calls each one. `Units::name()` is the English name and stays that way: it
+/// goes into an OBJ's header, a CNC file's title and the system block of a problem report, which
+/// are read by programs and by whoever the report reaches. This is the one that is read off a menu.
+fn unit_name(units: woodsketch_doc::units::Units) -> String {
+    use woodsketch_doc::units::Units;
+    match units {
+        Units::Inches => t!("view-units-inches"),
+        Units::FeetInches => t!("view-units-feet-inches"),
+        Units::Millimeters => t!("view-units-millimeters"),
+    }
+}
+
 fn theme_name(theme: egui::ThemePreference) -> String {
     match theme {
         egui::ThemePreference::Light => t!("view-theme-light"),
@@ -520,7 +532,7 @@ impl WoodSketchApp {
                 use woodsketch_doc::units::Units;
                 let current = self.doc.units();
                 for choice in Units::ALL {
-                    if ui.radio(current == choice, choice.name()).on_hover_text(t!("view-units-hint")).clicked() {
+                    if ui.radio(current == choice, unit_name(choice)).on_hover_text(t!("view-units-hint")).clicked() {
                         self.doc.set_units(choice);
                         ui.close();
                     }
@@ -1150,7 +1162,16 @@ fn icon_button(ui: &mut egui::Ui, icon: &str, selected: bool, enabled: bool, hin
 
 /// SketchUp's Measurements box: shows live values, and whatever is being typed.
 fn measurements_box(ui: &mut egui::Ui, tools: &Tools) {
-    let text = tools.measurement();
+    // Shown in feet and inches, one length also says the plain inches: `10' 3" (123")`. A piece is
+    // read in feet and a fence is set in inches, and 123 is not a number anybody reads as ten feet
+    // without stopping to divide. Only ever one length, which is why the tool says what shape its
+    // measurement is rather than handing over text to be guessed at (`Measurement`): Scale shows a
+    // bare `1.50`, which reads perfectly well as an inch and a half and is nothing of the kind.
+    let measured = tools.measured();
+    let text = match measured.length().and_then(woodsketch_doc::units::also_in_inches) {
+        Some(plain) => format!("{measured} ({plain})"),
+        None => measured.to_string(),
+    };
     let color = if tools.is_typing() { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
     egui::Frame::new()
         .fill(ui.visuals().extreme_bg_color)

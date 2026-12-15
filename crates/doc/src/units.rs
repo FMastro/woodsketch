@@ -4,6 +4,10 @@
 //! `38mm`, `3.8cm`, `1.2m`, and a leading `-` to flip direction. A comma is a decimal point too
 //! (`38,5`). Bare numbers are in the units chosen ([`set_units`]): inches, or millimeters;
 //! lengths are shown in them too.
+//!
+//! [`Units::FeetInches`] is how a length is *written*, not what it is measured in: `123"` becomes
+//! `10' 3"`, and a bare number typed is still inches. It is there because 123 is a number nobody
+//! reads as ten feet without stopping to divide, and everything a shop buys comes in feet.
 
 use std::cell::Cell;
 use std::fmt;
@@ -19,15 +23,23 @@ pub enum Units {
     /// Fractional inches, to the nearest 1/16".
     #[default]
     Inches,
+    /// Feet and inches, like `10' 3"`, which is SketchUp's Architectural format. Under a foot it
+    /// is plain inches, so a 3/4" board still reads `3/4"` and not `0' 3/4"`, and a number typed
+    /// without a unit is still inches, as it is there: the inch is what this measures in either
+    /// way, and only how it is *written* changes. Spelled out rather than lowercased, since
+    /// `feetinches` would be a poor thing to find in a file somebody opened in a text editor.
+    #[serde(rename = "feet-inches")]
+    FeetInches,
     /// Millimeters, to the nearest 0.1.
     Millimeters,
 }
 
 impl Units {
-    pub const ALL: [Self; 2] = [Self::Inches, Self::Millimeters];
+    pub const ALL: [Self; 3] = [Self::Inches, Self::FeetInches, Self::Millimeters];
     pub fn name(self) -> &'static str {
         match self {
             Self::Inches => "Inches",
+            Self::FeetInches => "Feet and inches",
             Self::Millimeters => "Millimeters",
         }
     }
@@ -106,8 +118,28 @@ pub fn split_values(input: &str) -> Vec<String> {
 /// Format inches as fractional inches to the nearest 1/16", like `3 1/2"`. Rounded values get
 /// SketchUp's `~` prefix.
 pub fn format_length(inches: f64) -> String {
+    written(inches, units())
+}
+
+/// The same length written as plain inches, to say in brackets beside one already shown in feet
+/// and inches: `Some("123\"")` for `10' 3"`. A shop reads a piece in feet and sets a fence in
+/// inches, and SketchUp makes you pick one.
+///
+/// `None` where it would say nothing: another unit is chosen, or there were no feet in it anyway
+/// and the two read the same. That second case is decided by writing it both ways and comparing,
+/// rather than by a length written down here as the point where feet begin -- the rounding is
+/// `written`'s, so only `written` can say whether this length reached a foot once rounded.
+pub fn also_in_inches(inches: f64) -> Option<String> {
+    if units() != Units::FeetInches {
+        return None;
+    }
+    let plain = written(inches, Units::Inches);
+    (plain != written(inches, Units::FeetInches)).then_some(plain)
+}
+
+fn written(inches: f64, units: Units) -> String {
     // Millimeters to the nearest 0.1 (`88.9 mm`), when chosen.
-    if units() == Units::Millimeters {
+    if units == Units::Millimeters {
         let tenths = inches * 254.0;
         let exact = (tenths - tenths.round()).abs() < 1e-6;
         let mm = tenths.round() / 10.0;
@@ -123,10 +155,25 @@ pub fn format_length(inches: f64) -> String {
         num /= 2;
         den /= 2;
     }
-    let magnitude = match (whole, num) {
-        (w, 0) => format!("{w}\""),
-        (0, n) => format!("{n}/{den}\""),
-        (w, n) => format!("{w} {n}/{den}\""),
+    // Feet, once there is a whole one to show. Under that it is plain inches whichever is chosen,
+    // so a board's thickness never reads `0' 3/4"`.
+    let feet = if units == Units::FeetInches { whole / 12 } else { 0 };
+    let magnitude = if feet > 0 {
+        let rest = whole % 12;
+        match (rest, num) {
+            (0, 0) => format!("{feet}'"),
+            (r, 0) => format!("{feet}' {r}\""),
+            // `10' 0 1/4"`, never `10' 1/4"`, which reads as ten and a quarter feet. SketchUp has
+            // a Force Display of 0" setting for exactly this ambiguity; here the 0 is always there,
+            // since a length that can be read two ways is worth less than the character it saves.
+            (r, n) => format!("{feet}' {r} {n}/{den}\""),
+        }
+    } else {
+        match (whole, num) {
+            (w, 0) => format!("{w}\""),
+            (0, n) => format!("{n}/{den}\""),
+            (w, n) => format!("{w} {n}/{den}\""),
+        }
     };
     let sign = if inches < 0.0 && sixteenths > 0 { "-" } else { "" };
     let approx = if exact { "" } else { "~ " };
@@ -280,5 +327,69 @@ mod metric_tests {
         set_units(Units::Inches);
         assert_eq!(format_length(3.5), "3 1/2\"");
         assert_eq!(parse_length("19").unwrap(), 19.0);
+    }
+}
+
+#[cfg(test)]
+mod feet_tests {
+    use super::*;
+
+    #[test]
+    fn feet_and_inches_write_the_feet_and_still_read_a_bare_number_as_inches() {
+        set_units(Units::FeetInches);
+        assert_eq!(format_length(123.0), "10' 3\"");
+        assert_eq!(format_length(123.5), "10' 3 1/2\"");
+        assert_eq!(format_length(120.0), "10'", "a round number of feet says nothing more");
+        assert_eq!(format_length(96.0), "8'");
+        assert_eq!(format_length(12.0), "1'");
+        assert_eq!(format_length(-123.0), "-10' 3\"");
+        // Ten feet and a quarter of an inch. See the note in `format_length`: `10' 1/4"` would
+        // read as ten and a quarter feet, so the 0 is written.
+        assert_eq!(format_length(120.25), "10' 0 1/4\"");
+        // Under a foot it is plain inches, so nothing a shop actually cuts grew a `0'`.
+        assert_eq!(format_length(0.75), "3/4\"");
+        assert_eq!(format_length(11.5), "11 1/2\"");
+        assert_eq!(format_length(0.0), "0\"");
+        assert_eq!(format_length(1.0 / 3.0), "~ 5/16\"", "rounding still says so");
+        // A number typed without a unit is inches, as in SketchUp's Architectural format: this
+        // changes how a length is written and not what the drawing measures in.
+        assert_eq!(parse_length("10").unwrap(), 10.0);
+        assert_eq!(parse_length("10'").unwrap(), 120.0);
+        set_units(Units::Inches);
+        assert_eq!(format_length(123.0), "123\"", "inches alone are untouched");
+    }
+
+    #[test]
+    fn a_length_in_feet_can_say_the_inches_too_and_a_small_one_has_nothing_to_add() {
+        set_units(Units::FeetInches);
+        assert_eq!(also_in_inches(123.0).as_deref(), Some("123\""), "10' 3\" (123\")");
+        assert_eq!(also_in_inches(96.0).as_deref(), Some("96\""));
+        assert_eq!(also_in_inches(120.25).as_deref(), Some("120 1/4\""));
+        assert_eq!(also_in_inches(-123.0).as_deref(), Some("-123\""));
+        // Nothing to add: these are already written as plain inches, so `3/4" (3/4")` is noise.
+        assert_eq!(also_in_inches(0.75), None);
+        assert_eq!(also_in_inches(11.5), None);
+        assert_eq!(also_in_inches(0.0), None);
+        // Just under a foot once rounded is still under a foot, and just over is over. This is the
+        // case a threshold written out in the window would get wrong, the rounding being in here.
+        assert_eq!(format_length(11.99), "~ 1'", "11.99\" is twelve inches once rounded, which is a foot");
+        assert_eq!(also_in_inches(11.99).as_deref(), Some("~ 12\""), "it rounded up to a foot, so it reads in feet");
+        set_units(Units::Inches);
+        assert_eq!(also_in_inches(123.0), None, "inches alone have nothing to say twice");
+        set_units(Units::Millimeters);
+        assert_eq!(also_in_inches(123.0), None, "nor do millimeters");
+        set_units(Units::Inches);
+    }
+
+    #[test]
+    fn what_is_shown_in_feet_reads_back() {
+        // The pair has to hold, because what the Measurements box shows is what somebody retypes.
+        set_units(Units::FeetInches);
+        for inches in [0.0, 0.75, 11.5, 12.0, 12.75, 96.0, 120.0, 120.25, 123.5, -123.0, 1000.0] {
+            let shown = format_length(inches);
+            let read = parse_length(&shown).unwrap_or_else(|e| panic!("{shown:?}: {e}"));
+            assert!((read - inches).abs() < 1e-9, "{inches} shows as {shown:?}, which reads back as {read}");
+        }
+        set_units(Units::Inches);
     }
 }

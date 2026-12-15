@@ -16,7 +16,7 @@ use woodsketch_doc::{Document, EPS, Entity, Model, VertexId, rotation};
 use woodsketch_i18n::t;
 
 use crate::pick::{Screen, Snap, hit_face, snap, snap_feature};
-use crate::{Array, Axis, Overlay, Protractor, highlight_entity, parse_array, pick_resolved};
+use crate::{Array, Axis, Measurement, Overlay, Protractor, highlight_entity, parse_array, pick_resolved};
 
 /// Angles snap to multiples of this when within [`ANGLE_SNAP_TOLERANCE`].
 const ANGLE_STEP: f64 = 15.0;
@@ -231,20 +231,20 @@ impl RotateTool {
         }
     }
 
-    pub fn measurement(&self) -> String {
+    pub fn measured(&self) -> Measurement {
         if let Some(Op { stage: Stage::Rotate { angle, .. }, .. }) = &self.op {
-            return format_degrees(*angle);
+            return Measurement::Other(format_degrees(*angle));
         }
         match &self.last {
             Some(Done { copy: Some(Array { count, divide }), .. }) if *count > 1 => {
                 if *divide {
-                    format!("/{count}")
+                    Measurement::Other(format!("/{count}"))
                 } else {
-                    format!("{count}x")
+                    Measurement::Other(format!("{count}x"))
                 }
             }
-            Some(last) => format_degrees(last.angle),
-            None => String::new(),
+            Some(last) => Measurement::Other(format_degrees(last.angle)),
+            None => Measurement::Nothing,
         }
     }
 
@@ -547,7 +547,7 @@ mod tests {
         let mut tool = RotateTool::default();
         // Slightly off 90°: within the 15° snap tolerance.
         turn_toward(&mut tool, &mut doc, screen, -0.2, 6.0);
-        assert_eq!(tool.measurement(), "90.0°");
+        assert_eq!(tool.measured().to_string(), "90.0°");
         tool.click(&mut doc, screen, at(screen, -0.2, 6.0)).unwrap();
         let (lo, hi) = bounds(&doc);
         assert!(lo.abs_diff_eq(DVec3::new(-3.5, 10.0, 0.0), 1e-9), "{lo}");

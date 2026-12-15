@@ -39,9 +39,19 @@ struct File {
     format: String,
     version: u32,
     /// How the drawing shows and reads lengths; see the module docs. Unknown to a drawing from
-    /// elsewhere (a SketchUp model saved straight out), which then follows the app.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// elsewhere (a SketchUp model saved straight out), which then follows the app. A name this
+    /// version has never heard of is read as unknown rather than refused, so a drawing saved by a
+    /// newer WoodSketch opens here and follows the app instead of not opening at all.
+    #[serde(default, deserialize_with = "unit_if_known", skip_serializing_if = "Option::is_none")]
     units: Option<crate::units::Units>,
+    /// Feet and inches is written as `"units": "inches"` plus this, rather than as a unit of its
+    /// own. Feet are how an inch is *written* and not a thing to measure in, so this is the truer
+    /// shape anyway -- but the reason is compatibility: every WoodSketch up to 0.2.16 shipped
+    /// without the fall-back above, so a `"units": "feet-inches"` it had never seen would stop it
+    /// reading the drawing at all. Written this way it opens there and shows plain inches. An
+    /// unknown *field* was always ignored, which is why this direction is the safe one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    feet: bool,
     /// Where the camera stood; see the module docs. Unknown to a drawing saved before this one
     /// was kept, and to one built from a recipe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -83,13 +93,26 @@ pub fn write_safely(path: &std::path::Path, contents: impl AsRef<[u8]>) -> std::
     })
 }
 
+/// A unit name this version knows, or `None` for one it doesn't -- which then means what it means
+/// everywhere else here: the drawing has no unit of its own and follows the app. See `File::units`.
+fn unit_if_known<'de, D: serde::Deserializer<'de>>(given: D) -> Result<Option<crate::units::Units>, D::Error> {
+    let name: Option<String> = Option::deserialize(given)?;
+    Ok(name.and_then(|name| serde_json::from_value(serde_json::Value::String(name)).ok()))
+}
+
 /// Save `scene` to `path`, whole or not at all.
 pub fn save(scene: &Scene, path: &std::path::Path) -> Result<(), String> {
     write_safely(path, to_string(scene)).map_err(|e| format!("Couldn't save {}: {e}", path.display()))
 }
 
 pub fn to_string(scene: &Scene) -> String {
-    let file = File { format: FORMAT.into(), version: VERSION, units: scene.units, camera: scene.camera.clone(), scene: scene.clone() };
+    // See `File::feet`: feet and inches goes out as inches plus the flag, so an older WoodSketch
+    // can still open the drawing.
+    let (units, feet) = match scene.units {
+        Some(crate::units::Units::FeetInches) => (Some(crate::units::Units::Inches), true),
+        units => (units, false),
+    };
+    let file = File { format: FORMAT.into(), version: VERSION, units, feet, camera: scene.camera.clone(), scene: scene.clone() };
     serde_json::to_string_pretty(&file).expect("scenes always serialize")
 }
 
@@ -109,7 +132,10 @@ pub fn from_str(text: &str) -> Result<Scene, FileError> {
     }
     let mut file: File = serde_json::from_str(text).map_err(|e| FileError::Corrupt(e.to_string()))?;
     file.scene.upgrade_materials();
-    file.scene.units = file.units;
+    file.scene.units = match (file.units, file.feet) {
+        (Some(crate::units::Units::Inches), true) => Some(crate::units::Units::FeetInches),
+        (units, _) => units,
+    };
     // A view out of a file is only taken if it would show something: see `OrbitCamera::is_usable`.
     file.scene.camera = file.camera.filter(woodsketch_view::OrbitCamera::is_usable);
     Ok(file.scene)
@@ -289,5 +315,42 @@ mod tests {
         // A drawing from somewhere with no unit of its own (a SketchUp model) says nothing, and
         // follows whatever the app is set to rather than being told it's inches.
         assert_eq!(from_str(&to_string(Document::default().scene())).unwrap().units, None);
+    }
+
+    #[test]
+    fn feet_and_inches_is_written_so_an_older_woodsketch_can_still_open_the_drawing() {
+        use crate::units::Units;
+        let saved = to_string(Document::new_in(Units::FeetInches).scene());
+        // Inches plus the flag, not a unit name of its own: see `File::feet`. Every WoodSketch up
+        // to 0.2.16 refuses a unit it doesn't know and ignores a field it doesn't know, so this is
+        // the only shape that opens there -- and it opens showing plain inches, which is right.
+        assert!(saved.contains(r#""units": "inches""#), "the base unit is still the inch: {saved}");
+        assert!(saved.contains(r#""feet": true"#), "and the way it is written rides beside it: {saved}");
+        assert!(!saved.contains("feet-inches"), "no name an older version would choke on: {saved}");
+        assert_eq!(from_str(&saved).unwrap().units, Some(Units::FeetInches), "and it comes back as itself");
+
+        // Nothing else grew the flag, so no drawing saved in inches or millimeters changed at all.
+        for plain in [Units::Inches, Units::Millimeters] {
+            assert!(!to_string(Document::new_in(plain).scene()).contains("feet"), "{plain:?} should say nothing about feet");
+        }
+        // Hand-written, in case somebody edits a file rather than saving one.
+        let by_hand =
+            r#"{"format":"woodsketch","version":1,"units":"feet-inches","scene":%}"#.replace('%', &serde_json::to_string(Document::default().scene()).unwrap());
+        assert_eq!(from_str(&by_hand).unwrap().units, Some(Units::FeetInches), "the spelled-out name is read too");
+    }
+
+    #[test]
+    fn a_unit_this_version_has_never_heard_of_opens_the_drawing_rather_than_refusing_it() {
+        // The whole reason feet had to travel as a flag: `units` is an `Option<Units>`, so a name
+        // from a newer WoodSketch used to fail the read and take the drawing with it. Unknown now
+        // means what it means everywhere else here -- no unit of its own, so it follows the app.
+        let with = |unit: &str| {
+            r#"{"format":"woodsketch","version":1,"units":"%u","scene":%s}"#
+                .replace("%u", unit)
+                .replace("%s", &serde_json::to_string(Document::default().scene()).unwrap())
+        };
+        assert_eq!(from_str(&with("centimeters")).unwrap().units, None, "a unit from a later version");
+        assert_eq!(from_str(&with("furlongs")).unwrap().units, None, "and anything else");
+        assert_eq!(from_str(&with("inches")).unwrap().units, Some(crate::units::Units::Inches), "a known one still arrives");
     }
 }

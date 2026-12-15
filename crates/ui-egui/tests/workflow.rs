@@ -180,6 +180,63 @@ fn letters_go_to_measurements_once_typing_starts() {
 }
 
 #[test]
+fn feet_and_inches_say_the_feet_and_keep_the_inches_beside_them() {
+    use egui_kittest::kittest::Queryable;
+    use woodsketch_doc::units::Units;
+
+    let mut harness = app();
+    board(&mut harness);
+    assert_eq!(harness.state().tools().measurement(), "96\"", "inches to begin with, as before");
+
+    harness.get_by_label("View").click();
+    harness.run();
+    harness.get_by_label_contains("Units").click();
+    harness.run();
+    harness.get_by_label("Feet and inches").click();
+    harness.run();
+
+    // Eight feet, with the 96 inches still there: a piece is read in feet and a fence is set in
+    // inches, and 123" was the complaint -- a number nobody reads as ten feet without dividing.
+    assert_eq!(harness.state().tools().measurement(), "8'");
+    assert!(harness.query_by_label_contains("8' (96\")").is_some(), "the box says both");
+    // It is the drawing's, as the unit has always been, so it is saved with it.
+    assert_eq!(harness.state().document().units(), Units::FeetInches);
+
+    // What isn't one length gets nothing said twice. An angle is the easy one to drive; the one
+    // that made this a type rather than a look at the text is Scale, which shows a bare `1.50`.
+    harness.get_by_label("Camera").click();
+    harness.run();
+    harness.get_by_label_contains("Field of View").click();
+    harness.run();
+    type_text(&mut harness, "60");
+    harness.key_press(Key::Enter);
+    harness.run_steps(2);
+    assert_eq!(harness.state().tools().measurement(), "60.0°");
+    assert!(harness.query_by_label_contains("60.0°").is_some(), "the angle is shown");
+    assert!(harness.query_by_label_contains("60.0° (").is_none(), "and said only once");
+
+    // Nor does what somebody is halfway through typing, which isn't a length yet whatever it
+    // will turn out to be.
+    type_text(&mut harness, "4");
+    assert_eq!(harness.state().tools().measurement(), "4");
+    assert!(harness.query_by_label_contains("4 (").is_none(), "keystrokes so far are not a length");
+    harness.key_press(Key::Escape);
+    harness.run();
+
+    // And back, so nobody is stuck in feet.
+    harness.get_by_label("View").click();
+    harness.run();
+    harness.get_by_label_contains("Units").click();
+    harness.run();
+    harness.get_by_label("Inches").click();
+    harness.run();
+    assert_eq!(harness.state().document().units(), Units::Inches);
+    type_text(&mut harness, "t");
+    harness.run();
+    assert!(harness.query_by_label_contains("(96\")").is_none(), "the brackets are gone with the feet");
+}
+
+#[test]
 fn push_pull_a_profile_into_an_eight_foot_two_by_four() {
     let mut harness = app();
     type_text(&mut harness, "r");

@@ -89,6 +89,11 @@ view-theme-system = Follow System
 view-theme-hint = Dark is easier on the eyes at night; Follow System matches your computer
 view-units = Units
 view-units-hint = How lengths are shown, and what a number typed without a unit means; saved with the drawing
+# The three ways a length can be written. Feet and inches is SketchUp's Architectural format: a
+# length is shown like 10' 3" rather than 123", and a number typed without a unit is still inches.
+view-units-inches = Inches
+view-units-feet-inches = Feet and inches
+view-units-millimeters = Millimeters
 view-guides = Guides
 view-guides-hint = Show or hide every guide (hidden ones aren't snapped to)
 view-dimensions = Dimensions

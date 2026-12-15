@@ -22,7 +22,7 @@ use woodsketch_i18n::t;
 use crate::infer::{self, Direction, Hints, Query, Target};
 use crate::pick::{Screen, Snap, snap};
 use crate::rectangle::plane_axes;
-use crate::{Axis, Guide, Overlay};
+use crate::{Axis, Guide, Measurement, Overlay};
 
 /// The stock the Board tool draws with.
 #[derive(Clone, Debug, PartialEq)]
@@ -421,14 +421,14 @@ impl BoardTool {
         if self.is_lumber() { t!("measure-length") } else { t!("measure-dimensions") }
     }
 
-    pub fn measurement(&self) -> String {
+    pub fn measured(&self) -> Measurement {
         if let Some(board) = self.preview() {
             return match self.picked.as_ref().map(|p| p.stock) {
-                Some(Stock::Section { .. }) => format_length(board.length),
-                _ => format!("{}, {}", format_length(board.length), format_length(board.width)),
+                Some(Stock::Section { .. }) => Measurement::Length(board.length),
+                _ => Measurement::Other(format!("{}, {}", format_length(board.length), format_length(board.width))),
             };
         }
-        String::new()
+        Measurement::Nothing
     }
 
     pub fn overlay(&self, overlay: &mut Overlay) {
