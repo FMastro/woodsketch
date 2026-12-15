@@ -1203,6 +1203,68 @@ fn import_an_obj_beside_the_drawing_in_one_undo_step() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// A plan from a CAD program lands in the drawing as linework that can be built from, one undo
+/// step, with a group and a tag per layer. The whole path, from the File menu's own item down to
+/// what ends up in the model.
+#[test]
+fn import_a_cad_plan_as_linework_on_its_own_layers() {
+    use egui_kittest::kittest::Queryable;
+    let dir = std::env::temp_dir().join(format!("woodsketch-import-dxf-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // A plan as one arrives: a closed outline on one layer, a door swing on another.
+    let plan = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n        0\nLWPOLYLINE\n8\nWALLS\n90\n4\n70\n1\n10\n0.0\n20\n0.0\n10\n48.0\n20\n0.0\n10\n48.0\n20\n24.0\n10\n0.0\n20\n24.0\n        0\nARC\n8\nDOORS\n10\n0.0\n20\n0.0\n40\n12.0\n50\n0.0\n51\n90.0\n        0\nDIMENSION\n8\nDIMS\n10\n0.0\n20\n0.0\n        0\nENDSEC\n0\nEOF\n";
+    let path = dir.join("plan.dxf");
+    std::fs::write(&path, plan).unwrap();
+
+    let mut harness = app();
+    harness.get_by_label("File").click();
+    harness.run();
+    harness.get_by_label("Import CAD Drawing...");
+    harness.key_press(Key::Escape);
+    harness.run();
+
+    harness.state_mut().import_dxf(&path).unwrap();
+    harness.run();
+    let doc = harness.state().document();
+    assert_eq!(doc.container().instances().count(), 2, "a group for the walls and one for the doors");
+    let tags: Vec<String> = doc.container().instances().filter_map(|(_, i)| i.tag.and_then(|t| doc.scene().tag(t)).map(|t| t.name.clone())).collect();
+    assert!(tags.contains(&"WALLS".to_owned()) && tags.contains(&"DOORS".to_owned()), "{tags:?}");
+
+    // The closed outline is a face, which is the thing that makes a plan buildable rather than
+    // just visible: it can be pushed into a wall.
+    let walls = doc
+        .container()
+        .instances()
+        .find(|(_, i)| doc.scene().definition(i.definition).unwrap().name == "WALLS")
+        .map(|(_, i)| &doc.scene().definition(i.definition).unwrap().container.model)
+        .expect("the walls layer");
+    assert!(walls.faces().next().is_some(), "the outline closed");
+    let (lo, hi) = walls.bounds().unwrap();
+    assert!((hi - lo - glam::DVec3::new(48.0, 24.0, 0.0)).length() < 1e-9, "read at the file's own units: {lo:?} {hi:?}");
+
+    // The dimension it cannot read is said out loud rather than dropped in silence.
+    assert!(harness.state().last_error().is_some_and(|e| e.contains("DIMENSION")), "{:?}", harness.state().last_error());
+
+    harness.state_mut().document_mut().undo();
+    assert_eq!(harness.state().document().container().instances().count(), 0, "one undo takes the whole import out");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A DWG is refused with a reason, because the alternative is a file that opens to nothing. The
+/// format is undocumented and every open reader of it is GPL.
+#[test]
+fn a_dwg_is_refused_with_the_reason_and_the_way_round_it() {
+    let dir = std::env::temp_dir().join(format!("woodsketch-import-dwg-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("plan.DWG");
+    std::fs::write(&path, b"AC1032").unwrap();
+    let mut harness = app();
+    let refused = harness.state_mut().import_dxf(&path).expect_err("refused");
+    assert!(refused.contains(".dxf"), "it says what to do instead: {refused}");
+    assert_eq!(harness.state().document().container().instances().count(), 0, "and nothing was imported");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn rename_a_board_in_entity_info_for_the_cut_list() {
     use egui_kittest::kittest::Queryable;

@@ -333,6 +333,14 @@ impl WoodSketchApp {
                     self.files.show_error(e);
                 }
             }
+            if ui.button(t!("file-import-dxf")).on_hover_text(t!("file-import-dxf-hint")).clicked() {
+                ui.close();
+                if let Some(path) = files::dxf_dialog(&ui.ctx().clone(), self.files.path.as_deref())
+                    && let Err(e) = self.import_dxf(&path)
+                {
+                    self.files.show_error(e);
+                }
+            }
             if ui.button(t!("file-import-image")).on_hover_text(t!("file-import-image-hint")).clicked() {
                 ui.close();
                 if let Some(path) = files::picture_dialog(&ui.ctx().clone(), self.files.path.as_deref())

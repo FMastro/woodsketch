@@ -13,6 +13,12 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.15
+
+- **CAD plans and shop drawings open in WoodSketch** - File > Import CAD Drawing reads a .dxf into
+  the drawing you have: a group and a tag for each layer, and closed outlines as faces, so a room's
+  plan can be pushed straight into its walls. Save a .dwg as .dxf first.
+
 ## 0.2.14
 
 - **The app now moves off graphics that stop it seconds after opening** - a driver that took the

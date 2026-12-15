@@ -1248,6 +1248,21 @@ OBJ (`doc::obj`, contributed in #26): File > Import OBJ Model reads one in besid
    Y up, which is what Blender and SketchUp write. That turn keeps the handedness, so no face
    comes in inside out. Without it a cabinet from either program arrived lying on its back with
    nothing on screen saying so.
+   DXF (`doc::dxf`): File > Import CAD Drawing reads a plan or shop drawing in, a group per layer
+   with a tag to match. The linework goes in through `Model::add_line` and `draw_polygon` rather
+   than being pushed straight in, which is the whole point: a closed outline arrives as a face
+   somebody can push into a wall, and a crossing line splits what it crosses, exactly as if it had
+   been drawn with the Line tool. `LWPOLYLINE`, `POLYLINE` (whose `VERTEX` entities are gathered
+   back into it), `LINE`, `ARC`, `CIRCLE` and `3DFACE`; a polyline's bulge is DXF's tangent of a
+   quarter angle, which over a half chord is exactly the sagitta `curves::arc_points` wants. Units
+   come from `$INSUNITS` and from the app where the file says nothing, the same rule as OBJ, but
+   with no axis flip: DXF is Z up as we are. What it can't read is **counted by type and named**
+   (`Imported::skipped`), because a plan whose blocks didn't arrive is a plan missing most of
+   itself and that has to be said. **DWG is not read and won't be**: the format is undocumented
+   and every open reader is GPL, which can't be linked into a binary shipped under MIT or
+   Apache-2.0, so `Files::read_dxf` refuses a `.dwg` with the reason and the way round it. The
+   guard that matters is `what_woodsketch_writes_it_reads_back`: `flat::to_dxf` writes the old-style
+   polylines this reads, so the two halves of the format are held to one reading of it.
 30. SketchUp files: `doc::skp::read` opens `.skp` from SketchUp 2021+ (a UTF-16 header, then a ZIP:
    `model.dat` is nested records, 2-byte tag + 4-byte length; materials' colors in
    `materials/*/material.xml`). Reads component definitions, top-level geometry, vertices, edges,

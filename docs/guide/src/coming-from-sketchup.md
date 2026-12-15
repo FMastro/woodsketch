@@ -154,3 +154,7 @@ the parts list but out of the cutting diagrams; set the species yourself in the 
 and they join in.
 
 Lumber-sized parts are recognised as lumber on the way in, so a 2x4 wall arrives as 2x4s.
+
+**From CAD rather than SketchUp?** DXF plans and shop drawings come in too: see
+[Bringing in a CAD plan](cad-plans.md). DWG has to be saved as DXF first, which every CAD
+program can do.

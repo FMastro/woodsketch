@@ -358,6 +358,22 @@ impl WoodSketchApp {
         Ok(())
     }
 
+    /// Add a DXF drawing to this one, where it was in its own file, selected; one undo step.
+    /// What the reader had no answer for is named rather than counted: somebody whose plan came
+    /// in without its dimensions should be told which part is missing.
+    pub fn import_dxf(&mut self, path: &Path) -> Result<(), String> {
+        let (scene, skipped) = files::Files::read_dxf(path)?;
+        let clip = woodsketch_doc::clipboard::Clip::from_scene(scene).ok_or_else(|| t!("app-dxf-empty"))?;
+        self.tools.cancel();
+        self.doc.paste(&clip, glam::DVec3::ZERO);
+        self.viewport.request_zoom_extents();
+        if !skipped.is_empty() {
+            let said: Vec<String> = skipped.iter().map(|(kind, count)| format!("{kind} ({count})")).collect();
+            self.files.show_error(t!("app-dxf-left-out", "kinds" => said.join(", ")));
+        }
+        Ok(())
+    }
+
     /// Bring a picture in as a reference image to build over, carried on the cursor until it is
     /// clicked down. The file's own name names the group, so the Outliner says which picture it is.
     pub fn import_reference_image(&mut self, path: &Path) -> Result<(), String> {
@@ -705,6 +721,12 @@ impl WoodSketchApp {
 
     pub fn show_error(&mut self, error: String) {
         self.files.show_error(error);
+    }
+
+    /// The last thing that went wrong, as the window would say it. The twin of [`Self::show_error`]:
+    /// a message worth showing somebody is a message a test can be held to.
+    pub fn last_error(&self) -> Option<&str> {
+        self.files.last_error.as_deref()
     }
 
     /// This run is drawing on another backend because `failed` didn't work on this computer
