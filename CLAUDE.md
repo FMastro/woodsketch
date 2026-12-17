@@ -182,6 +182,19 @@ unit name of its own. Every WoodSketch up to 0.2.16 shipped with `units` as an `
 no fall-back, so a name it had never seen would stop it reading the drawing at all, while an unknown
 *field* was always ignored -- written this way the drawing opens there and shows plain inches.
 `file::unit_if_known` adds the fall-back for whatever unit comes next, which this one couldn't use.
+**A count is not a length** (`units::parse_count`): how many dowels, biscuits, screws or dovetails
+there are is a number of pieces, and no unit of the drawing applies to it. `recipe.rs`'s `joint`
+already said so -- its `number` evaluates without units where `length_of` converts -- and the
+Joinery panel was the one place that didn't, reading a `2` in a millimeter drawing as two
+millimeters and rounding it to no dowels at all, which refused the joint in faint grey text that
+read as nothing happening (#43). `joinery::is_count` is the one list of which fields those are,
+asked on both sides of the box so what is written and what is read can't disagree.
+**And `parse_length` takes the `~` that `written` writes.** The app fills boxes people then press a
+button over -- the Joinery panel's sizes, the Sizes panel, the kerf, a material's stock list -- so
+a length it writes and will not read back is a button that never enables. In millimeters almost
+every suggested size is rounded (3/8" is `~ 9.5 mm`), which is why that was the whole Joinery panel
+and not one field. `units::round_trip_tests` holds the pair in all three units.
+
 **The menu's names are `chrome::unit_name`** (`t!`), as `view_name` and `theme_name` are;
 `Units::name()` stays English because it goes into an OBJ header, a CNC file's title and a problem
 report's system block.

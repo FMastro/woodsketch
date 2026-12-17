@@ -2415,6 +2415,53 @@ fn wood_movement_tab_warns_about_a_top_fixed_to_its_aprons() {
     snapshot(&mut harness, "wood_movement");
 }
 
+/// A count is a number of pieces, not a length, and the whole Joinery panel has to agree: in
+/// millimeters a `2` in Count was read as two millimeters, rounded to no dowels at all, and the
+/// joint was refused in faint grey text that read as nothing happening (#43).
+#[test]
+fn a_joint_count_is_a_number_of_pieces_whatever_the_drawing_is_measured_in() {
+    use egui_kittest::kittest::Queryable;
+    use glam::DVec3;
+    use woodsketch_doc::board::Board;
+    let mut harness = app();
+    let (side, shelf) = {
+        let doc = harness.state_mut().document_mut();
+        let oak = doc.add_preset(woodsketch_doc::library::LIBRARY.iter().find(|p| p.name == "Red Oak").unwrap());
+        let side = doc
+            .add_board(&Board { origin: DVec3::ZERO, length_dir: DVec3::Z, width_dir: DVec3::Y, length: 30.0, width: 11.25, thickness: 0.75 }, Some(oak))
+            .unwrap();
+        let shelf = doc
+            .add_board(
+                &Board { origin: DVec3::new(0.0, 0.0, 12.0), length_dir: DVec3::X, width_dir: DVec3::Y, length: 20.0, width: 11.25, thickness: 0.75 },
+                Some(oak),
+            )
+            .unwrap();
+        doc.selection_mut().extend([woodsketch_doc::Entity::Instance(shelf), woodsketch_doc::Entity::Instance(side)]);
+        (side, shelf)
+    };
+    harness.run();
+    let _ = shelf;
+
+    // Millimeters, as the report came from.
+    harness.get_by_label("View").click();
+    harness.run();
+    harness.get_by_label_contains("Units").click();
+    harness.run();
+    harness.get_by_label("Millimeters").click();
+    harness.run();
+    harness.get(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox).value("Dado, groove or rabbet")).click();
+    harness.run();
+    harness.get_by_label("Dowels").click();
+    harness.run();
+    harness.get_by_label("Drill for dowels").click();
+    harness.run();
+
+    let doc = harness.state().document();
+    assert_eq!(doc.joints_of(side).len(), 1, "the dowels are drilled, as they are in inches");
+    assert_eq!(doc.joints_of(side)[0].0.kind, woodsketch_doc::joinery::JointKind::Dowels);
+    assert!(harness.query_by_label("Already joined:").is_some(), "so Change and Remove are there to find");
+}
+
 #[test]
 fn joinery_panel_cuts_biscuits_and_the_cut_list_counts_them() {
     use egui_kittest::kittest::Queryable;

@@ -34,11 +34,11 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 12 | Parts and boards | 11 | Small drawing conveniences |
 | 13 | Modeling tools | 119 | SketchUp parity for general modeling |
 | 14 | Groups, components and tags | 62 | Organizing bigger projects |
-| 15 | UI | 100 | Comfort and polish |
+| 15 | UI | 102 | Comfort and polish |
 | 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1406** | |
+| | **All** | **1408** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -572,6 +572,14 @@ Done: the rest of SketchUp's Camera menu -- Zoom Window, Previous and Next view,
     (Move's arrows, a line's end points, as SketchUp's are): Phosphor's are two-toned by
     filling the whole shape now. Panel buttons and menus are still one color.
 
+17. [2] The Sizes panel writes a parametric component's numbers with `format_length`, and a
+    parameter that is used as a count comes out as a length: three shelves read as `3"`, or
+    `76.2 mm` in a millimeter drawing, and typing `3` back there is three millimeters. A recipe
+    already knows the difference where the number is *used* (`recipe.rs`'s `joint` evaluates a
+    count without units), but the panel is a box per parameter and nothing on a `Length` says
+    which it is. Found while fixing the same fault in the Joinery panel (#43), where the fields
+    are named and the kinds could simply be listed; this one needs the parameter to carry its
+    kind, or the panel to read it from where the recipe spends it.
 ## 16. Rendering and performance
 At 1500 boards (12,900 faces): hover 1-3 ms, click 9 ms, selection highlight 2 ms, an edit 14-17
 ms. A 729,000-face SketchUp deck: opens in 0.3 s, first frame 0.06 s, a frame after an edit 0.03 s.

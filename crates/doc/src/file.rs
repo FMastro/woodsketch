@@ -173,6 +173,36 @@ mod tests {
         doc
     }
 
+    /// A joint is part of the drawing: the holes it drilled and the record the Joinery panel
+    /// reads Change and Remove from both have to come back. Reported as lost on save (#43), where
+    /// the joint had in fact never been made -- the panel's Count was read as a length, so in a
+    /// millimeter drawing two dowels were two millimeters and rounded to none. Nothing here was
+    /// broken, and nothing covered it either.
+    #[test]
+    fn a_joint_and_the_holes_it_drilled_survive_a_save() {
+        use crate::board::Board;
+        use crate::joinery::Dowels;
+        use crate::library::LIBRARY;
+        let mut doc = Document::default();
+        let oak = doc.add_preset(LIBRARY.iter().find(|p| p.name == "Red Oak").unwrap());
+        let mut board = |origin: DVec3, length_dir: DVec3, width_dir: DVec3, [l, w, th]: [f64; 3]| {
+            doc.add_board(&Board { origin, length_dir, width_dir, length: l, width: w, thickness: th }, Some(oak)).unwrap()
+        };
+        let stile = board(DVec3::ZERO, DVec3::Z, DVec3::X, [30.0, 3.0, 1.5]);
+        let rail = board(DVec3::new(3.0, 0.0, 12.5), DVec3::X, -DVec3::Z, [20.0, 2.5, 1.5]);
+        // 8 mm dia, 15 mm deep, as the report says, in inches.
+        let mm = 1.0 / 25.4;
+        doc.dowels(rail, stile, Dowels { count: 2, diameter: 8.0 * mm, depth: 15.0 * mm, fit: 0.0 }).unwrap();
+        assert_eq!(doc.scene().joints.len(), 1, "the joint is recorded before saving");
+        let faces_before = doc.view().model().faces().count();
+
+        let text = to_string(doc.scene());
+        let reopened = Document::from_scene(from_str(&text).unwrap());
+        assert_eq!(reopened.scene().joints.len(), 1, "and is still there after a save and reopen");
+        assert_eq!(reopened.view().model().faces().count(), faces_before, "holes and all");
+        assert_eq!(reopened.joints_of(rail).len(), 1, "the panel finds it from the part");
+    }
+
     #[test]
     fn a_drawing_survives_a_round_trip() {
         let doc = workshop();

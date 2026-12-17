@@ -74,6 +74,13 @@ impl std::error::Error for ParseLengthError {}
 pub fn parse_length(input: &str) -> Result<f64, ParseLengthError> {
     let error = || ParseLengthError(input.trim().to_owned());
     let s = input.trim();
+    // `~` is this module's own mark for a length that had to be rounded to be written
+    // ([`written`]), and the app puts what it writes into boxes people then press a button over:
+    // the Joinery panel's sizes, the Sizes panel, the kerf, a material's stock list. Refusing it
+    // meant the app wrote something it would not read back, which in millimeters is almost every
+    // suggested size -- 3/8" is `~ 9.5 mm` -- so those buttons stayed greyed out and a joint
+    // could not be made at all (#43).
+    let s = s.strip_prefix('~').map_or(s, str::trim_start);
     let (sign, s) = match s.strip_prefix('-') {
         Some(rest) => (-1.0, rest.trim_start()),
         None => (1.0, s.strip_prefix('+').unwrap_or(s).trim_start()),
@@ -93,6 +100,17 @@ pub fn parse_length(input: &str) -> Result<f64, ParseLengthError> {
         parse_number(number).ok_or_else(error)? * scale
     };
     Ok(sign * inches)
+}
+
+/// Parse a number of pieces: dowels, biscuits, pocket screws, dovetails.
+///
+/// A count is not a length, and the drawing's units have nothing to say about how many there are.
+/// Reading one with [`parse_length`] meant a `2` in a millimeter drawing was two millimeters,
+/// which rounded to no dowels at all and refused the joint (#43). A unit is refused rather than
+/// stripped: `2 mm` is not a number of dowels, and a greyed-out button is better than a number
+/// nobody meant.
+pub fn parse_count(input: &str) -> Result<f64, ParseLengthError> {
+    parse_number(input.trim()).ok_or_else(|| ParseLengthError(input.trim().to_owned()))
 }
 
 /// Parse a comma- or semicolon-separated list, like `1.5",3.5"`. Empty entries are `None`,
@@ -391,5 +409,54 @@ mod feet_tests {
             assert!((read - inches).abs() < 1e-9, "{inches} shows as {shown:?}, which reads back as {read}");
         }
         set_units(Units::Inches);
+    }
+}
+
+#[cfg(test)]
+mod round_trip_tests {
+    use super::*;
+
+    /// Whatever this module writes, it reads back -- in every unit, and for lengths that can only
+    /// be written rounded, which get the `~` mark. The app puts what it writes into boxes people
+    /// then press a button over (the Joinery panel's sizes, the Sizes panel, the kerf, a
+    /// material's stock list), so a length it would not read back is a button that never enables:
+    /// in millimeters a 3/8" dowel is `~ 9.5 mm`, and the Joinery panel could not make a joint at
+    /// all (#43).
+    #[test]
+    fn whatever_is_written_reads_back_in_every_unit() {
+        // 3/8" and 1 1/2" are exact in inches and rounded in millimeters; 10mm and 1/3" are the
+        // other way about. Nothing here lands neatly in all three.
+        let lengths = [0.375, 1.5, 0.75, 10.0 / 25.4, 1.0 / 3.0, 0.02, 12.0, 123.0, -0.375];
+        for units in Units::ALL {
+            set_units(units);
+            for inches in lengths {
+                let shown = format_length(inches);
+                let read = parse_length(&shown).unwrap_or_else(|e| panic!("{units:?} wrote {shown:?}, which it will not read: {e}"));
+                // To the precision it was written at: a tenth of a millimeter, or a sixteenth.
+                let slack = if units == Units::Millimeters { 0.05 / 25.4 } else { 1.0 / 32.0 };
+                assert!((read - inches).abs() <= slack, "{units:?}: {inches} shows as {shown:?}, which reads back as {read}");
+            }
+        }
+        set_units(Units::Inches);
+    }
+
+    /// A count is a number of pieces, and no unit of the drawing applies to it.
+    #[test]
+    fn a_count_is_a_number_of_pieces_and_never_a_length() {
+        for units in Units::ALL {
+            set_units(units);
+            assert_eq!(parse_count("2").unwrap(), 2.0, "{units:?}: two dowels are two dowels");
+            assert_eq!(parse_count(" 12 ").unwrap(), 12.0);
+            // The length reading is what refused the joint: in millimeters `2` is 0.08", which
+            // rounds to no dowels at all.
+            if units == Units::Millimeters {
+                assert!(parse_length("2").unwrap() < 0.1, "which is why a count cannot be read as one");
+            }
+        }
+        set_units(Units::Inches);
+        // A unit is refused rather than stripped: that is a size somebody typed in the wrong box.
+        assert!(parse_count("2 mm").is_err());
+        assert!(parse_count("3/4\"").is_err());
+        assert!(parse_count("").is_err());
     }
 }
