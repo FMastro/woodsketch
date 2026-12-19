@@ -15,7 +15,7 @@ Two ways in:
   progress (each part, joint and group) to a client that asks for it. Call
   `guide` (this text), `build` with a recipe, check with `summary`, `select`, `movement` and `render`, then
   change it a piece at a time (`add_part`, `change_part`, `remove`, `add_joint`, `remove_joint`,
-  `add_profile`, `add_group`; `recipe` shows the whole recipe now), and `save` (a `.woodsketch` file; call it
+  `add_profile`, `add_group`, `change_stock`; `recipe` shows the whole recipe now), and `save` (a `.woodsketch` file; call it
   early, and every later edit is written there too, so the app shows your work as you go) and
   `cut_sheet` / `build_sheets` (HTML). `open` reads a drawing (`.woodsketch`, or a SketchUp `.skp`)
   back as a recipe, so a design made by hand can be changed the same way. A drawing whose
@@ -130,6 +130,29 @@ Plywood, Pine Plywood, Baltic Birch Plywood, MDF, Hardboard (sheets); Pine Lumbe
 Lumber, Cedar Lumber, Pressure-Treated Lumber (dimensional lumber: 2x4s and such). Your own:
 `{ "id": "teak", "name": "Teak", "kind": "solid wood", "color": [150, 100, 60] }` (`kind` is
 `solid wood`, `lumber`, `sheet`, `hardware` or `other`).
+
+A material starts out sold in US sizes, and the cut list can only cut a part from a size its
+material is sold in: 12 mm plywood has no stock until somebody says it is sold. `stock` says what
+the person can buy, on a library material or your own:
+
+```json
+{
+  "units": "mm",
+  "materials": [
+    { "id": "ply", "library": "Pine Plywood", "stock": { "thicknesses": [6, 12, 18], "sheets": [[2440, 1220]] } }
+  ],
+  "kerf": 3,
+  "parts": [{ "name": "Shelf", "material": "ply", "size": [600, 300, 12] }]
+}
+```
+
+- Sheets: `thicknesses`, and `sheets` as `[length, width]` with the grain along the length.
+- Lumber: `sections` as `[thickness, width]` measured, not nominal (a 2x4 is `[1.5, 3.5]`), and `lengths`.
+- Solid wood: `thicknesses`, `lengths` and board `widths`.
+
+Each list takes the place of that one and the lists left out stay as they are. `change_stock`
+does the same to a drawing already open. The saw's kerf is the recipe's own `"kerf"`, beside
+`materials` (1/8" if left out).
 
 ### parts
 

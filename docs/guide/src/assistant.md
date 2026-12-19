@@ -121,7 +121,7 @@ standard input and output: the command is the path to `woodsketch-cli` and the o
 
 ## Checking it works
 
-Ask the assistant what WoodSketch tools it has. It should list twenty, among them `build`,
+Ask the assistant what WoodSketch tools it has. It should list twenty-one, among them `build`,
 `open`, `save`, `cut_list`, `movement` and `render`.
 
 If nothing appears, run `woodsketch-cli mcp` yourself in a terminal. It should sit there quietly,
@@ -137,6 +137,9 @@ A few things worth knowing, whoever the assistant is:
   is written to that same file, which is what lets you watch the piece being built.
 - **It works in real stock.** Ask for a nightstand in cherry and you get boards cut from cherry
   of a thickness cherry is sold in, with real joints cut into them — not a box that says cherry.
+- **Tell it what your yard sells.** Materials start out in US sizes. Say "plywood here comes in 6,
+  12 and 18 mm, in 2440 × 1220 sheets" and it sets those for the cut list to pick from. Sizes you
+  set yourself in the Materials panel stay as you left them when it edits the drawing.
 - **It can read what you drew.** Point it at a drawing you made by hand (or a SketchUp `.skp`)
   and it reads it back as a recipe, so "make this one 4 inches wider" is a thing you can say
   about your own work.

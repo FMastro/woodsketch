@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::angled::AngledJoint;
 use crate::board::Board;
+use crate::cutplan::{Settings, Standard};
 use crate::joinery::{Dovetails, JoineryError, JointKind, Slots, Spline};
 use crate::part::{Cut, PartAxis, Side};
 use crate::profile::{Edges, Profile};
@@ -40,6 +41,9 @@ pub struct Recipe {
     pub parameters: Vec<ParameterSpec>,
     #[serde(default)]
     pub materials: Vec<MaterialSpec>,
+    /// The saw kerf the cutting diagrams allow for every cut. Left out, 1/8".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kerf: Option<Length>,
     #[serde(default)]
     pub parts: Vec<PartSpec>,
     #[serde(default)]
@@ -167,6 +171,82 @@ pub struct MaterialSpec {
     pub kind: Option<String>,
     #[serde(default)]
     pub color: Option<[u8; 3]>,
+    /// The sizes it is sold in, where they aren't the US ones it starts with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock: Option<StockSpec>,
+}
+
+/// The sizes a material is sold in, which the cut list picks from: what somebody's own yard
+/// carries, where that isn't what WoodSketch starts a material with. Each list given takes the
+/// place of that one; the ones left out stay as they are.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StockSpec {
+    /// Sheets and solid wood: thicknesses, as measured rather than as named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thicknesses: Option<Vec<Length>>,
+    /// Sheets: sizes, each `[length, width]` with the grain along the length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheets: Option<Vec<[Length; 2]>>,
+    /// Lumber: sections, each `[thickness, width]` as measured (a 2x4 is `[1.5, 3.5]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sections: Option<Vec<[Length; 2]>>,
+    /// Lumber and solid wood: lengths.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lengths: Option<Vec<Length>>,
+    /// Solid wood: board widths.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub widths: Option<Vec<Length>>,
+}
+
+impl StockSpec {
+    /// What has to be said for a material that starts out sold in `usual` to be sold in
+    /// `standard`: the lists that differ, or `None` when none do.
+    ///
+    /// Written in full rather than rounded as a part's sizes are. 12 mm rounded to a ten
+    /// thousandth of an inch is no longer 12 mm, and the Materials panel would say so with a `~`.
+    pub(crate) fn between(usual: &Standard, standard: &Standard) -> Option<Self> {
+        let list = |was: &[f64], now: &[f64]| (was != now).then(|| now.iter().map(|&v| Length::Number(v)).collect());
+        let pairs = |was: &[(f64, f64)], now: &[(f64, f64)]| (was != now).then(|| now.iter().map(|&(a, b)| [Length::Number(a), Length::Number(b)]).collect());
+        let said = Self {
+            thicknesses: list(&usual.thicknesses, &standard.thicknesses),
+            sheets: pairs(&usual.sheets, &standard.sheets),
+            sections: pairs(&usual.sections, &standard.sections),
+            lengths: list(&usual.lengths, &standard.lengths),
+            widths: list(&usual.widths, &standard.widths),
+        };
+        (said != Self::default()).then_some(said)
+    }
+
+    /// Lay these sizes over the ones a material comes in. `read` works a length out, leaving
+    /// what's wrong with it in the errors.
+    fn lay_over(&self, standard: &mut Standard, what: &str, errors: &mut Vec<String>, read: &dyn Fn(&Length, &str, &mut Vec<String>) -> f64) {
+        let mut size = |l: &Length, of: &str| {
+            let (what, before) = (format!("{what}: stock.{of}"), errors.len());
+            let v = read(l, &what, errors);
+            // Said once: a length that couldn't be read has already been complained about.
+            if v <= 0.0 && errors.len() == before {
+                errors.push(format!("{what}: a size has to be above zero."));
+            }
+            v
+        };
+        // In order and once each, as the Materials panel keeps them.
+        let mut list = |given: &Option<Vec<Length>>, of: &str, into: &mut Vec<f64>| {
+            if let Some(given) = given {
+                *into = given.iter().map(|l| size(l, of)).collect();
+                into.sort_by(f64::total_cmp);
+                into.dedup();
+            }
+        };
+        list(&self.thicknesses, "thicknesses", &mut standard.thicknesses);
+        list(&self.lengths, "lengths", &mut standard.lengths);
+        list(&self.widths, "widths", &mut standard.widths);
+        for (given, of, into) in [(&self.sheets, "sheets", &mut standard.sheets), (&self.sections, "sections", &mut standard.sections)] {
+            if let Some(given) = given {
+                *into = given.iter().map(|[a, b]| (size(a, of), size(b, of))).collect();
+            }
+        }
+    }
 }
 
 /// A length: a number in the recipe's units, or text with its own (`"3/4\""`, `"19mm"`).
@@ -543,6 +623,33 @@ impl Recipe {
         Ok(())
     }
 
+    /// Say what sizes a material is sold in, by its `id` or the name it shows. Only the lists
+    /// given change: a yard's sheet size isn't forgotten by saying its thicknesses.
+    pub fn change_stock(&mut self, material: &str, stock: &StockSpec) -> Result<(), String> {
+        if *stock == StockSpec::default() {
+            return Err("Give the sizes it is sold in: thicknesses, sheets, sections, lengths or widths.".into());
+        }
+        let shown = |m: &MaterialSpec| m.library.as_ref().or(m.name.as_ref()).is_some_and(|n| n.eq_ignore_ascii_case(material));
+        let index = self.materials.iter().position(|m| m.id == material).or_else(|| self.materials.iter().position(shown));
+        let Some(index) = index else {
+            let known: Vec<&str> = self.materials.iter().map(|m| m.id.as_str()).collect();
+            return Err(format!(
+                "No material \"{material}\" (the materials are: {}).",
+                if known.is_empty() { "none yet".to_owned() } else { known.join(", ") }
+            ));
+        };
+        let was = self.materials[index].stock.take().unwrap_or_default();
+        let new = stock.clone();
+        self.materials[index].stock = Some(StockSpec {
+            thicknesses: new.thicknesses.or(was.thicknesses),
+            sheets: new.sheets.or(was.sheets),
+            sections: new.sections.or(was.sections),
+            lengths: new.lengths.or(was.lengths),
+            widths: new.widths.or(was.widths),
+        });
+        Ok(())
+    }
+
     /// Take out a part (or a copy, template or group) and everything that names it: its joints,
     /// profiles and place in groups. A group taken out leaves its members.
     pub fn remove(&mut self, name: &str) -> Result<(), String> {
@@ -692,6 +799,11 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
             });
             id
         };
+        if let Some(stock) = &m.stock {
+            let mut standard = doc.scene().material(id).map(|m| m.standard.clone()).unwrap_or_default();
+            stock.lay_over(&mut standard, &what, &mut errors, &length);
+            doc.edit_material(id, |m| m.standard = standard);
+        }
         if materials.insert(m.id.clone(), id).is_some() {
             errors.push(format!("{what}: another material has the id \"{}\".", m.id));
         }
@@ -708,6 +820,14 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
         }
         found
     };
+
+    if let Some(kerf) = &recipe.kerf {
+        let kerf = length(kerf, "kerf", &mut errors);
+        if kerf < 0.0 {
+            errors.push("kerf: a saw can't take less than nothing.".into());
+        }
+        doc.set_cut_settings(Settings { kerf });
+    }
 
     // Parts: boxes from their lowest corner.
     let mut named: HashMap<String, InstanceId> = HashMap::new();
@@ -1869,6 +1989,65 @@ mod tests {
         build(&recipe).unwrap_or_else(|e| panic!("{e:?}"));
     }
 
+    /// A cabinet in 12 mm plywood, which the library (US sizes) says nobody sells.
+    const METRIC: &str = r#"{
+        "units": "mm",
+        "parameters": [{ "name": "thick", "value": 12 }],
+        "materials": [
+            { "id": "ply", "library": "Pine Plywood", "stock": { "thicknesses": [18, "thick", 6, 12], "sheets": [[2440, "1220mm"]] } },
+            { "id": "spruce", "name": "Spruce", "kind": "lumber", "stock": { "sections": [[48, 98], [36, 48]], "lengths": [4800, 3600] } }
+        ],
+        "kerf": 3,
+        "parts": [{ "name": "Side", "material": "ply", "size": [371, 350, "thick"] }]
+    }"#;
+
+    #[test]
+    fn a_material_is_sold_in_the_sizes_the_recipe_says() {
+        let doc = build(&parse(METRIC).unwrap()).unwrap_or_else(|e| panic!("{e:?}"));
+        let scene = doc.scene();
+        let sold = |name: &str| &scene.materials().find(|(_, m)| m.name == name).unwrap().1.standard;
+        let mm = |v: f64| v / 25.4;
+        assert_eq!(sold("Pine Plywood").thicknesses, [6.0, 12.0, 18.0].map(mm), "in order, and the 12 said twice once");
+        assert_eq!(sold("Pine Plywood").sheets, [(mm(2440.0), mm(1220.0))]);
+        assert_eq!(sold("Spruce").sections, [(mm(48.0), mm(98.0)), (mm(36.0), mm(48.0))]);
+        assert_eq!(sold("Spruce").lengths, [mm(3600.0), mm(4800.0)]);
+        assert_eq!(scene.cut_settings.kerf, mm(3.0));
+        // What it is for: the part has stock to come out of.
+        let list = crate::cutlist::cut_list(scene);
+        let plans = crate::cutplan::plan_all(scene, &list);
+        assert!(plans.iter().all(|p| p.as_ref().is_some_and(|p| p.unplaced.is_empty())), "{plans:?}");
+
+        // Left out, a material comes in what it always did.
+        let plain = build(&parse(r#"{ "materials": [{ "id": "ply", "library": "Pine Plywood" }] }"#).unwrap()).unwrap();
+        assert_eq!(plain.scene().materials().next().unwrap().1.standard, Standard::for_kind(MaterialKind::SheetGood));
+        assert_eq!(plain.scene().cut_settings, Settings::default());
+    }
+
+    #[test]
+    fn a_size_nothing_is_sold_in_is_refused_by_name() {
+        let recipe = r#"{ "materials": [{ "id": "ply", "library": "Plywood", "stock": { "thicknesses": [0.5, 0], "sheets": [["wide", 48]] } }], "kerf": -1 }"#;
+        let errors = build(&parse(recipe).unwrap()).err().expect("none of those will do");
+        assert_eq!(errors.len(), 3, "each said once: {errors:?}");
+        assert_eq!(errors[0], "materials[0] (ply): stock.thicknesses: a size has to be above zero.");
+        assert!(errors[1].starts_with("materials[0] (ply): stock.sheets: "), "{errors:?}");
+        assert!(errors[2].starts_with("kerf: "), "{errors:?}");
+    }
+
+    #[test]
+    fn changing_one_list_of_sizes_leaves_the_others() {
+        let mut recipe = parse(METRIC).unwrap();
+        let thicker = StockSpec { thicknesses: Some(vec![Length::Text("21mm".into())]), ..Default::default() };
+        // By the name it shows, as a summary says it, or by its id.
+        recipe.change_stock("pine plywood", &thicker).unwrap();
+        let ply = recipe.materials[0].stock.as_ref().unwrap();
+        assert_eq!(ply.thicknesses, thicker.thicknesses);
+        assert_eq!(ply.sheets.as_ref().map(Vec::len), Some(1), "the sheet size is still known");
+        recipe.change_stock("spruce", &StockSpec { widths: Some(vec![]), ..Default::default() }).unwrap();
+        assert!(recipe.materials[1].stock.as_ref().unwrap().sections.is_some());
+        assert!(recipe.change_stock("oak", &thicker).unwrap_err().contains("the materials are: ply, spruce"));
+        assert!(recipe.change_stock("ply", &StockSpec::default()).is_err(), "nothing said");
+    }
+
     /// Marks written by hand, in millimeters, so the numbers divide: a recipe's lengths are in
     /// its own units and a mark's are no different.
     #[test]
@@ -2406,14 +2585,15 @@ mod guide {
             summaries.push(super::summary(&doc));
             rest = &after[example.len()..];
         }
-        assert_eq!(summaries.len(), 4, "the nightstand, the panel worked out from parameters, the component, and the door");
+        assert_eq!(summaries.len(), 5, "the nightstand, the panel worked out from parameters, the metric shelf, the component, and the door");
         assert!(summaries[0].contains("Joints: 2 dado, 2 notch"), "{}", summaries[0]);
         assert!(summaries[1].contains("Panel x1 (25 1/2\" x 19 1/2\" x 1/4\")"), "worked out from the parameters: {}", summaries[1]);
+        assert!(summaries[2].contains("Shelf x1"), "the shelf in 12 mm plywood: {}", summaries[2]);
         // The parametric component: both its parts come out 24" long because its own `width` says
         // so, which is the point of it being a component rather than two loose boards. Alike, so
         // the cut list puts them on one row.
-        assert!(summaries[2].contains("Shelf/Top x2 (24\" x 11 1/4\" x 3/4\")"), "built from the component's numbers: {}", summaries[2]);
-        assert!(summaries[3].contains("Joints: 4 loose tenons, 4 groove"), "{}", summaries[3]);
+        assert!(summaries[3].contains("Shelf/Top x2 (24\" x 11 1/4\" x 3/4\")"), "built from the component's numbers: {}", summaries[3]);
+        assert!(summaries[4].contains("Joints: 4 loose tenons, 4 groove"), "{}", summaries[4]);
         assert!(summaries.iter().all(|s| s.contains("Wood movement: no conflicts")), "{summaries:?}");
     }
 }

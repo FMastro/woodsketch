@@ -9,7 +9,7 @@ use std::io::{BufRead, Write};
 use std::path::Path;
 
 use serde_json::{Value, json};
-use woodsketch_doc::recipe::{self, GroupSpec, JointSpec, PartSpec, ProfileSpec, Recipe};
+use woodsketch_doc::recipe::{self, GroupSpec, JointSpec, PartSpec, ProfileSpec, Recipe, StockSpec};
 use woodsketch_doc::{Document, cutlist};
 
 /// The protocol version answered when a client asks for one this doesn't know.
@@ -224,7 +224,7 @@ enum Changes {
 
 impl Changes {
     /// As MCP writes them. `readOnlyHint` and `destructiveHint` are what the directory's review
-    /// asks for; `openWorldHint` is false for all twenty because nothing here reaches a network.
+    /// asks for; `openWorldHint` is false for all twenty-one because nothing here reaches a network.
     fn hints(self) -> Value {
         json!({
             "readOnlyHint": self == Changes::Nothing,
@@ -289,6 +289,14 @@ fn tools() -> Vec<Value> {
             "Change some of a part's fields (like {\"at\": [0, 0, 12]} or {\"size\": [30, 10, 0.75]}; a new name is followed by its joints) and rebuild.",
             json!({ "name": name, "changes": { "type": "object" } }),
             &["name", "changes"],
+        ),
+        tool(
+            "change_stock",
+            "Change the sizes a material is sold in",
+            Changes::Takes,
+            "Say what sizes a material is sold in where the person buys it (like {\"thicknesses\": [\"12mm\", \"18mm\"], \"sheets\": [[\"2440mm\", \"1220mm\"]]}), for the cut list to pick from, and rebuild. Materials start with US sizes. Only the lists given change.",
+            json!({ "material": { "type": "string", "description": "A material's id or name" }, "stock": def("StockSpec") }),
+            &["material", "stock"],
         ),
         tool(
             "remove",
@@ -513,6 +521,11 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
                 let who = args["name"].as_str().ok_or("Give the part's \"name\".")?.to_owned();
                 let changes = args["changes"].clone();
                 return edit(&|r| r.change_part(&who, &changes).map(|()| format!("Changed {who}.")));
+            }
+            "change_stock" => {
+                let material = args["material"].as_str().ok_or("Give the \"material\".")?.to_owned();
+                let stock: StockSpec = item(&args["stock"], "stock")?;
+                return edit(&|r| r.change_stock(&material, &stock).map(|()| format!("Changed the sizes {material} is sold in.")));
             }
             "remove" => {
                 let who = args["name"].as_str().ok_or("Give the \"name\" to take out.")?.to_owned();
@@ -742,9 +755,9 @@ mod tests {
         // Written out rather than read off the tools, so that moving one between these lists is a
         // decision somebody makes on purpose and not a diff that passes itself.
         let answers_only = ["guide", "summary", "select", "cut_list", "movement", "render"];
-        let takes_away = ["build", "open", "change_part", "remove", "remove_joint"];
+        let takes_away = ["build", "open", "change_part", "change_stock", "remove", "remove_joint"];
         let tools = tools();
-        assert_eq!(tools.len(), 20, "the count is here so a new tool reaches this test");
+        assert_eq!(tools.len(), 21, "the count is here so a new tool reaches this test");
         for t in &tools {
             let name = t["name"].as_str().expect("a name");
             let hints = &t["annotations"];
@@ -1181,6 +1194,56 @@ mod tests {
         assert!(said(&rebuilt).contains("`save`"), "and says what to do: {rebuilt}");
         assert_eq!(call_tool(&mut session, 4, "add_part", json!({ "part": { "name": "C", "size": [5, 5, 1] } }))["isError"], false);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), first, "the first project's file is untouched");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The sizes somebody can buy are theirs to say (the Materials panel), and so is their saw's
+    /// kerf. An edit rebuilds the drawing from its recipe, so while a recipe had nowhere for them
+    /// every edit put the US defaults back, and a cut list that had just worked in 12 mm plywood
+    /// went back to having no stock to cut it from.
+    #[test]
+    fn an_edit_keeps_the_stock_sizes_and_the_kerf() {
+        let dir = std::env::temp_dir().join(format!("woodsketch-mcp-stock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cabinet.woodsketch");
+        let recipe = r#"{
+            "units": "mm",
+            "materials": [{ "id": "ply", "library": "Pine Plywood" }],
+            "parts": [{ "name": "Side", "material": "ply", "size": [371, 350, 12] }]
+        }"#;
+        let mut doc = recipe::build(&recipe::parse(recipe).unwrap()).unwrap();
+        let ply = doc.scene().materials().next().expect("the plywood").0;
+        doc.edit_material(ply, |m| {
+            m.standard.thicknesses = [6.0, 12.0, 18.0].map(|t| t / 25.4).to_vec();
+            m.standard.sheets = vec![(2440.0 / 25.4, 1220.0 / 25.4)];
+        });
+        doc.set_cut_settings(woodsketch_doc::cutplan::Settings { kerf: 3.0 / 25.4 });
+        let standard = doc.scene().material(ply).unwrap().standard.clone();
+        woodsketch_doc::file::save(doc.scene(), &path).unwrap();
+
+        let mut session = Session::default();
+        assert_eq!(call_tool(&mut session, 1, "open", json!({ "path": path.to_string_lossy() }))["isError"], false);
+        let shelf = json!({ "name": "Shelf", "material": first_material(&session), "size": ["336mm", "313mm", "12mm"], "at": [0, 0, 10] });
+        let added = call_tool(&mut session, 2, "add_part", json!({ "part": shelf }));
+        assert_eq!(added["isError"], false, "{added}");
+
+        let after = crate::load(&path).unwrap();
+        let after = after.scene();
+        assert_eq!(after.materials().next().expect("the plywood").1.standard, standard, "the sizes it is sold in");
+        assert_eq!(after.cut_settings.kerf, 3.0 / 25.4, "and the saw's kerf");
+
+        // And an assistant can say them too, without forgetting the ones it doesn't mention.
+        let thicker = json!({ "material": "Pine Plywood", "stock": { "thicknesses": ["12mm", "21mm"] } });
+        let changed = call_tool(&mut session, 3, "change_stock", thicker);
+        assert_eq!(changed["isError"], false, "{changed}");
+        let after = crate::load(&path).unwrap();
+        let sold = &after.scene().materials().next().expect("the plywood").1.standard;
+        let thick: Vec<f64> = sold.thicknesses.iter().map(|t| (t * 25.4 * 1e6).round() / 1e6).collect();
+        assert_eq!(thick, [12.0, 21.0]);
+        assert_eq!(sold.sheets, standard.sheets);
+        let unknown = call_tool(&mut session, 4, "change_stock", json!({ "material": "Teak", "stock": { "thicknesses": [1] } }));
+        assert!(unknown["isError"] == true && said(&unknown).contains("pine_plywood"), "it names the ones there are: {unknown}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

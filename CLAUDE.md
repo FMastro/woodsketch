@@ -1418,6 +1418,9 @@ OBJ (`doc::obj`, contributed in #26): File > Import OBJ Model reads one in besid
    `render::Sky`, viewport `gray`/`paper`).
    Recipes also take copies, turns, grain, cut, reference faces, `profiles`, angled joints and a
    `called` name; `Recipe::add_part / change_part / remove / remove_joint` edit one piece;
+   `MaterialSpec::stock` (a `StockSpec`: only the lists that differ from what the library or the
+   material's kind starts with, written unrounded so 12 mm doesn't come back as `~ 12 mm`) and
+   `Recipe::kerf` carry what the cut list plans with, and `change_stock` sets the first over MCP.
    `recipe::schema()` (schemars). `doc::recipe_of::from_document` reads any drawing back as a recipe
    (parts at their pre-joint size from `Scene::joint_bases`, copies as copies, notes for what it
    can't say). Every joint function records its sizes (`note_sizes_if_new`), which recipes read

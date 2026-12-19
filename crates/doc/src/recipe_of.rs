@@ -12,12 +12,13 @@ use std::collections::{HashMap, HashSet};
 
 use glam::{DAffine3, DMat3, DVec3};
 
+use crate::cutplan::{Settings, Standard};
 use crate::joinery::JointKind;
 use crate::part::Cut;
 use crate::profile::{Edges, Profile};
 use crate::recipe::{
-    CopySpec, GroupSpec, GuideSpec, JointSpec, Length, MaterialSpec, OutlinePoint, PartSpec, ProfileSpec, Recipe, Reference, Shape, ShapeFace, TagSpec,
-    TemplateSpec, Turn, Turns,
+    CopySpec, GroupSpec, GuideSpec, JointSpec, Length, MaterialSpec, OutlinePoint, PartSpec, ProfileSpec, Recipe, Reference, Shape, ShapeFace, StockSpec,
+    TagSpec, TemplateSpec, Turn, Turns,
 };
 use crate::{DefinitionId, DefinitionKind, Document, InstanceId, MaterialId, MaterialKind, Scene};
 
@@ -154,7 +155,8 @@ impl Reader<'_> {
         name
     }
 
-    /// Every material, matched to the library by name where it is one.
+    /// Every material, matched to the library by name where it is one, with the sizes it is sold
+    /// in where somebody has said their own; and the saw's kerf, which goes with them.
     fn materials(&mut self) {
         let mut ids = HashSet::new();
         for (id, m) in self.scene.materials() {
@@ -169,7 +171,9 @@ impl Reader<'_> {
                 key = format!("{first}_{n}");
                 n += 1;
             }
-            let library = crate::library::LIBRARY.iter().find(|p| p.name == m.name && p.kind == m.kind).map(|p| p.name.to_owned());
+            let library = crate::library::LIBRARY.iter().find(|p| p.name == m.name && p.kind == m.kind);
+            let usual = library.map_or_else(|| Standard::for_kind(m.kind), |p| p.standard());
+            let stock = StockSpec::between(&usual, &m.standard);
             let kind = match m.kind {
                 MaterialKind::SolidWood => "solid wood",
                 MaterialKind::DimensionalLumber => "lumber",
@@ -178,12 +182,14 @@ impl Reader<'_> {
                 MaterialKind::Other => "other",
             };
             let spec = match library {
-                Some(name) => MaterialSpec { id: key.clone(), library: Some(name), ..Default::default() },
-                None => MaterialSpec { id: key.clone(), library: None, name: Some(m.name.clone()), kind: Some(kind.into()), color: Some(m.color) },
+                Some(preset) => MaterialSpec { id: key.clone(), library: Some(preset.name.to_owned()), stock, ..Default::default() },
+                None => MaterialSpec { id: key.clone(), library: None, name: Some(m.name.clone()), kind: Some(kind.into()), color: Some(m.color), stock },
             };
             self.recipe.materials.push(spec);
             self.materials.insert(id, key);
         }
+        let kerf = self.scene.cut_settings.kerf;
+        self.recipe.kerf = (kerf != Settings::default().kerf).then_some(Length::Number(kerf));
     }
 
     /// The instances in a container (at `world`): templates, parts and groups, with copies of one
@@ -1000,6 +1006,36 @@ mod tests {
         assert_eq!(made(&again), made(&doc), "the same drawing again:\n{}", serde_json::to_string_pretty(&recipe).unwrap());
         assert_eq!(doc.scene().bounds(), again.scene().bounds());
         (recipe, notes)
+    }
+
+    /// Sizes set in the Materials panel, on a library material and on one of somebody's own. To
+    /// the last bit, since 12 mm that came back as 11.999 would be shown as `~ 12 mm`.
+    #[test]
+    fn the_sizes_a_material_is_sold_in_and_the_kerf_read_back_exactly() {
+        let mm = |v: f64| v / 25.4;
+        let json = r#"{ "materials": [{ "id": "ply", "library": "Pine Plywood" }, { "id": "birch", "name": "Birch", "kind": "solid wood" }, { "id": "mdf", "library": "MDF" }] }"#;
+        let mut doc = build(&parse(json).unwrap()).unwrap();
+        let ids: Vec<MaterialId> = doc.scene().materials().map(|(id, _)| id).collect();
+        doc.edit_material(ids[0], |m| m.standard.thicknesses = vec![mm(6.0), mm(12.0), mm(18.0)]);
+        doc.edit_material(ids[1], |m| (m.standard.widths, m.standard.lengths) = (Vec::new(), vec![mm(2400.0)]));
+        doc.set_cut_settings(Settings { kerf: mm(2.8) });
+
+        let (recipe, notes) = from_document(&doc);
+        assert!(notes.is_empty(), "{notes:?}");
+        let ply = recipe.materials[0].stock.as_ref().expect("its own sizes");
+        assert!(ply.thicknesses.is_some() && ply.sheets.is_none(), "only what differs: {ply:?}");
+        assert_eq!(recipe.materials[1].stock.as_ref().unwrap().widths, Some(Vec::new()), "a list emptied on purpose stays empty");
+        assert_eq!(recipe.materials[2].stock, None, "nothing to say about a material nobody changed");
+
+        // Through the text of it, as the CLI and a saved recipe go.
+        let again = build(&parse(&serde_json::to_string(&recipe).unwrap()).unwrap()).unwrap_or_else(|e| panic!("{e:?}"));
+        let sold = |doc: &Document| doc.scene().materials().map(|(_, m)| m.standard.clone()).collect::<Vec<_>>();
+        assert_eq!(sold(&again), sold(&doc));
+        assert_eq!(again.scene().cut_settings, doc.scene().cut_settings);
+
+        // A drawing nobody has touched says nothing about either.
+        let plain = from_document(&build(&parse(json).unwrap()).unwrap()).0;
+        assert!(plain.kerf.is_none() && plain.materials.iter().all(|m| m.stock.is_none()));
     }
 
     #[test]
