@@ -211,9 +211,10 @@ so an edit carries that over as it carries the camera and the axes.
    settles the listing's icon for good. Two reviewer holds are expected and are what driving an
    installed program looks like. `docs/CLAUDE-DIRECTORY.md` has the whole submission written out
    to be read first, including the one unresolved question (a `.sh` launcher on Windows).
-5. [1] An edit made through the MCP server keeps the drawing's units. `recipe_of` writes its
-   lengths in inches and says so by saying nothing, so a millimeter drawing opened and edited
-   comes back as one in inches: the same sizes, shown the other way.
+5. [1] A millimeter drawing read back as a recipe is written in millimeters. `recipe_of` writes
+   inches whatever the drawing is in, so `woodsketch-cli recipe` and then `build` gives a drawing
+   in inches (an edit over MCP carries the units across itself), and an assistant reads 12 mm
+   as 0.4724.
 6. [2] Recipes carry the rest of a material: a library one's changed color, whether it has grain,
    and the species it moves like. An edit puts those back to what the library or the name says,
    as it did the stock sizes.

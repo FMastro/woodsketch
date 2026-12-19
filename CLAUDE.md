@@ -933,7 +933,8 @@ add it there; when you finish an item, remove it.
    last at belonged to the app rather than to any drawing and followed you from one into the next.
    A hand-edited view that would show nothing is dropped rather than obeyed
    (`OrbitCamera::is_usable`). An MCP edit rebuilds the drawing from its recipe, which says
-   nothing about cameras, so `mcp::call` carries the view across the rebuild: without that every
+   nothing about cameras, so `mcp::call` carries the view across the rebuild (as it does the
+   drawing's units, the read-back being in inches whatever the drawing is in): without that every
    assistant edit would write the person's own view out of their file, and because a reload keeps
    the camera on screen nobody would see it go until the next time they opened it.
 11. Cut list (done): `doc::cutlist` (parts = visible groups/components with faces, grouped by

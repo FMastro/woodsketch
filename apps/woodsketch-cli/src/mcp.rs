@@ -487,6 +487,13 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
             if let Some(axes) = session.drawing.as_ref().map(Document::axes) {
                 doc.set_axes(axes);
             }
+            // And the units it is measured in: a drawing read back is written in inches whatever
+            // it was drawn in, so the rebuild is in inches too. Put on the drawing alone, since
+            // `Document::set_units` would also change the units this session reads and answers in,
+            // which are the recipe's.
+            if let Some(units) = session.drawing.as_ref().map(|d| d.scene().units) {
+                doc.edit_scene(|scene, _| scene.units = units);
+            }
             // And whether guides, dimensions and text are put away (View > Guides and its two
             // neighbours). Those are saved with the drawing and a recipe says nothing about them
             // either, so a rebuild would show somebody every mark they had just hidden. Carrying
@@ -1194,6 +1201,37 @@ mod tests {
         assert!(said(&rebuilt).contains("`save`"), "and says what to do: {rebuilt}");
         assert_eq!(call_tool(&mut session, 4, "add_part", json!({ "part": { "name": "C", "size": [5, 5, 1] } }))["isError"], false);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), first, "the first project's file is untouched");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A drawing is measured in what its maker chose (View > Units). Reading it back writes its
+    /// lengths in inches, so the rebuild is a drawing in inches, and every edit used to hand
+    /// somebody's millimeter drawing back to them that way.
+    #[test]
+    fn an_edit_leaves_the_drawing_in_its_own_units() {
+        use woodsketch_doc::units::Units;
+        let dir = std::env::temp_dir().join(format!("woodsketch-mcp-units-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let board = recipe::parse(r#"{ "parts": [{ "name": "Side", "size": [30, 12, 0.75] }] }"#).unwrap();
+        // `None` is a drawing from somewhere with no unit of its own, which follows the app.
+        for units in [Some(Units::Millimeters), Some(Units::FeetInches), Some(Units::Inches), None] {
+            let path = dir.join(format!("{units:?}.woodsketch"));
+            let mut doc = recipe::build(&board).unwrap();
+            doc.edit_scene(|scene, _| scene.units = units);
+            woodsketch_doc::file::save(doc.scene(), &path).unwrap();
+            let in_file = || crate::load(&path).unwrap().scene().units;
+            assert_eq!(in_file(), units, "the file says so to begin with");
+
+            let mut session = Session::default();
+            assert_eq!(call_tool(&mut session, 1, "open", json!({ "path": path.to_string_lossy() }))["isError"], false);
+            let shelf = json!({ "name": "Shelf", "size": [10, 5, 0.75], "at": [0, 0, 10] });
+            let added = call_tool(&mut session, 2, "add_part", json!({ "part": shelf }));
+            assert_eq!(added["isError"], false, "{added}");
+            assert_eq!(in_file(), units, "and after an edit");
+            // The session goes on speaking inches, as the recipe it is editing does.
+            assert!(said(&added).contains('"') && !said(&added).contains(" mm"), "{added}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
