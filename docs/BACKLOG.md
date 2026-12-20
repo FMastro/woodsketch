@@ -27,7 +27,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 5 | Agent-ready | 10 | Nothing is packaged for Claude; and an import's bare edges don't survive |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
-| 8 | Importing | 233 | DXF is in, blocks and all; dimensions and text next, then more of what people already have |
+| 8 | Importing | 231 | DXF is in, blocks and all; dimensions and text next, then more of what people already have |
 | 9 | Cut list and materials | 181 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
@@ -38,7 +38,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1407** | |
+| | **All** | **1405** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -371,14 +371,13 @@ check and the build sheets.
     faces alone instead of the whole group; recipe parts that hold other parts would keep it.
 18. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
     come in as one level of groups, not nested ones.
-19. [2] The Start page's Import offers SketchUp models only; OBJ is File > Import OBJ Model.
-20. [2] A SketchUp object locked there comes in unlocked. Which flag bit it is isn't known from
+19. [2] A SketchUp object locked there comes in unlocked. Which flag bit it is isn't known from
     the files read so far, and the clean-room rule means it is worked out from files or not at
     all -- a guessed bit would lock things at random.
-21. [2] A DXF symbol written against a flipped axis (an insert's own 210/220/230) comes in the
+20. [2] A DXF symbol written against a flipped axis (an insert's own 210/220/230) comes in the
     right way round rather than mirrored. Doing it properly means DXF's arbitrary-axis algorithm,
     and every plan drawn the usual way up is unaffected, so it waits for a file that needs it.
-22. [2] Layers named inside a DXF block aren't kept: a block's contents are one group, tagged with
+21. [2] Layers named inside a DXF block aren't kept: a block's contents are one group, tagged with
     the layer the insert is on. That is AutoCAD's own rule for anything drawn on layer 0 in a
     block and wrong for anything drawn on a layer of its own, which would want a group per layer
     inside the component the way the top level already has one.

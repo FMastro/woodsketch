@@ -795,7 +795,7 @@ start-millimeters = Millimeters
 start-open = Open...
 start-open-under = A drawing or a SketchUp model (Ctrl+O)
 start-import = Import...
-start-import-under = A SketchUp model, into the drawing that's open
+start-import-under = A SketchUp or OBJ model, into the drawing that's open
 start-recent = Recent
 start-recent-empty = Drawings you open or save appear here.
 start-forget-recent = Remove { $drawing } from the list
@@ -837,6 +837,7 @@ files-filter-sketchup = SketchUp model (2021 and later)
 files-filter-dxf = CAD drawing
 files-dwg-not-read = WoodSketch can't read .dwg files: the format is undocumented and the libraries that read it can't be used in a program licensed like this one. Open the file in your CAD program and save it as .dxf, which every one of them writes.
 files-filter-obj = OBJ model
+files-filter-models = SketchUp and OBJ models
 files-filter-picture = Picture (PNG or JPEG)
 files-filter-web-page = Web page
 

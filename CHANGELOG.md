@@ -15,6 +15,8 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.16
 
+- **The Start page imports OBJ models too** - its Import card takes an .obj as well as a
+  SketchUp model, so it no longer means going through File > Import OBJ Model.
 - **A hidden edge stays hidden when a line splits it** - a line drawn across a hidden or softened
   edge, such as the seam an imported SketchUp or OBJ model keeps out of sight, brought both halves
   back as drawn lines.
