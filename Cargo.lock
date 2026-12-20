@@ -2056,9 +2056,9 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "libc"
-version = "0.2.190"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce5d3ddc6d3fa000eb1536d85e147bfe31aacaba692ed6a876f95cb7c855be78"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libloading"
@@ -4073,6 +4073,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
+name = "uptime_lib"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4705c6c56914123993ed0cb9fc3bddcc055b73fee7d8691e48b45d0d63546f0b"
+dependencies = [
+ "libc",
+ "thiserror 2.0.21",
+ "windows",
+]
+
+[[package]]
 name = "ureq"
 version = "3.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5060,7 +5071,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "woodsketch"
-version = "0.2.17"
+version = "0.2.18"
 dependencies = [
  "eframe",
  "env_logger",
@@ -5078,7 +5089,7 @@ dependencies = [
 
 [[package]]
 name = "woodsketch-cli"
-version = "0.2.17"
+version = "0.2.18"
 dependencies = [
  "glam",
  "png",
@@ -5093,7 +5104,7 @@ dependencies = [
 
 [[package]]
 name = "woodsketch-doc"
-version = "0.2.17"
+version = "0.2.18"
 dependencies = [
  "base64",
  "earcut",
@@ -5104,13 +5115,14 @@ dependencies = [
  "serde",
  "serde_json",
  "skrifa",
+ "uptime_lib",
  "woodsketch-view",
  "zip 9.0.4",
 ]
 
 [[package]]
 name = "woodsketch-i18n"
-version = "0.2.17"
+version = "0.2.18"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -5120,7 +5132,7 @@ dependencies = [
 
 [[package]]
 name = "woodsketch-render"
-version = "0.2.17"
+version = "0.2.18"
 dependencies = [
  "bytemuck",
  "glam",
@@ -5131,7 +5143,7 @@ dependencies = [
 
 [[package]]
 name = "woodsketch-tools"
-version = "0.2.17"
+version = "0.2.18"
 dependencies = [
  "glam",
  "woodsketch-doc",
@@ -5141,7 +5153,7 @@ dependencies = [
 
 [[package]]
 name = "woodsketch-ui-egui"
-version = "0.2.17"
+version = "0.2.18"
 dependencies = [
  "eframe",
  "egui",
@@ -5167,7 +5179,7 @@ dependencies = [
 
 [[package]]
 name = "woodsketch-view"
-version = "0.2.17"
+version = "0.2.18"
 dependencies = [
  "glam",
  "serde",

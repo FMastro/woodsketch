@@ -36,6 +36,22 @@
 //! the plug a minute later is counted wrongly -- and it is a cheap one to get wrong: the cost of
 //! a strike is the next run starting on another backend and saying so.
 //!
+//! **And now the machine is asked, because the frame count was only ever standing in for the
+//! question.** What the count is really being used to guess at is whether the computer went down
+//! underneath the app, and a machine will say: each run writes how long it had been up and what
+//! the clock said at that moment ([`Awake`]), and the next run compares its own pair. Within one
+//! boot the two advance together second for second, so whatever wall time the uptime did not
+//! account for is time the machine was off. Where it was off, the stop is a shutdown; where it
+//! was up the whole time, the app went down while the computer carried on around it and that is
+//! the backend's doing whatever the frame count says -- which is the shape of #44, sixty thousand
+//! frames and then nothing.
+//!
+//! The two answers are not used symmetrically, and [`Tried::quiet_stop_counts`] is where that is
+//! written down: a known stayed-up adds a strike the count could never have found, and a known
+//! went-down takes none away, because "the machine went down" also fits a driver that took the
+//! app down and a user who rebooted to mend it. Where the machine won't say -- an older note, or
+//! an uptime that can't be read -- everything is exactly as it was.
+//!
 //! A new version of WoodSketch gives the preferred backend one more go. It brings a new wgpu
 //! with it, and nobody should be left on a fall-back for ever by a bug that has since been fixed
 //! elsewhere.
@@ -105,6 +121,15 @@ pub struct Tried {
     /// had already written. Set by the *next* run, which is the first thing in a position to know
     /// it -- the run itself, by definition, wrote nothing on its way out.
     pub stopped: bool,
+    /// Whether the machine stayed up across a [`stopped`](Self::stopped) run, where that can be
+    /// told: see [`Awake::still_up`]. Written by the next run beside `stopped` and for the same
+    /// reason -- that run is the first thing holding both pairs -- so it means nothing on its own
+    /// and is written on the `stopped` line.
+    pub stayed_up: Option<bool>,
+    /// How long the machine had been up when this run started, and the clock at that moment.
+    /// Written once, as the run starts. It is what the *next* run compares its own against to
+    /// answer [`stayed_up`](Self::stayed_up).
+    pub awake: Option<Awake>,
     /// How many times each backend has gone wrong, carried from run to run and across versions.
     /// Two is enough: see the rule at the top of this file. Kept as a list rather than a map so
     /// that the note is written and read in a fixed order and two runs never disagree about it.
@@ -127,10 +152,87 @@ const CRASHED: &str = "crashed: ";
 /// [`STRIKES`]: it carries no value of its own, so the mark is the whole line.
 const STOPPED: &str = "stopped";
 
+/// What a [`STOPPED`] line says about the machine, where it says anything: see [`Awake`].
+const UP: &str = "up";
+/// The other answer to [`UP`].
+const DOWN: &str = "down";
+
+/// The line that carries [`Awake`], marked for the same reason as [`STRIKES`].
+const AWAKE: &str = "awake: ";
+
+/// How long the machine had been up when a run started, beside the clock at that same moment.
+///
+/// It is kept as the pair rather than as the moment the machine booted, because a boot time is
+/// `clock - machine` and both of those move: the clock is corrected over the network, and on
+/// Windows the uptime stops while the machine sleeps. Two runs of the one boot can therefore
+/// work out boot times a long way apart, while the *pair* can be compared exactly -- within a
+/// boot the two grow together second for second, and that is the whole of the test
+/// ([`Awake::still_up`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Awake {
+    /// Seconds the machine had been up.
+    pub machine: u64,
+    /// Unix seconds on the clock at the same moment.
+    pub clock: u64,
+}
+
+/// How far the two may disagree before the machine is taken to have been off. The pair is read on
+/// the one machine both times, so within a boot they grow together to the second; this is for a
+/// clock corrected between the two runs, and it is well under the time any machine takes to go
+/// down and come back up.
+const SLACK: u64 = 60;
+
+impl Awake {
+    /// This moment. `None` where the machine won't say how long it has been up, which leaves
+    /// every judgement below exactly where it was before any of this existed.
+    pub fn now() -> Option<Self> {
+        let machine = uptime_lib::get().ok()?.as_secs();
+        let clock = std::time::SystemTime::now().duration_since(std::time::SystemTime::UNIX_EPOCH).ok()?.as_secs();
+        Some(Self { machine, clock })
+    }
+
+    /// Whether the machine stayed up for the whole gap between the run that wrote `self` and the
+    /// run that read it, whose own pair is `now`. `None` where it cannot be told.
+    ///
+    /// Within one boot the uptime and the clock advance together, so the machine was off for
+    /// whatever wall time the uptime didn't account for. Two things are deliberately not guessed
+    /// at: a clock that has gone backwards says nothing at all, and an uptime that has gone
+    /// backwards can only be a restart, since uptime cannot fall inside a boot.
+    pub fn still_up(self, now: Self) -> Option<bool> {
+        // Working from a clock that ran backwards would answer "stayed up" for a machine that had
+        // been off, which is the direction that writes a strike.
+        let by_the_clock = now.clock.checked_sub(self.clock)?;
+        let Some(awake) = now.machine.checked_sub(self.machine) else { return Some(false) };
+        Some(by_the_clock.saturating_sub(awake) <= SLACK)
+    }
+
+    /// As saved: the two numbers, in that order.
+    fn to_text(self) -> String {
+        format!("{} {}", self.machine, self.clock)
+    }
+
+    fn from_text(said: &str) -> Option<Self> {
+        let (machine, clock) = said.trim().split_once(' ')?;
+        Some(Self { machine: machine.trim().parse().ok()?, clock: clock.trim().parse().ok()? })
+    }
+}
+
 impl Tried {
-    /// The note a run starts with: this backend, this version, nothing drawn yet.
-    pub fn starting(backend: &str, version: &str) -> Self {
-        Self { backend: backend.to_owned(), version: version.to_owned(), frames: 0, trouble: None, crashed: None, stopped: false, strikes: Vec::new() }
+    /// The note a run starts with: this backend, this version, nothing drawn yet, and how long
+    /// the machine had been up as it began ([`Awake::now`], handed in rather than read here so
+    /// that a test can say what moment it is).
+    pub fn starting(backend: &str, version: &str, awake: Option<Awake>) -> Self {
+        Self {
+            backend: backend.to_owned(),
+            version: version.to_owned(),
+            frames: 0,
+            trouble: None,
+            crashed: None,
+            stopped: false,
+            stayed_up: None,
+            awake,
+            strikes: Vec::new(),
+        }
     }
 
     /// The strike table the next run should carry: this one's, with the backend of a run that
@@ -153,11 +255,16 @@ impl Tried {
         strikes.iter().any(|(named, count)| named == backend && *count >= ENOUGH)
     }
 
-    /// As saved: the backend, the version, the frames, the strike table where there is one, the
-    /// panic that ended the run where one did, a mark where it stopped without saying why, then
-    /// anything the card said.
+    /// As saved: the backend, the version, the frames, how long the machine had been up where
+    /// that is known, the strike table where there is one, the panic that ended the run where one
+    /// did, a mark where it stopped without saying why, then anything the card said.
     pub fn to_text(&self) -> String {
         let mut text = format!("{}\n{}\n{}\n", self.backend, self.version, self.frames);
+        if let Some(awake) = &self.awake {
+            text.push_str(AWAKE);
+            text.push_str(&awake.to_text());
+            text.push('\n');
+        }
         if !self.strikes.is_empty() {
             let said: Vec<String> = self.strikes.iter().map(|(backend, count)| format!("{backend}={count}")).collect();
             text.push_str(STRIKES);
@@ -172,6 +279,13 @@ impl Tried {
         }
         if self.stopped {
             text.push_str(STOPPED);
+            // The machine's answer rides this line rather than taking one of its own: it is only
+            // ever written at the same moment as the mark and says nothing without it.
+            match self.stayed_up {
+                Some(true) => text.push_str(&format!(": {UP}")),
+                Some(false) => text.push_str(&format!(": {DOWN}")),
+                None => {}
+            }
             text.push('\n');
         }
         if let Some(trouble) = &self.trouble {
@@ -185,6 +299,15 @@ impl Tried {
         let backend = lines.next()?.trim().to_owned();
         let version = lines.next()?.trim().to_owned();
         let frames = lines.next()?.trim().parse().ok()?;
+        // Only when it is marked as one, as with every line below: a note written before this
+        // existed has the driver's own words here instead, and everybody has one of those on disk.
+        // Consumed whenever the mark is there, even where the numbers behind it don't read, so a
+        // line this wrote can never be taken for something the card said.
+        let mut awake = None;
+        if let Some(said) = lines.peek().and_then(|l| l.trim().strip_prefix(AWAKE)).map(str::to_owned) {
+            lines.next();
+            awake = Awake::from_text(&said);
+        }
         // Only when it is marked as one: in a note written before strikes existed this line is
         // the first line of what the driver said, and everybody has one of those on disk.
         let mut strikes = Vec::new();
@@ -207,9 +330,26 @@ impl Tried {
         // Same again, and the reason the mark carries no value: the tail below it is the driver's
         // own words, which could be any line at all, so a bare `stopped` has to be looked for in
         // the one place it is ever written rather than anywhere in the note.
-        let stopped = lines.peek().is_some_and(|l| l.trim() == STOPPED);
-        if stopped {
-            lines.next();
+        // The mark alone in a note written before the machine was asked about, and `stopped: up`
+        // or `stopped: down` in one written since. Anything else after the word is the card's,
+        // and is left where it was: the tail below is the driver's own words and could be any
+        // line at all, so this has to be strict about what it takes.
+        let mut stopped = false;
+        let mut stayed_up = None;
+        if let Some(rest) = lines.peek().and_then(|l| l.trim().strip_prefix(STOPPED)).map(str::to_owned) {
+            let said = rest.trim();
+            if said.is_empty() {
+                stopped = true;
+                lines.next();
+            } else if let Some(answer) = said.strip_prefix(':') {
+                stopped = true;
+                stayed_up = match answer.trim() {
+                    UP => Some(true),
+                    DOWN => Some(false),
+                    _ => None,
+                };
+                lines.next();
+            }
         }
         let trouble = lines.collect::<Vec<_>>().join("\n").trim().to_owned();
         Some(Self {
@@ -219,6 +359,8 @@ impl Tried {
             trouble: (!trouble.is_empty()).then_some(trouble),
             crashed: crashed.filter(|said| !said.is_empty()),
             stopped,
+            stayed_up,
+            awake,
             strikes,
         })
     }
@@ -235,13 +377,28 @@ impl Tried {
     /// graphics stack took it down, or it stopped without saying why while it had barely started.
     /// See the rule at the top of this file for why all four.
     pub fn failed(&self) -> bool {
-        self.frames < DREW_AFTER || self.trouble.is_some() || self.crashed.is_some() || self.stopped_early()
+        self.frames < DREW_AFTER || self.trouble.is_some() || self.crashed.is_some() || self.quiet_stop_counts()
     }
 
-    /// Whether this run stopped without saying why early enough for that to say something about
-    /// the backend rather than about somebody's power switch: see the rule at the top of the file.
-    fn stopped_early(&self) -> bool {
-        self.stopped && self.frames <= STOPPED_BY
+    /// Whether this run's quiet stop says something about the backend rather than about somebody's
+    /// power switch: see the rule at the top of the file.
+    ///
+    /// Two things answer it, and they are deliberately not used symmetrically.
+    ///
+    /// Where the machine is known to have stayed up across the gap ([`Awake::still_up`]), the app
+    /// went down while the computer carried on around it, and that is the backend's doing however
+    /// long it had been drawing. This is the case the frame count cannot see at all: a run of
+    /// sixty thousand frames that then stopped (#44) reads to the count as somebody shutting down
+    /// at the end of the day, which is exactly what it usually is and occasionally isn't.
+    ///
+    /// The other direction takes no strike away. "The machine went down" also covers a driver
+    /// that took the app down and somebody who rebooted to mend it, and on Windows it covers a
+    /// laptop that slept, the uptime there stopping while it sleeps. So the answer that is
+    /// conclusive adds, and the answer that isn't leaves [`STOPPED_BY`] to judge as before: a
+    /// strike not written leaves somebody meeting the same crash, where one written in error
+    /// costs a single slower backend and says so in the status bar.
+    fn quiet_stop_counts(&self) -> bool {
+        self.stopped && (self.stayed_up == Some(true) || self.frames <= STOPPED_BY)
     }
 }
 
@@ -336,6 +493,13 @@ mod tests {
 
     const WINDOWS: [&str; 3] = [VULKAN, DX12, GL];
 
+    /// A note as a run starts, from a machine that won't say how long it has been up. That is
+    /// what every test below was written against and what the judgement falls back to, so it is
+    /// the default here and the machine's answer is put in by hand where a test is about it.
+    fn starting(backend: &str, version: &str) -> Tried {
+        Tried::starting(backend, version, None)
+    }
+
     /// With nothing to go on, the preferred backend is tried first and the others stand behind it.
     #[test]
     fn the_first_run_tries_the_best_backend_first() {
@@ -347,7 +511,7 @@ mod tests {
     #[test]
     fn a_backend_that_fails_twice_is_left_alone_for_good() {
         // 0.1.75, Vulkan, the card complains.
-        let bad = Tried { trouble: Some("Validation Error".to_owned()), frames: 600, ..Tried::starting(VULKAN, "0.1.75") };
+        let bad = Tried { trouble: Some("Validation Error".to_owned()), frames: 600, ..starting(VULKAN, "0.1.75") };
         // Same version: step off it, as it always did.
         let next = start(&WINDOWS, Some(&bad), "0.1.75");
         assert_eq!(next, Start { order: vec![DX12, GL, VULKAN], after: Some(VULKAN.to_owned()) });
@@ -355,10 +519,10 @@ mod tests {
         let strikes = Tried::carried(Some(&bad));
         assert_eq!(strikes, vec![(VULKAN.to_owned(), 1)]);
         // 0.1.76 arrives. One more go, because a new version brings a new wgpu.
-        let dx = Tried { frames: 4_000, strikes: strikes.clone(), ..Tried::starting(DX12, "0.1.75") };
+        let dx = Tried { frames: 4_000, strikes: strikes.clone(), ..starting(DX12, "0.1.75") };
         assert_eq!(start(&WINDOWS, Some(&dx), "0.1.76"), Start { order: vec![VULKAN, DX12, GL], after: None });
         // And it goes wrong again, on the new version. That is the second strike.
-        let again = Tried { trouble: Some("Validation Error".to_owned()), frames: 600, strikes, ..Tried::starting(VULKAN, "0.1.76") };
+        let again = Tried { trouble: Some("Validation Error".to_owned()), frames: 600, strikes, ..starting(VULKAN, "0.1.76") };
         assert_eq!(Tried::carried(Some(&again)), vec![(VULKAN.to_owned(), 2)]);
         // So it is not offered again -- and 0.1.77, a new version, doesn't bring it back.
         assert_eq!(start(&WINDOWS, Some(&again), "0.1.76"), Start { order: vec![DX12, GL], after: Some(VULKAN.to_owned()) });
@@ -369,7 +533,7 @@ mod tests {
     /// saying no, so nothing is held against it.
     #[test]
     fn a_backend_that_went_wrong_once_and_then_drew_is_forgiven() {
-        let drew = Tried { frames: 9_000, strikes: vec![(VULKAN.to_owned(), 1)], ..Tried::starting(VULKAN, "0.1.75") };
+        let drew = Tried { frames: 9_000, strikes: vec![(VULKAN.to_owned(), 1)], ..starting(VULKAN, "0.1.75") };
         assert_eq!(Tried::carried(Some(&drew)), vec![(VULKAN.to_owned(), 1)], "the count stands, but doesn't grow");
         assert_eq!(start(&WINDOWS, Some(&drew), "0.1.75"), Start { order: vec![VULKAN, DX12, GL], after: None });
         // Which is the difference that matters: one more bad run would settle it, a good one won't.
@@ -381,7 +545,7 @@ mod tests {
     #[test]
     fn with_everything_struck_out_the_whole_list_is_tried_again() {
         let strikes = WINDOWS.iter().map(|backend| ((*backend).to_owned(), 2)).collect();
-        let spent = Tried { frames: 9_000, strikes, ..Tried::starting(GL, "0.1.75") };
+        let spent = Tried { frames: 9_000, strikes, ..starting(GL, "0.1.75") };
         assert_eq!(start(&WINDOWS, Some(&spent), "0.1.75"), Start { order: vec![GL, VULKAN, DX12], after: None });
     }
 
@@ -396,7 +560,7 @@ mod tests {
                     .to_owned(),
             ),
             strikes: vec![(VULKAN.to_owned(), 2), (GL.to_owned(), 1)],
-            ..Tried::starting(DX12, "0.1.76")
+            ..starting(DX12, "0.1.76")
         };
         assert_eq!(Tried::from_text(&note.to_text()), Some(note.clone()));
         // And what the card said is still whole, under the strikes rather than mixed into them.
@@ -445,7 +609,7 @@ mod tests {
             trouble: Some("Validation Error".to_owned()),
             crashed: Some("called `Result::unwrap()` on an `Err` value: Lost".to_owned()),
             strikes: vec![(VULKAN.to_owned(), 1)],
-            ..Tried::starting(DX12, "0.2.13")
+            ..starting(DX12, "0.2.13")
         };
         assert_eq!(Tried::from_text(&note.to_text()), Some(note.clone()));
         assert!(note.failed());
@@ -482,10 +646,10 @@ Validation Error
     /// A backend that worked is kept -- which is every machine where nothing is wrong.
     #[test]
     fn a_backend_that_drew_is_kept() {
-        let drew = Tried { frames: 240, ..Tried::starting(VULKAN, "0.1.75") };
+        let drew = Tried { frames: 240, ..starting(VULKAN, "0.1.75") };
         assert_eq!(start(&WINDOWS, Some(&drew), "0.1.75"), Start { order: vec![VULKAN, DX12, GL], after: None });
         // And so is one that isn't the preferred one: the fall-back doesn't un-fall-back itself.
-        let drew = Tried { frames: 240, ..Tried::starting(DX12, "0.1.75") };
+        let drew = Tried { frames: 240, ..starting(DX12, "0.1.75") };
         assert_eq!(start(&WINDOWS, Some(&drew), "0.1.75"), Start { order: vec![DX12, GL, VULKAN], after: None });
     }
 
@@ -493,10 +657,10 @@ Validation Error
     #[test]
     fn a_backend_that_went_wrong_is_stepped_off() {
         // It started but never drew: whatever it was, it wasn't a working window.
-        let never_drew = Tried::starting(VULKAN, "0.1.75");
+        let never_drew = starting(VULKAN, "0.1.75");
         assert_eq!(start(&WINDOWS, Some(&never_drew), "0.1.75"), Start { order: vec![DX12, GL, VULKAN], after: Some(VULKAN.to_owned()) });
         // It drew, and then the card complained -- #13 itself, where the window went away.
-        let complained = Tried { frames: 1_200, trouble: Some("Validation Error".to_owned()), ..Tried::starting(VULKAN, "0.1.75") };
+        let complained = Tried { frames: 1_200, trouble: Some("Validation Error".to_owned()), ..starting(VULKAN, "0.1.75") };
         assert_eq!(start(&WINDOWS, Some(&complained), "0.1.75"), Start { order: vec![DX12, GL, VULKAN], after: Some(VULKAN.to_owned()) });
         // It drew, and then the graphics stack took it down -- #35, a lost device unwrapped
         // inside wgpu-core, which the card's own error handler never hears about. This is the
@@ -504,25 +668,25 @@ Validation Error
         let panicked = Tried {
             frames: 4_000,
             crashed: Some("called `Result::unwrap()` on an `Err` value: Lost at wgpu-core-30.0.1/src/device/queue.rs:503:22".to_owned()),
-            ..Tried::starting(DX12, "0.1.75")
+            ..starting(DX12, "0.1.75")
         };
         assert_eq!(start(&WINDOWS, Some(&panicked), "0.1.75"), Start { order: vec![GL, VULKAN, DX12], after: Some(DX12.to_owned()) });
         // It drew for a few seconds and then went without a word -- #38, an Intel Iris Xe on
         // Vulkan. No panic to read and nothing from the card, so the only things known are the
         // note it had already written and that it never said goodbye.
-        let went = Tried { frames: 600, stopped: true, ..Tried::starting(VULKAN, "0.1.75") };
+        let went = Tried { frames: 600, stopped: true, ..starting(VULKAN, "0.1.75") };
         assert_eq!(start(&WINDOWS, Some(&went), "0.1.75"), Start { order: vec![DX12, GL, VULKAN], after: Some(VULKAN.to_owned()) });
         // One frame is not a working window either: a driver can take the app down presenting it.
-        let mut counting = Tried::starting(VULKAN, "0.1.75");
+        let mut counting = starting(VULKAN, "0.1.75");
         assert!(!counting.drew() && counting.failed(), "one frame proves nothing");
         assert!(counting.drew(), "the frame after it is the moment it counts as working");
         assert!(!counting.failed());
         assert!(!counting.drew(), "and not every frame after it");
         // Then at milestones, so a long run's note says roughly how long it ran.
-        let mut long = Tried { frames: 59, ..Tried::starting(VULKAN, "0.1.75") };
+        let mut long = Tried { frames: 59, ..starting(VULKAN, "0.1.75") };
         assert!(long.drew(), "60 frames is a milestone");
         assert!(!long.drew() && !long.drew(), "and the frames after it are not");
-        let mut hours = Tried { frames: 599_999, ..Tried::starting(VULKAN, "0.1.75") };
+        let mut hours = Tried { frames: 599_999, ..starting(VULKAN, "0.1.75") };
         assert!(hours.drew(), "600,000 frames is the last milestone");
         assert_eq!(SAVE_AT.iter().filter(|n| **n > DREW_AFTER).count(), 5, "five writes after the proof of life, whatever the run does");
     }
@@ -538,12 +702,12 @@ Validation Error
     fn only_a_quiet_stop_early_on_is_the_backends_fault() {
         // #36 (an M1 Pro on Metal) and #38 (an Intel Iris Xe on Vulkan): ten to a hundred seconds.
         for frames in [0, 1, 2, 60, 600] {
-            let early = Tried { frames, stopped: true, ..Tried::starting(VULKAN, "0.2.13") };
+            let early = Tried { frames, stopped: true, ..starting(VULKAN, "0.2.13") };
             assert!(early.failed(), "a quiet stop at {frames} frames is early enough to count");
         }
         // #33 (a quarter of an hour), #31 and #42 (sixteen minutes to nearly three hours).
         for frames in [6_000, 60_000, 599_999] {
-            let late = Tried { frames, stopped: true, ..Tried::starting(VULKAN, "0.2.13") };
+            let late = Tried { frames, stopped: true, ..starting(VULKAN, "0.2.13") };
             assert!(!late.failed(), "a quiet stop at {frames} frames says nothing about the backend");
             assert!(Tried::carried(Some(&late)).is_empty(), "and writes no strike");
         }
@@ -553,15 +717,120 @@ Validation Error
         assert_eq!(STOPPED_BY, 600);
         // And a run that ended properly is not a quiet stop however short it was: closing the app
         // after ten seconds is a thing people do, and nothing about it is the graphics' doing.
-        let shut = Tried { frames: 600, ..Tried::starting(VULKAN, "0.2.13") };
+        let shut = Tried { frames: 600, ..starting(VULKAN, "0.2.13") };
         assert!(!shut.failed(), "it said goodbye, so there is nothing to explain");
+    }
+
+    /// The pair, read on one machine at two moments, says whether it was off in between. These
+    /// are the numbers: within a boot the uptime and the clock advance together, so whatever wall
+    /// time the uptime didn't account for is time the machine spent off.
+    #[test]
+    fn the_machine_says_whether_it_stayed_up() {
+        let hour = Awake { machine: 3_600, clock: 1_700_000_000 };
+        // Five minutes later, by both of them: the machine was up the whole way.
+        assert_eq!(hour.still_up(Awake { machine: 3_900, clock: 1_700_000_300 }), Some(true));
+        // Uptime cannot fall inside a boot, so this is a restart and needs no arithmetic.
+        let long = Awake { machine: 10_000, clock: 1_700_000_000 };
+        assert_eq!(long.still_up(Awake { machine: 42, clock: 1_700_003_000 }), Some(false));
+        // And a restart where the dead run had itself only just started, so the uptime is higher
+        // than it was and still nothing like the hour of wall time that went by: off for 3,540s.
+        let just_started = Awake { machine: 100, clock: 1_700_000_000 };
+        assert_eq!(just_started.still_up(Awake { machine: 160, clock: 1_700_003_600 }), Some(false));
+        // A clock corrected over the network between the two runs is not the machine going off.
+        let nudged = Awake { machine: 1_000, clock: 1_700_000_000 };
+        assert_eq!(nudged.still_up(Awake { machine: 1_300, clock: 1_700_000_330 }), Some(true), "30s of skew over 300s is skew");
+        assert_eq!(nudged.still_up(Awake { machine: 1_300, clock: 1_700_000_361 }), Some(false), "61s is past the slack");
+        assert_eq!(SLACK, 60);
+        // A clock that ran backwards says nothing, and saying nothing is the safe answer: working
+        // from it would call a machine that had been off "up", which is what writes a strike.
+        let ahead = Awake { machine: 100, clock: 1_700_000_500 };
+        assert_eq!(ahead.still_up(Awake { machine: 400, clock: 1_700_000_000 }), None);
+    }
+
+    /// #44, and the whole reason the machine is asked: an AMD Radeon that drew sixty thousand
+    /// frames and then stopped. The frame count reads that as somebody shutting down at the end
+    /// of the day. Where the computer demonstrably stayed on, it is nothing of the kind.
+    #[test]
+    fn a_long_run_counts_where_the_machine_stayed_up() {
+        let stayed_up = Tried { frames: 60_000, stopped: true, stayed_up: Some(true), ..starting(VULKAN, "0.2.17") };
+        assert!(stayed_up.failed(), "the computer carried on and the app didn't, whatever the count says");
+        assert_eq!(Tried::carried(Some(&stayed_up)), vec![(VULKAN.to_owned(), 1)], "and the strike is written");
+        // Which is the only thing that changed. Both of the other answers leave the count to judge
+        // it exactly as it did before, and the count says a three-hour run says nothing.
+        for machine in [Some(false), None] {
+            let long = Tried { frames: 60_000, stopped: true, stayed_up: machine, ..starting(VULKAN, "0.2.17") };
+            assert!(!long.failed(), "with the machine answering {machine:?} the frame count still decides");
+            assert!(Tried::carried(Some(&long)).is_empty());
+        }
+    }
+
+    /// The two answers are not used symmetrically, and this is the half that is easy to get wrong:
+    /// "the machine went down" also fits a driver that took the app down and somebody who rebooted
+    /// to mend it, so it must not be able to take away a strike the frame count had written.
+    #[test]
+    fn the_machine_going_down_takes_no_strike_away() {
+        for machine in [Some(true), Some(false), None] {
+            for frames in [0, 2, 600] {
+                let early = Tried { frames, stopped: true, stayed_up: machine, ..starting(DX12, "0.2.17") };
+                assert!(early.failed(), "a stop at {frames} frames counts whatever the machine says ({machine:?})");
+            }
+        }
+    }
+
+    /// What the machine said travels in the note, because the run that died wrote nothing and the
+    /// run that asked has to leave the answer somewhere the run after it can read.
+    #[test]
+    fn what_the_machine_said_reads_back_as_it_was_written() {
+        for machine in [Some(true), Some(false), None] {
+            let note = Tried {
+                frames: 60_000,
+                stopped: true,
+                stayed_up: machine,
+                awake: Some(Awake { machine: 7_200, clock: 1_700_000_000 }),
+                strikes: vec![(VULKAN.to_owned(), 1)],
+                ..starting(DX12, "0.2.17")
+            };
+            assert_eq!(Tried::from_text(&note.to_text()), Some(note.clone()), "with the machine answering {machine:?}");
+        }
+        // The answer rides the mark's own line, and the pair sits above the strikes.
+        let said =
+            Tried { frames: 600, stopped: true, stayed_up: Some(true), awake: Some(Awake { machine: 61, clock: 1_700_000_061 }), ..starting(GL, "0.2.17") }
+                .to_text();
+        assert!(said.contains("awake: 61 1700000061\n"), "the pair, in the order it is read: {said}");
+        assert!(said.contains("stopped: up\n"), "and the mark carries the answer: {said}");
+    }
+
+    /// Every note on every machine was written before any of this existed, and reads the same.
+    #[test]
+    fn a_note_from_before_the_machine_was_asked_still_reads_as_itself() {
+        let old = "dx12
+0.2.16
+60000
+stopped
+";
+        let read = Tried::from_text(old).expect("reads");
+        assert!(read.stopped, "the bare mark is still the mark");
+        assert_eq!(read.stayed_up, None, "and says nothing about the machine");
+        assert_eq!(read.awake, None);
+        assert_eq!(read.trouble, None, "the mark is not read as something the card said");
+        assert!(!read.failed(), "so it is judged by the frame count, exactly as it was");
+        // And the driver still gets the last word: a line of its own beginning with the word is
+        // not the mark, which is what keeps the tail below the mark the card's and nothing else.
+        let driver = "vulkan
+0.2.16
+600
+stopped responding after a device reset
+";
+        let read = Tried::from_text(driver).expect("reads");
+        assert!(!read.stopped, "what the card said is not a mark");
+        assert_eq!(read.trouble.as_deref(), Some("stopped responding after a device reset"));
     }
 
     /// The mark goes through the note and comes back, and a note written before it existed does
     /// not read its driver's words as one.
     #[test]
     fn a_quiet_stop_reads_back_as_it_was_written() {
-        let note = Tried { frames: 600, stopped: true, strikes: vec![(VULKAN.to_owned(), 1)], ..Tried::starting(METAL, "0.2.13") };
+        let note = Tried { frames: 600, stopped: true, strikes: vec![(VULKAN.to_owned(), 1)], ..starting(METAL, "0.2.13") };
         assert_eq!(Tried::from_text(&note.to_text()), Some(note.clone()));
         // All four at once, since a run can go wrong more than one way and the note has to carry
         // every part of it in a fixed order.
@@ -571,7 +840,7 @@ Validation Error
             crashed: Some("called `Result::unwrap()` on an `Err` value: Lost at wgpu-core-30.0.1/src/device/queue.rs:503:22".to_owned()),
             stopped: true,
             strikes: vec![(VULKAN.to_owned(), 1)],
-            ..Tried::starting(DX12, "0.2.13")
+            ..starting(DX12, "0.2.13")
         };
         assert_eq!(Tried::from_text(&every.to_text()), Some(every));
         // A driver that happens to have said the word is still the driver talking: the mark is
@@ -589,7 +858,7 @@ the device stopped responding
     /// Nothing works: round the list rather than stuck on the last of it.
     #[test]
     fn the_list_comes_round_again() {
-        let last_one_failed = Tried::starting(GL, "0.1.75");
+        let last_one_failed = starting(GL, "0.1.75");
         assert_eq!(start(&WINDOWS, Some(&last_one_failed), "0.1.75"), Start { order: vec![VULKAN, DX12, GL], after: Some(GL.to_owned()) });
     }
 
@@ -597,14 +866,14 @@ the device stopped responding
     /// on OpenGL for ever by a driver bug someone else has since fixed.
     #[test]
     fn a_new_version_starts_from_the_top_again() {
-        let failed = Tried { trouble: Some("Device lost".to_owned()), ..Tried::starting(VULKAN, "0.1.74") };
+        let failed = Tried { trouble: Some("Device lost".to_owned()), ..starting(VULKAN, "0.1.74") };
         assert_eq!(start(&WINDOWS, Some(&failed), "0.1.75"), Start { order: vec![VULKAN, DX12, GL], after: None });
     }
 
     /// A backend nobody offers here says nothing about the ones that are offered.
     #[test]
     fn a_backend_that_isnt_on_the_list_is_no_guide() {
-        let elsewhere = Tried::starting(METAL, "0.1.75");
+        let elsewhere = starting(METAL, "0.1.75");
         assert_eq!(start(&WINDOWS, Some(&elsewhere), "0.1.75"), Start { order: vec![VULKAN, DX12, GL], after: None });
         // One backend to try, and it failed: there is nowhere else to go, so it is tried again.
         let only = [METAL];
@@ -614,9 +883,9 @@ the device stopped responding
     /// The note survives being written down, complaint and all.
     #[test]
     fn a_note_reads_back_as_it_was_written() {
-        let plain = Tried { frames: 90, ..Tried::starting(DX12, "0.1.75") };
+        let plain = Tried { frames: 90, ..starting(DX12, "0.1.75") };
         assert_eq!(Tried::from_text(&plain.to_text()), Some(plain));
-        let complained = Tried { frames: 3, trouble: Some("Validation Error\nIn Surface::configure".to_owned()), ..Tried::starting(VULKAN, "0.1.75") };
+        let complained = Tried { frames: 3, trouble: Some("Validation Error\nIn Surface::configure".to_owned()), ..starting(VULKAN, "0.1.75") };
         assert_eq!(Tried::from_text(&complained.to_text()), Some(complained));
         // Half a file, or none, is no note at all rather than a wrong one.
         assert_eq!(Tried::from_text("vulkan\n0.1.75"), None);

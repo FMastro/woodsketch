@@ -148,6 +148,20 @@ fn once(version: &str, before: Option<&woodsketch_doc::graphics::Tried>) -> Stri
         "{quiet}
 It was drawing with {drawing} and {how_far}."
     );
+    // What the machine itself said about the gap (`graphics::Awake`). Only where it said
+    // something: with no answer this line is left out rather than hedged, which is how every
+    // report written before the machine was asked still reads.
+    match tried.stayed_up {
+        Some(true) => said.push_str(
+            "
+The computer stayed on either side of it, so WoodSketch went down on its own.",
+        ),
+        Some(false) => said.push_str(
+            "
+The computer went off at some point since, so this may have been a shutdown rather than a fault.",
+        ),
+        None => {}
+    }
     if let Some(trouble) = &tried.trouble {
         said.push_str(
             "
@@ -233,7 +247,7 @@ mod tests {
         // It never drew: it went while the graphics were starting up. This is the case the
         // backend fall-back acts on, and the one the reports from Intel integrated graphics look
         // like.
-        let never = Tried::starting(woodsketch_doc::graphics::VULKAN, version);
+        let never = Tried::starting(woodsketch_doc::graphics::VULKAN, version, None);
         let said = once(version, Some(&never));
         assert_eq!(
             said.lines().next().unwrap(),
@@ -244,20 +258,42 @@ mod tests {
         assert!(said.contains("never drew a frame"), "{said}");
 
         // Two frames: it got going and then went almost at once.
-        let early = Tried { frames: 2, ..Tried::starting(woodsketch_doc::graphics::VULKAN, version) };
+        let early = Tried { frames: 2, ..Tried::starting(woodsketch_doc::graphics::VULKAN, version, None) };
         assert!(once(version, Some(&early)).contains("at least 2 frames"), "{}", once(version, Some(&early)));
 
         // A long run, with the card having complained on the way: a different bug entirely. The
         // count is a floor, so it is said as one.
-        let late = Tried { frames: 60_000, trouble: Some("Validation Error".to_owned()), ..Tried::starting(woodsketch_doc::graphics::DX12, version) };
+        let late = Tried { frames: 60_000, trouble: Some("Validation Error".to_owned()), ..Tried::starting(woodsketch_doc::graphics::DX12, version, None) };
         let said = once(version, Some(&late));
         assert!(said.contains("drawing with DirectX 12") && said.contains("at least 60000 frames"), "{said}");
         assert!(said.contains("The card had said: Validation Error"), "{said}");
 
         // A note from some other version isn't this run's: an update between the crash and the
         // next start would otherwise have the report describe a run that isn't the one that died.
-        let older = Tried { frames: 40, ..Tried::starting(woodsketch_doc::graphics::VULKAN, "0.1.1") };
+        let older = Tried { frames: 40, ..Tried::starting(woodsketch_doc::graphics::VULKAN, "0.1.1", None) };
         assert_eq!(once(version, Some(&older)), "WoodSketch stopped without saying why.");
+    }
+
+    /// What the machine said about the gap, where it said anything. This is the sentence that
+    /// tells a reader of #44 whether their computer went off underneath the app or not, and the
+    /// report had no way to say it before.
+    #[test]
+    fn a_quiet_stop_says_whether_the_computer_itself_stayed_on() {
+        use woodsketch_doc::graphics::Tried;
+        let version = crate::updates::VERSION;
+        let long = |stayed_up| Tried { frames: 60_000, stayed_up, stopped: true, ..Tried::starting(woodsketch_doc::graphics::DX12, version, None) };
+
+        let said = once(version, Some(&long(Some(true))));
+        assert!(said.contains("The computer stayed on either side of it"), "{said}");
+
+        let said = once(version, Some(&long(Some(false))));
+        assert!(said.contains("may have been a shutdown"), "{said}");
+
+        // And where the machine wouldn't say, the report says nothing about it rather than
+        // hedging: that is how every report written before any of this existed still reads.
+        let said = once(version, Some(&long(None)));
+        assert!(!said.contains("computer"), "nothing invented where there is no answer: {said}");
+        assert_eq!(said.lines().count(), 2, "the title and what it was drawing with, as before: {said}");
     }
 
     /// End to end over a scratch folder: the note the dying run left is the one the report reads,
@@ -319,7 +355,7 @@ mod tests {
 
         // The run that is about to die: on Vulkan, a few seconds of drawing behind it.
         crate::graphics::trying(Some(&at.0), Some(woodsketch_doc::graphics::VULKAN), &[]);
-        let drawing = Tried { frames: 600, ..Tried::starting(woodsketch_doc::graphics::VULKAN, version) };
+        let drawing = Tried { frames: 600, ..Tried::starting(woodsketch_doc::graphics::VULKAN, version, None) };
         std::fs::write(at.0.join("graphics.txt"), drawing.to_text()).unwrap();
         running(&at.0);
         assert!(!crate::graphics::left_for_test(&at.0).unwrap().stopped, "it is still running; nothing has happened to it");
@@ -333,6 +369,37 @@ mod tests {
         assert_eq!(stopped(&at.0).expect("a stop to report").version, version);
     }
 
+    /// The other half of that handover: the next run is the only thing holding both pairs, so it
+    /// is the only thing that can answer whether the machine stayed up, and it writes the answer
+    /// into the dead run's note for the choice of backend a few statements later to read.
+    ///
+    /// The arithmetic is `graphics::Awake`'s own test; this is the wiring, so the pairs are built
+    /// from the machine's real one and the answer is the same whatever this machine has been
+    /// doing -- a run that started at this very moment stayed up, and one claiming an uptime this
+    /// machine has never reached cannot have been this boot at all.
+    #[test]
+    fn the_next_run_writes_down_whether_the_machine_stayed_up() {
+        use woodsketch_doc::graphics::{Awake, Tried};
+        let version = crate::updates::VERSION;
+        let now = Awake::now().expect("every platform here can say how long it has been up");
+
+        for (awake, expected, what) in [
+            (now, Some(true), "a run that started this moment"),
+            (Awake { machine: now.machine + 10_000, clock: now.clock }, Some(false), "a run from before a restart"),
+        ] {
+            let at = Folder::new("quiet-machine");
+            let drawing = Tried { frames: 60_000, awake: Some(awake), ..Tried::starting(woodsketch_doc::graphics::DX12, version, None) };
+            std::fs::write(at.0.join("graphics.txt"), drawing.to_text()).unwrap();
+            running(&at.0);
+            // It is killed, and the next start reads what it left.
+            running(&at.0);
+            let marked = crate::graphics::left_for_test(&at.0).expect("the note");
+            assert!(marked.stopped, "{what}: the mark itself");
+            assert_eq!(marked.stayed_up, expected, "{what}");
+            assert_eq!(marked.failed(), expected == Some(true), "{what}: sixty thousand frames, so only the machine can say");
+        }
+    }
+
     /// A panic is not a stop with no reason: the hook has written what happened and
     /// `graphics::crashed` has already judged it, so writing "it stopped" over that would be
     /// recording something untrue about the run.
@@ -341,7 +408,7 @@ mod tests {
         use woodsketch_doc::graphics::Tried;
         let at = Folder::new("quiet-not-panic");
         let version = crate::updates::VERSION;
-        let drawing = Tried { frames: 600, ..Tried::starting(woodsketch_doc::graphics::VULKAN, version) };
+        let drawing = Tried { frames: 600, ..Tried::starting(woodsketch_doc::graphics::VULKAN, version, None) };
         std::fs::write(at.0.join("graphics.txt"), drawing.to_text()).unwrap();
         running(&at.0);
         // The run panics: the hook writes the crash, and `main` never reaches `ended`.

@@ -25,7 +25,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 3 | Templates | 134 | Fast wins on the built-in templates; the parametric ones are in |
 | 4 | Drawers, doors and hardware | 84 | Rounds out cabinets |
 | 5 | Agent-ready | 10 | Nothing is packaged for Claude; and an import's bare edges don't survive |
-| 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
+| 6 | Release polish | 41 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
 | 8 | Importing | 231 | DXF is in, blocks and all; dimensions and text next, then more of what people already have |
 | 9 | Cut list and materials | 181 | Better buying and cutting |
@@ -38,7 +38,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1408** | |
+| | **All** | **1411** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -287,6 +287,22 @@ left nothing behind, which is what a graphics driver crash or running out of mem
     language that needs the network to appear is worst for the person who most needs it. Worth
     doing when the second non-Latin language lands, and not before -- one 9.6 MB font is a
     cost, two is a pattern.
+8. [3] Hear a Windows shutdown as it happens, rather than working it out afterwards. Shutting
+    down, restarting or signing out sends a window `WM_QUERYENDSESSION` and `WM_ENDSESSION`, and
+    winit 0.30 handles fifty-two window messages without either of them, so Windows ends the
+    process with no Rust code of ours running: `crash::ended` never fires, the note is left lying
+    there, and the next start offers a crash that was somebody turning their computer off. macOS
+    does not have this -- AppKit sends `applicationWillTerminate`, which reaches `on_exit` (#21,
+    #27) -- so this is Windows and Linux only. 0.2.18 answers it after the fact instead
+    (`graphics::Awake`: each run writes how long the machine had been up beside the clock, and the
+    next run compares its own pair), which is conclusive where the machine stayed up and only
+    suggestive where it went down, and a shutdown still costs a report nobody needed to send.
+    Hearing it would also let `crash::ended` run, so the note would simply be gone. What is in the
+    way: winit surfaces nothing, and its `with_msg_hook` hands over a `*const c_void` that cannot
+    be read without `unsafe`, forbidden across this workspace -- and the hook sits on the message
+    pump, where a message *sent* straight to the window procedure never arrives anyway. So the
+    answer is a winit feature request for a session-end event, not a patch here.
+
 ## 7. Start page and samples
 Done: the Start page (New in either unit, Open, Import, Recent, Samples) over an empty drawing
 rather than in front of the app, Esc to leave, File > Start Page to come back; units saved with

@@ -13,6 +13,10 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.18
+
+- **A crash report says whether the computer itself stayed on** - a run that stops without a word is told from somebody shutting down by asking the machine how long it has been up, so a quiet stop on a machine that never went off now moves the app onto another way of drawing (#44)
+
 ## 0.2.17
 
 - **A hidden edge stays hidden when a line splits it** - a line drawn across a hidden or softened
