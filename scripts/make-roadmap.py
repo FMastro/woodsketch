@@ -151,6 +151,15 @@ def check(cats, tails, table):
         for item in cat["items"]:
             if not item["html"].strip():
                 wrong.append(f"{cat['n']}. {cat['name']} has an item with no text.")
+    # The grand total, which nothing checked until it had quietly drifted nine points out: the
+    # per-category rows were held to their items, and the row adding those rows up was not.
+    whole = re.search(r"\| \*\*All\*\* \| \*\*(\d+)\*\* \|", BACKLOG.read_text(encoding="utf-8"))
+    if whole is None:
+        wrong.append("the summary table has no **All** row adding the categories up.")
+    else:
+        rows = sum(row["points"] for row in table.values())
+        if int(whole.group(1)) != rows:
+            wrong.append(f"the summary table's All row says {whole.group(1)} points, its own categories add up to {rows}.")
     for name in TAILS:
         if not any(t["name"] == name for t in tails):
             wrong.append(f'the "{name}" section is gone; if it was renamed, rename it in TAILS too.')

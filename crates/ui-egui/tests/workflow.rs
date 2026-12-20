@@ -180,6 +180,63 @@ fn letters_go_to_measurements_once_typing_starts() {
 }
 
 #[test]
+fn feet_and_inches_say_the_feet_and_keep_the_inches_beside_them() {
+    use egui_kittest::kittest::Queryable;
+    use woodsketch_doc::units::Units;
+
+    let mut harness = app();
+    board(&mut harness);
+    assert_eq!(harness.state().tools().measurement(), "96\"", "inches to begin with, as before");
+
+    harness.get_by_label("View").click();
+    harness.run();
+    harness.get_by_label_contains("Units").click();
+    harness.run();
+    harness.get_by_label("Feet and inches").click();
+    harness.run();
+
+    // Eight feet, with the 96 inches still there: a piece is read in feet and a fence is set in
+    // inches, and 123" was the complaint -- a number nobody reads as ten feet without dividing.
+    assert_eq!(harness.state().tools().measurement(), "8'");
+    assert!(harness.query_by_label_contains("8' (96\")").is_some(), "the box says both");
+    // It is the drawing's, as the unit has always been, so it is saved with it.
+    assert_eq!(harness.state().document().units(), Units::FeetInches);
+
+    // What isn't one length gets nothing said twice. An angle is the easy one to drive; the one
+    // that made this a type rather than a look at the text is Scale, which shows a bare `1.50`.
+    harness.get_by_label("Camera").click();
+    harness.run();
+    harness.get_by_label_contains("Field of View").click();
+    harness.run();
+    type_text(&mut harness, "60");
+    harness.key_press(Key::Enter);
+    harness.run_steps(2);
+    assert_eq!(harness.state().tools().measurement(), "60.0°");
+    assert!(harness.query_by_label_contains("60.0°").is_some(), "the angle is shown");
+    assert!(harness.query_by_label_contains("60.0° (").is_none(), "and said only once");
+
+    // Nor does what somebody is halfway through typing, which isn't a length yet whatever it
+    // will turn out to be.
+    type_text(&mut harness, "4");
+    assert_eq!(harness.state().tools().measurement(), "4");
+    assert!(harness.query_by_label_contains("4 (").is_none(), "keystrokes so far are not a length");
+    harness.key_press(Key::Escape);
+    harness.run();
+
+    // And back, so nobody is stuck in feet.
+    harness.get_by_label("View").click();
+    harness.run();
+    harness.get_by_label_contains("Units").click();
+    harness.run();
+    harness.get_by_label("Inches").click();
+    harness.run();
+    assert_eq!(harness.state().document().units(), Units::Inches);
+    type_text(&mut harness, "t");
+    harness.run();
+    assert!(harness.query_by_label_contains("(96\")").is_none(), "the brackets are gone with the feet");
+}
+
+#[test]
 fn push_pull_a_profile_into_an_eight_foot_two_by_four() {
     let mut harness = app();
     type_text(&mut harness, "r");
@@ -1200,6 +1257,129 @@ fn import_an_obj_beside_the_drawing_in_one_undo_step() {
 
     harness.state_mut().document_mut().undo();
     assert_eq!(harness.state().document().container().instances().count(), 1, "one undo takes it out");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A plan from a CAD program lands in the drawing as linework that can be built from, one undo
+/// step, with a group and a tag per layer. The whole path, from the File menu's own item down to
+/// what ends up in the model.
+#[test]
+fn import_a_cad_plan_as_linework_on_its_own_layers() {
+    use egui_kittest::kittest::Queryable;
+    let dir = std::env::temp_dir().join(format!("woodsketch-import-dxf-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // A plan as one arrives: a closed outline on one layer, a door swing on another.
+    let plan = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n        0\nLWPOLYLINE\n8\nWALLS\n90\n4\n70\n1\n10\n0.0\n20\n0.0\n10\n48.0\n20\n0.0\n10\n48.0\n20\n24.0\n10\n0.0\n20\n24.0\n        0\nARC\n8\nDOORS\n10\n0.0\n20\n0.0\n40\n12.0\n50\n0.0\n51\n90.0\n        0\nDIMENSION\n8\nDIMS\n10\n0.0\n20\n0.0\n        0\nENDSEC\n0\nEOF\n";
+    let path = dir.join("plan.dxf");
+    std::fs::write(&path, plan).unwrap();
+
+    let mut harness = app();
+    harness.get_by_label("File").click();
+    harness.run();
+    harness.get_by_label("Import CAD Drawing...");
+    harness.key_press(Key::Escape);
+    harness.run();
+
+    harness.state_mut().import_dxf(&path).unwrap();
+    harness.run();
+    let doc = harness.state().document();
+    assert_eq!(doc.container().instances().count(), 2, "a group for the walls and one for the doors");
+    let tags: Vec<String> = doc.container().instances().filter_map(|(_, i)| i.tag.and_then(|t| doc.scene().tag(t)).map(|t| t.name.clone())).collect();
+    assert!(tags.contains(&"WALLS".to_owned()) && tags.contains(&"DOORS".to_owned()), "{tags:?}");
+
+    // The closed outline is a face, which is the thing that makes a plan buildable rather than
+    // just visible: it can be pushed into a wall.
+    let walls = doc
+        .container()
+        .instances()
+        .find(|(_, i)| doc.scene().definition(i.definition).unwrap().name == "WALLS")
+        .map(|(_, i)| &doc.scene().definition(i.definition).unwrap().container.model)
+        .expect("the walls layer");
+    assert!(walls.faces().next().is_some(), "the outline closed");
+    let (lo, hi) = walls.bounds().unwrap();
+    assert!((hi - lo - glam::DVec3::new(48.0, 24.0, 0.0)).length() < 1e-9, "read at the file's own units: {lo:?} {hi:?}");
+
+    // The dimension it cannot read is said out loud rather than dropped in silence.
+    assert!(harness.state().last_error().is_some_and(|e| e.contains("DIMENSION")), "{:?}", harness.state().last_error());
+
+    harness.state_mut().document_mut().undo();
+    assert_eq!(harness.state().document().container().instances().count(), 0, "one undo takes the whole import out");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// What a real architectural plan is mostly made of: a symbol drawn once and placed everywhere it
+/// is needed. Before blocks were read, such a plan came in as its walls and little else, with the
+/// loss counted and named -- so the thing to drive through the whole app is that the symbols now
+/// arrive, as components standing where the plan puts them, and that nothing is reported missing.
+#[test]
+fn a_cad_plans_repeated_symbols_arrive_as_components_where_the_plan_puts_them() {
+    let dir = std::env::temp_dir().join(format!("woodsketch-import-dxf-blocks-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // One door, drawn once in the blocks section and placed twice: once at the front, once turned
+    // end for end at the back, which is exactly how a plan writes a pair of doors.
+    let plan = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n\
+         0\nSECTION\n2\nBLOCKS\n\
+         0\nBLOCK\n8\n0\n2\nDOOR\n70\n0\n10\n0.0\n20\n0.0\n30\n0.0\n\
+         0\nLWPOLYLINE\n8\n0\n90\n4\n70\n1\n10\n0.0\n20\n0.0\n10\n30.0\n20\n0.0\n10\n30.0\n20\n2.0\n10\n0.0\n20\n2.0\n\
+         0\nENDBLK\n8\n0\n0\nENDSEC\n\
+         0\nSECTION\n2\nENTITIES\n\
+         0\nLWPOLYLINE\n8\nWALLS\n90\n4\n70\n1\n10\n0.0\n20\n0.0\n10\n120.0\n20\n0.0\n10\n120.0\n20\n96.0\n10\n0.0\n20\n96.0\n\
+         0\nINSERT\n8\nDOORS\n2\nDOOR\n10\n12.0\n20\n0.0\n30\n0.0\n\
+         0\nINSERT\n8\nDOORS\n2\nDOOR\n10\n60.0\n20\n96.0\n30\n0.0\n50\n180.0\n\
+         0\nENDSEC\n0\nEOF\n";
+    let path = dir.join("plan.dxf");
+    std::fs::write(&path, plan).unwrap();
+
+    let mut harness = app();
+    harness.state_mut().import_dxf(&path).unwrap();
+    harness.run();
+
+    // Nothing is reported left out: the plan came in whole, which is the change itself.
+    assert!(harness.state().last_error().is_none(), "{:?}", harness.state().last_error());
+
+    let doc = harness.state().document();
+    let doors = doc
+        .container()
+        .instances()
+        .find(|(_, i)| doc.scene().definition(i.definition).unwrap().name == "DOORS")
+        .map(|(_, i)| &doc.scene().definition(i.definition).unwrap().container)
+        .expect("the doors layer");
+
+    // One definition for the symbol, two placements of it -- not two doors' worth of geometry.
+    let of: Vec<_> = doors.instances().map(|(_, i)| i.definition).collect();
+    assert_eq!(of.len(), 2, "both doors are placed");
+    assert_eq!(of[0], of[1], "and both are the same door");
+    let door = doc.scene().definition(of[0]).expect("the door itself");
+    assert_eq!(door.name, "DOOR");
+    assert_eq!(door.kind, woodsketch_doc::DefinitionKind::Component, "a symbol repeated is a component");
+    assert!(door.container.model.faces().next().is_some(), "the door's own outline came with it");
+
+    // And each stands where the plan puts it, the second turned end for end.
+    let mut at: Vec<glam::DVec3> = doors.instances().map(|(_, i)| i.transform.translation).collect();
+    at.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
+    assert!((at[0] - glam::DVec3::new(12.0, 0.0, 0.0)).length() < 1e-9, "{at:?}");
+    assert!((at[1] - glam::DVec3::new(60.0, 96.0, 0.0)).length() < 1e-9, "{at:?}");
+    let turned = doors.instances().find(|(_, i)| i.transform.translation.y > 1.0).map(|(_, i)| i.transform).expect("the far door");
+    let corner = turned.transform_point3(glam::DVec3::new(30.0, 0.0, 0.0));
+    assert!((corner - glam::DVec3::new(30.0, 96.0, 0.0)).length() < 1e-9, "turned end for end, it reaches back along the wall: {corner:?}");
+
+    harness.state_mut().document_mut().undo();
+    assert_eq!(harness.state().document().container().instances().count(), 0, "one undo takes the whole import out, doors and all");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A DWG is refused with a reason, because the alternative is a file that opens to nothing. The
+/// format is undocumented and every open reader of it is GPL.
+#[test]
+fn a_dwg_is_refused_with_the_reason_and_the_way_round_it() {
+    let dir = std::env::temp_dir().join(format!("woodsketch-import-dwg-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("plan.DWG");
+    std::fs::write(&path, b"AC1032").unwrap();
+    let mut harness = app();
+    let refused = harness.state_mut().import_dxf(&path).expect_err("refused");
+    assert!(refused.contains(".dxf"), "it says what to do instead: {refused}");
+    assert_eq!(harness.state().document().container().instances().count(), 0, "and nothing was imported");
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -2235,6 +2415,53 @@ fn wood_movement_tab_warns_about_a_top_fixed_to_its_aprons() {
     snapshot(&mut harness, "wood_movement");
 }
 
+/// A count is a number of pieces, not a length, and the whole Joinery panel has to agree: in
+/// millimeters a `2` in Count was read as two millimeters, rounded to no dowels at all, and the
+/// joint was refused in faint grey text that read as nothing happening (#43).
+#[test]
+fn a_joint_count_is_a_number_of_pieces_whatever_the_drawing_is_measured_in() {
+    use egui_kittest::kittest::Queryable;
+    use glam::DVec3;
+    use woodsketch_doc::board::Board;
+    let mut harness = app();
+    let (side, shelf) = {
+        let doc = harness.state_mut().document_mut();
+        let oak = doc.add_preset(woodsketch_doc::library::LIBRARY.iter().find(|p| p.name == "Red Oak").unwrap());
+        let side = doc
+            .add_board(&Board { origin: DVec3::ZERO, length_dir: DVec3::Z, width_dir: DVec3::Y, length: 30.0, width: 11.25, thickness: 0.75 }, Some(oak))
+            .unwrap();
+        let shelf = doc
+            .add_board(
+                &Board { origin: DVec3::new(0.0, 0.0, 12.0), length_dir: DVec3::X, width_dir: DVec3::Y, length: 20.0, width: 11.25, thickness: 0.75 },
+                Some(oak),
+            )
+            .unwrap();
+        doc.selection_mut().extend([woodsketch_doc::Entity::Instance(shelf), woodsketch_doc::Entity::Instance(side)]);
+        (side, shelf)
+    };
+    harness.run();
+    let _ = shelf;
+
+    // Millimeters, as the report came from.
+    harness.get_by_label("View").click();
+    harness.run();
+    harness.get_by_label_contains("Units").click();
+    harness.run();
+    harness.get_by_label("Millimeters").click();
+    harness.run();
+    harness.get(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox).value("Dado, groove or rabbet")).click();
+    harness.run();
+    harness.get_by_label("Dowels").click();
+    harness.run();
+    harness.get_by_label("Drill for dowels").click();
+    harness.run();
+
+    let doc = harness.state().document();
+    assert_eq!(doc.joints_of(side).len(), 1, "the dowels are drilled, as they are in inches");
+    assert_eq!(doc.joints_of(side)[0].0.kind, woodsketch_doc::joinery::JointKind::Dowels);
+    assert!(harness.query_by_label("Already joined:").is_some(), "so Change and Remove are there to find");
+}
+
 #[test]
 fn joinery_panel_cuts_biscuits_and_the_cut_list_counts_them() {
     use egui_kittest::kittest::Queryable;
@@ -2676,6 +2903,40 @@ fn copy_and_paste_carries_a_board_to_where_you_click() {
     // Paste and put down: one undo step.
     harness.state_mut().document_mut().undo();
     assert_eq!(harness.state().document().container().instances().count(), 1);
+}
+
+/// Paste in Place is how a part is moved into a group without shifting it, which is what someone
+/// coming from SketchUp asks for first (#40), and `Ctrl+Shift+V` is the only way to it from the
+/// keyboard. Nothing checked that keystroke: it arrives as the same `Event::Paste` as `Ctrl+V`
+/// and is told apart only by the Shift being held, so the menu could have gone on advertising a
+/// shortcut that had quietly stopped reaching anything.
+#[test]
+fn ctrl_shift_v_pastes_in_place_rather_than_carrying_it() {
+    let mut harness = app();
+    let at = glam::DVec3::new(12.0, 7.0, 0.0);
+    {
+        let doc = harness.state_mut().document_mut();
+        let board = add_board(doc, at, 24.0, 3.5, 1.5);
+        doc.selection_mut().extend([board]);
+    }
+    harness.event(Event::Cut);
+    harness.run();
+    assert_eq!(harness.state().document().container().instances().count(), 0, "the cut took it out of the drawing");
+
+    // `egui-winit` reports Ctrl+V as a paste whether or not Shift is down (`is_paste_command` is
+    // the command key and V, and nothing else), so what tells the two apart here is the modifier
+    // state the handler reads -- which is why this goes in as a modifier change and a paste.
+    harness.event(Event::ModifiersChanged(Modifiers::COMMAND | Modifiers::SHIFT));
+    harness.event(Event::Paste("WoodSketch".into()));
+    harness.run();
+    harness.event(Event::ModifiersChanged(Modifiers::NONE));
+    harness.run();
+
+    assert_ne!(harness.state().tools().active(), woodsketch_tools::ToolId::Move, "put down where it was, not handed to the cursor");
+    let doc = harness.state().document();
+    assert_eq!(doc.container().instances().count(), 1, "the board came back");
+    let (_, back) = doc.container().instances().next().expect("the board");
+    assert!((back.transform.translation - at).length() < 1e-9, "back exactly where it was cut from, not at the origin: {:?}", back.transform.translation);
 }
 
 #[test]

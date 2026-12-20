@@ -9,8 +9,8 @@ use woodsketch_doc::units::{format_length, parse_length};
 use woodsketch_doc::{Document, EPS, Entity, Guide};
 use woodsketch_i18n::t;
 
-use crate::Overlay;
 use crate::pick::{Screen, Snap, SnapKind, pick_entity, snap};
+use crate::{Measurement, Overlay};
 
 #[derive(Default)]
 pub struct DimensionTool {
@@ -104,10 +104,10 @@ impl DimensionTool {
         }
     }
 
-    pub fn measurement(&self) -> String {
+    pub fn measured(&self) -> Measurement {
         match self.stage {
-            DimensionStage::Second { a, b: Some(b) } | DimensionStage::Place { a, b, .. } => format_length(a.distance(b)),
-            _ => String::new(),
+            DimensionStage::Second { a, b: Some(b) } | DimensionStage::Place { a, b, .. } => Measurement::Length(a.distance(b)),
+            _ => Measurement::Nothing,
         }
     }
 
@@ -277,7 +277,7 @@ mod tests {
         let mut tool = DimensionTool::default();
         tool.click(&mut doc, screen, at(screen, 0.0, 0.0)).unwrap();
         tool.hover(&doc, screen, at(screen, 20.0, 0.0));
-        assert!(tool.measurement().starts_with("20\"") || tool.measurement().contains("20"), "{}", tool.measurement());
+        assert!(tool.measured().to_string().starts_with("20\"") || tool.measured().to_string().contains("20"), "{}", tool.measured().to_string());
         tool.click(&mut doc, screen, at(screen, 20.0, 0.0)).unwrap();
         tool.hover(&doc, screen, at(screen, 10.0, -3.0));
         tool.enter(&mut doc, "2").unwrap();
@@ -296,7 +296,7 @@ mod tests {
         let screen = Screen::new(&camera, SIZE);
         let mut tool = DimensionTool::default();
         tool.click(&mut doc, screen, at(screen, 5.0, 0.0)).unwrap();
-        assert_eq!(tool.measurement(), format_length(16.0), "the whole edge");
+        assert_eq!(tool.measured().to_string(), format_length(16.0), "the whole edge");
         tool.click(&mut doc, screen, at(screen, 8.0, -2.0)).unwrap();
         let [Guide::Dimension { a, b, .. }] = doc.model().guides().map(|(_, g)| g.clone()).collect::<Vec<_>>()[..] else { panic!() };
         assert!((a.distance(b) - 16.0).abs() < 1e-9);

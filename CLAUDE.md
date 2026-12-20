@@ -157,6 +157,48 @@ separated by a comma *or* a semicolon, and a semicolon anywhere means the semico
 separator and every comma is a decimal (`5,5';6'` = `5.5',6'`). Without one `3,5` is still two
 lengths, which is why the semicolon has to be typed (`units::parse_lengths`).
 
+## How a length is written (View > Units)
+Three choices (`units::Units`): inches, **feet and inches**, millimeters. Feet and inches is
+SketchUp's Architectural format and is how an inch is *written*, not a second thing to measure in
+-- a bare number typed is still inches, as it is there, and the drawing is still f64 inches. Only
+`units::written` knows the difference, and `format_length` is `written(inches, units())`.
+Three decisions, each a deliberate difference recorded in `docs/BACKLOG.md`:
+- **Under a foot is plain inches.** A board's thickness is `3/4"`, never `0' 3/4"`.
+- **`10' 0 1/4"`, never `10' 1/4"`,** which reads as ten and a quarter feet. SketchUp has a Force
+  Display of 0" setting for exactly that, so it met the same ambiguity; here there is nothing to set.
+- **The Measurements box says the inches too**, `10' 3" (123")`. SketchUp's Units panel makes you
+  pick one format and do without the other, and a shop wants both: a piece is read in feet and a
+  fence is set in inches. `units::also_in_inches` answers it, and answers `None` where the two would
+  read the same -- by writing the length both ways and comparing, rather than by a "feet begin
+  here" length written down in the window, since the rounding is `written`'s and only `written` can
+  say whether this length reached a foot once rounded.
+**Only a single length can be said twice**, and knowing which is why `tools::Measurement` is a type
+rather than a look at the text: `10' 3" (123") x 8' (96")` is worse than what it replaced, and
+**Scale shows a bare `1.50`**, which reads perfectly well as an inch and a half and means half again
+as big -- a box guessing from the string would have called a 20x scale `1' 8"`. Each tool answers
+with one `measured()` and its text is written from that, so the text and its shape can't drift.
+**In the file it travels as `"units": "inches"` plus `"feet": true`** (`file::File::feet`), not as a
+unit name of its own. Every WoodSketch up to 0.2.16 shipped with `units` as an `Option<Units>` and
+no fall-back, so a name it had never seen would stop it reading the drawing at all, while an unknown
+*field* was always ignored -- written this way the drawing opens there and shows plain inches.
+`file::unit_if_known` adds the fall-back for whatever unit comes next, which this one couldn't use.
+**A count is not a length** (`units::parse_count`): how many dowels, biscuits, screws or dovetails
+there are is a number of pieces, and no unit of the drawing applies to it. `recipe.rs`'s `joint`
+already said so -- its `number` evaluates without units where `length_of` converts -- and the
+Joinery panel was the one place that didn't, reading a `2` in a millimeter drawing as two
+millimeters and rounding it to no dowels at all, which refused the joint in faint grey text that
+read as nothing happening (#43). `joinery::is_count` is the one list of which fields those are,
+asked on both sides of the box so what is written and what is read can't disagree.
+**And `parse_length` takes the `~` that `written` writes.** The app fills boxes people then press a
+button over -- the Joinery panel's sizes, the Sizes panel, the kerf, a material's stock list -- so
+a length it writes and will not read back is a button that never enables. In millimeters almost
+every suggested size is rounded (3/8" is `~ 9.5 mm`), which is why that was the whole Joinery panel
+and not one field. `units::round_trip_tests` holds the pair in all three units.
+
+**The menu's names are `chrome::unit_name`** (`t!`), as `view_name` and `theme_name` are;
+`Units::name()` stays English because it goes into an OBJ header, a CNC file's title and a problem
+report's system block.
+
 ## Walking (Camera > Walk)
 `ui-egui::viewport::walk`, as in a game: the mouse looks, W A S D or the arrows walk, Shift is
 faster, E and Q (PageUp/PageDown) go up and down, F flies, the wheel sets the speed. Nothing
@@ -299,11 +341,27 @@ machine (`order` per platform, `draw_with` pinning eframe's `instance_descriptor
 `Record` writing the note). Vulkan is still first everywhere it can be, so a machine where it
 works sees no change at all; macOS has Metal alone.
 Each run leaves a note beside the crash report (`graphics.txt`: the backend, the version, the
-frames, anything the card said, and a panic the graphics stack caused). **Three** things count as
-going wrong -- fewer than two frames drawn, `gpu::Trouble` hearing from the card, or a panic from
-inside the graphics stack -- and any one starts the next run on the backend after it, saying so in
-the status bar (`status-graphics-fell-back`) and in the report's graphics line. Nothing else moves
-it.
+frames, anything the card said, a panic the graphics stack caused, and a mark where the run
+stopped without saying why). **Four** things count as going wrong -- fewer than two frames drawn,
+`gpu::Trouble` hearing from the card, a panic from inside the graphics stack, or a quiet stop
+within the first `STOPPED_BY` (600) frames -- and any one starts the next run on the backend after
+it, saying so in the status bar (`status-graphics-fell-back`) and in the report's graphics line.
+Nothing else moves it.
+**A quiet stop counts only where it happened early, and that line is the whole judgement.** The
+run that dies writes nothing, so what it was doing is read from the note it had already written
+plus the fact that it never said goodbye -- and a machine switched off at the wall looks exactly
+the same, which is why this counted for nothing until the reports were sorted by how long the dead
+run lasted. Two shapes came out: runs of sixteen minutes to nearly three hours (#31, #42), as
+likely to be somebody shutting down as a driver, and runs that died inside the first minute or two
+of drawing (#36, #38), which is not how people close a program they just opened. So `STOPPED_BY`
+is `SAVE_AT[2]` rather than a number written out -- the count in a note is a floor taken at those
+milestones, so `frames <= STOPPED_BY` is exactly "never reached the milestone above this one", and
+writing 600 by hand would stop meaning that the day a milestone moved. **The mark is written by
+`crash::running`**, not by the run that died: renaming `running.txt` to `stopped.txt` is the first
+moment anything knows, and it has to happen before `graphics::plan` reads the note to pick this
+run's backend, which is the next thing `main` does. A panic is excluded there -- the hook has
+already written what happened and `graphics::crashed` has already judged it, so calling it a quiet
+stop would record something untrue.
 **A panic counts because it was the one way of going wrong that counted for nothing.** A lost
 device comes back as `Err(Lost)` and is unwrapped inside `wgpu-core` (#35, an Intel UHD 615 whose
 driver reported the device suspended), and `on_uncaptured_error` never hears a device being lost
@@ -1232,6 +1290,40 @@ OBJ (`doc::obj`, contributed in #26): File > Import OBJ Model reads one in besid
    Y up, which is what Blender and SketchUp write. That turn keeps the handedness, so no face
    comes in inside out. Without it a cabinet from either program arrived lying on its back with
    nothing on screen saying so.
+   DXF (`doc::dxf`): File > Import CAD Drawing reads a plan or shop drawing in, a group per layer
+   with a tag to match. The linework goes in through `Model::add_line` and `draw_polygon` rather
+   than being pushed straight in, which is the whole point: a closed outline arrives as a face
+   somebody can push into a wall, and a crossing line splits what it crosses, exactly as if it had
+   been drawn with the Line tool. `LWPOLYLINE`, `POLYLINE` (whose `VERTEX` entities are gathered
+   back into it), `LINE`, `ARC`, `CIRCLE` and `3DFACE`; a polyline's bulge is DXF's tangent of a
+   quarter angle, which over a half chord is exactly the sagitta `curves::arc_points` wants. Units
+   come from `$INSUNITS` and from the app where the file says nothing, the same rule as OBJ, but
+   with no axis flip: DXF is Z up as we are. What it can't read is **counted by type and named**
+   (`Imported::skipped`), because a plan missing half of itself has to say so rather than let
+   somebody find out later.
+   **A block is a component and an `INSERT` of it one placement**, which is where a real plan keeps
+   every symbol it repeats and was most of what a plan used to arrive without. `records` walks
+   ENTITIES and BLOCKS alike, since the two are written the same way, so a block's contents are
+   read by exactly the code that reads a drawing's -- nested blocks included, with `Build::inside`
+   refusing a block that inserts itself rather than following it until the stack runs out.
+   `Build::made` makes each block once however many inserts name it, which is also what keeps a
+   file's layout blocks (`*Model_Space` and its like, inserted by nothing) out of the drawing: a
+   block becomes a component on demand and never otherwise. The block's **base point** is the spot
+   an insert puts down, so the geometry is moved onto it (`Model::translate_vertices`, a uniform
+   move, so every face stays as planar as it was) and the component's origin is its own corner
+   rather than wherever it sat in the file. One insert can stand for a grid of its block (70/71
+   with 44/45), laid out the way the symbol is turned and capped at `MOST_PLACED` so a count read
+   out of a daft file isn't built. Two things are deliberately left (`docs/BACKLOG.md`): an
+   insert's own 210/220/230, so a symbol written against a flipped axis comes in unmirrored rather
+   than through the arbitrary-axis algorithm; and layers named *inside* a block, a block's contents
+   being one group tagged with the layer its insert is on, which is AutoCAD's own rule for layer 0
+   there. `SEQEND` is dropped rather than counted -- it ends a run of vertices and an insert's
+   attributes both, and is punctuation either way.
+   **DWG is not read and won't be**: the format is undocumented
+   and every open reader is GPL, which can't be linked into a binary shipped under MIT or
+   Apache-2.0, so `Files::read_dxf` refuses a `.dwg` with the reason and the way round it. The
+   guard that matters is `what_woodsketch_writes_it_reads_back`: `flat::to_dxf` writes the old-style
+   polylines this reads, so the two halves of the format are held to one reading of it.
 30. SketchUp files: `doc::skp::read` opens `.skp` from SketchUp 2021+ (a UTF-16 header, then a ZIP:
    `model.dat` is nested records, 2-byte tag + 4-byte length; materials' colors in
    `materials/*/material.xml`). Reads component definitions, top-level geometry, vertices, edges,
@@ -1305,7 +1397,8 @@ OBJ (`doc::obj`, contributed in #26): File > Import OBJ Model reads one in besid
    template stock, adjustable shelves on pins, hinge side, middle rails, table sizes, wood in Change
    size; right-click menu (`Tools::select_under`, Reverse Faces, Make Unique), View > Guides
    (`Scene::guides_hidden`); `Model::dissolve_vertex` after seam merges; View > Units
-   (`units::set_units`, per thread, inches or millimeters; bare numbers follow it).
+   (`units::set_units`, per thread, inches or millimeters; bare numbers follow it; feet and inches
+   came later, see "How a length is written").
 37. Agent-ready: `doc::recipe` (a project as JSON: materials, parts as boxes from their lowest corner,
    templates with partial sizes, joints with suggested sizes, tags, groups; `parameters` are named numbers the rest is worked out
    from, with `doc::expr` evaluating arithmetic over them in any length (`"width - 2*stile"`,

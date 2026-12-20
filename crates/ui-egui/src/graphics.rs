@@ -171,6 +171,42 @@ pub fn crashed(dir: &Path, where_it_happened: &str, message: &str) {
     write(dir, &note);
 }
 
+/// Write down that the last run stopped without saying why, so that a machine whose driver is
+/// taking the app down seconds after it opens moves onto another backend instead of meeting the
+/// same thing every launch (#36, #38).
+///
+/// `version` is the run that died, read from the note `crash::running` found still lying there.
+/// It is compared with the graphics note's own rather than with this run's: an update between the
+/// two would otherwise mark a run that another wgpu drew.
+///
+/// Called from `crash::running`, which is where the fact first exists -- a run that is killed
+/// writes nothing on its way out, so the earliest anything can know it stopped is the next start
+/// finding its note. It has to be written there and not later: `graphics::plan` reads this note
+/// to choose the backend a few statements afterwards, and a mark written after that would be a
+/// run too late. Whether an early stop is the backend's doing at all is
+/// [`rule::Tried::failed`]'s judgement, not this function's; this only writes down what happened.
+pub fn stopped_quietly(dir: &Path, version: &str) {
+    // As in [`crashed`]: with a backend asked for by hand, the note on disk belongs to some
+    // earlier run and nothing here should decide what the next one does.
+    if asked_for().is_some() {
+        return;
+    }
+    let Some(mut note) = left(dir) else { return };
+    if note.version.trim() != version.trim() || note.stopped || note.crashed.is_some() {
+        return;
+    }
+    note.stopped = true;
+    write(dir, &note);
+}
+
+/// The note on disk, for `crash`'s tests to read: they drive the handover from the other end and
+/// have to see what it landed on, and [`left`] is private because nothing else should be reading
+/// this file for itself.
+#[cfg(test)]
+pub fn left_for_test(dir: &Path) -> Option<Tried> {
+    left(dir)
+}
+
 /// A way to write "the card complained" into the note from wherever the complaint arrives.
 ///
 /// Cloneable and `Send`, because `wgpu` calls its error handler on whichever thread hit the
@@ -378,6 +414,56 @@ mod tests {
         assert_eq!(next.after.as_deref(), Some(rule::DX12), "the next run should say what it is leaving behind");
         assert_eq!(next.order[0], rule::GL, "the next run should start on the backend after the one that took it down");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A run that is killed outright leaves no panic and no word from the card, so the only thing
+    /// the next run has is the note it had already written -- and the mark has to land on that
+    /// note before the backend for this run is chosen from it.
+    #[test]
+    fn a_quiet_stop_early_on_is_written_down_so_the_next_run_moves_off() {
+        let dir = std::env::temp_dir().join(format!("woodsketch-graphics-quiet-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut record = Record::new(Some(&dir), wgpu::Backend::Vulkan);
+        for _ in 0..4 {
+            record.drew();
+        }
+        drop(record);
+        assert!(!left(&dir).unwrap().failed(), "a window that drew and said nothing has not failed yet");
+
+        // A note from another version says nothing: an update between the two runs means another
+        // wgpu drew, and striking this backend would be striking it for what that one did.
+        stopped_quietly(&dir, "0.0.1");
+        assert!(!left(&dir).unwrap().stopped, "a run of another version is not this note's run");
+
+        // The run that really died, read from what `crash::running` found lying there.
+        stopped_quietly(&dir, crate::updates::VERSION);
+        let read = left(&dir).expect("the note the next run reads");
+        assert!(read.stopped && read.failed(), "a stop this early is the backend's doing");
+
+        let windows = [rule::VULKAN, rule::DX12, rule::GL];
+        let next = rule::start(&windows, Some(&read), crate::updates::VERSION);
+        assert_eq!(next.after.as_deref(), Some(rule::VULKAN), "the next run should say what it is leaving behind");
+        assert_eq!(next.order[0], rule::DX12, "and start on the backend after it");
+
+        // A run that had been drawing for a quarter of an hour is left alone: that is what a
+        // machine being switched off looks like, and it is not the backend's to answer for.
+        let _ = std::fs::remove_dir_all(&dir);
+        write(&dir, &Tried { frames: 60_000, ..Tried::starting(rule::VULKAN, crate::updates::VERSION) });
+        stopped_quietly(&dir, crate::updates::VERSION);
+        let long = left(&dir).expect("the note");
+        assert!(long.stopped, "what happened is still written down");
+        assert!(!long.failed(), "but a long run that stopped says nothing about the graphics");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// With nowhere to write, nothing is written and nothing panics -- the same as every other
+    /// note here.
+    #[test]
+    fn a_quiet_stop_with_no_note_to_mark_writes_nothing() {
+        let dir = std::env::temp_dir().join(format!("woodsketch-graphics-nonote-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        stopped_quietly(&dir, crate::updates::VERSION);
+        assert_eq!(left(&dir), None, "no note to mark, so no note invented");
     }
 
     /// The strike table has to survive the handover: `trying` writes the note before the window

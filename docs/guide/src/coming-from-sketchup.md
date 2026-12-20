@@ -78,6 +78,23 @@ entry and every comma in it is a decimal point.
 **Units belong to the drawing.** Not to the program and not to a template. A drawing made in
 millimetres opens in millimetres on anyone's machine. `View > Units` changes it.
 
+**Feet and inches is one of the three.** `View > Units` offers inches, feet and inches, or
+millimetres, and feet and inches is SketchUp's Architectural format: `123"` is written `10' 3"`.
+Two differences from SketchUp there. A length under a foot stays plain inches, so a board's
+thickness reads `3/4"` and never `0' 3/4"`. And where the Measurements box is showing a single
+length it says the inches as well, like `10' 3" (123")`, because a piece is read in feet and a
+fence is set in inches; SketchUp makes you pick one of the two and live without the other. A
+number typed without a unit is still inches whichever is chosen, exactly as it is there, since
+feet are how an inch is written rather than something else to measure in.
+
+**Moving a part into a group is Cut and Paste in Place, as it is in SketchUp.** The Outliner
+shows the tree but does not yet re-parent by dragging in it, so to put a part you have already
+drawn inside an existing group: select it and cut it (`Ctrl+X`), open the group you want it in
+(double-click it, or open it from the Outliner so the breadcrumb shows you are inside), then
+`Ctrl+Shift+V`. The clipboard holds world coordinates, so the part lands in the same spot it was
+cut from, now inside the group. Close the group when you are done. Going the other way, if you
+open the group *before* you draw, the new part is made inside it and there is nothing to move.
+
 **Parts know they're wood.** This is the real difference and it's why the app exists. A group
 can have a species, a grain direction, a sawing (flat-sawn or quartersawn), a reference face
 and edge, stock it is cut from, joints to its neighbours and an edge profile. From that you get
@@ -146,3 +163,7 @@ the parts list but out of the cutting diagrams; set the species yourself in the 
 and they join in.
 
 Lumber-sized parts are recognised as lumber on the way in, so a 2x4 wall arrives as 2x4s.
+
+**From CAD rather than SketchUp?** DXF plans and shop drawings come in too: see
+[Bringing in a CAD plan](cad-plans.md). DWG has to be saved as DXF first, which every CAD
+program can do.

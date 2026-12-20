@@ -14,7 +14,7 @@ use crate::circle::parse_segments;
 use crate::infer::{self, Hints, Query, Target};
 use crate::move_tool::parse_offset;
 use crate::pick::{Screen, Snap, snap};
-use crate::{Guide, Overlay};
+use crate::{Guide, Measurement, Overlay};
 
 pub struct ArcTool {
     stage: Stage,
@@ -223,12 +223,12 @@ impl ArcTool {
         }
     }
 
-    pub fn measurement(&self) -> String {
+    pub fn measured(&self) -> Measurement {
         match (self.stage, self.last) {
-            (Stage::End { a, end, .. }, _) => format_length(a.distance(end)),
-            (Stage::Bulge { bulge, .. }, _) => format_length(bulge.abs()),
-            (Stage::Start, Some(last)) => format_length(last.bulge.abs()),
-            _ => String::new(),
+            (Stage::End { a, end, .. }, _) => Measurement::Length(a.distance(end)),
+            (Stage::Bulge { bulge, .. }, _) => Measurement::Length(bulge.abs()),
+            (Stage::Start, Some(last)) => Measurement::Length(last.bulge.abs()),
+            _ => Measurement::Nothing,
         }
     }
 

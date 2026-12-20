@@ -4,14 +4,14 @@
 
 use glam::{DVec3, Vec2};
 use woodsketch_doc::curves::{CIRCLE_SEGMENTS, circle_points};
-use woodsketch_doc::units::{format_length, parse_length};
+use woodsketch_doc::units::parse_length;
 use woodsketch_doc::{Document, EPS};
 use woodsketch_i18n::t;
 
-use crate::Overlay;
 use crate::carry::Carry;
 use crate::infer::Hints;
 use crate::pick::{AXIS_RADIUS, Screen, Snap, SnapKind, snap};
+use crate::{Measurement, Overlay};
 
 pub struct CircleTool {
     center: Option<(DVec3, DVec3)>,
@@ -200,11 +200,11 @@ impl CircleTool {
         }
     }
 
-    pub fn measurement(&self) -> String {
+    pub fn measured(&self) -> Measurement {
         match (self.center, self.last) {
-            (Some(_), _) => format_length(self.radius),
-            (None, Some(last)) => format_length(last.radius),
-            _ => String::new(),
+            (Some(_), _) => Measurement::Length(self.radius),
+            (None, Some(last)) => Measurement::Length(last.radius),
+            _ => Measurement::Nothing,
         }
     }
 
@@ -310,7 +310,7 @@ mod tests {
         assert_eq!(doc.model().edges().count(), 48);
         tool.enter(&mut doc, "2").unwrap();
         assert_eq!(doc.model().edges().count(), 48);
-        assert_eq!(tool.measurement(), "2\"");
+        assert_eq!(tool.measured().to_string(), "2\"");
         doc.undo();
         assert!(doc.model().is_empty());
     }

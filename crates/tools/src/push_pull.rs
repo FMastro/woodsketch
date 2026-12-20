@@ -3,12 +3,12 @@
 //! changes the last push/pull. Double-click a face to repeat the last distance.
 
 use glam::{DVec3, Vec2};
-use woodsketch_doc::units::{format_length, parse_length};
+use woodsketch_doc::units::parse_length;
 use woodsketch_doc::{Document, Entity, FaceId, Model, Owner};
 use woodsketch_i18n::t;
 
-use crate::Overlay;
 use crate::pick::{Screen, Snap, closest_on_line, hit_face, snap_feature};
+use crate::{Measurement, Overlay};
 
 pub struct PushPullTool {
     /// Make a board made from a free-standing face into a group (on by default).
@@ -172,11 +172,11 @@ impl PushPullTool {
         }
     }
 
-    pub fn measurement(&self) -> String {
+    pub fn measured(&self) -> Measurement {
         match (&self.op, &self.last) {
-            (Some(op), _) => format_length(op.distance.abs()),
-            (None, Some(last)) => format_length(last.distance.abs()),
-            (None, None) => String::new(),
+            (Some(op), _) => Measurement::Length(op.distance.abs()),
+            (None, Some(last)) => Measurement::Length(last.distance.abs()),
+            (None, None) => Measurement::Nothing,
         }
     }
 
@@ -409,7 +409,7 @@ mod tests {
         assert!(doc.model().is_empty());
         assert_eq!(doc.container().instances().count(), 1);
         assert_eq!(doc.view().model().faces().count(), 6);
-        assert_eq!(tool.measurement(), "96\"");
+        assert_eq!(tool.measured().to_string(), "96\"");
     }
 
     #[test]
@@ -421,9 +421,9 @@ mod tests {
         let center = DVec3::new(0.75, 1.75, 0.0);
         tool.click(&mut doc, screen, at(screen, center), 1).unwrap();
         tool.hover(&doc, screen, at(screen, center + DVec3::Z * 0.78));
-        assert_eq!(tool.measurement(), "3/4\"", "near 3/4\": snaps to it");
+        assert_eq!(tool.measured().to_string(), "3/4\"", "near 3/4\": snaps to it");
         tool.hover(&doc, screen, at(screen, center + DVec3::Z * 2.3));
-        assert_ne!(tool.measurement(), "3/4\"", "far from any standard: free");
+        assert_ne!(tool.measured().to_string(), "3/4\"", "far from any standard: free");
         tool.hover(&doc, screen, at(screen, center + DVec3::Z * 0.49));
         tool.click(&mut doc, screen, at(screen, center + DVec3::Z * 0.49), 1).unwrap();
         assert_eq!(height(&doc), 0.5);

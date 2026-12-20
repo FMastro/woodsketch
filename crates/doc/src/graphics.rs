@@ -7,10 +7,11 @@
 //! closed the window (#13).
 //!
 //! So the choice is made here instead. There is a list to try, best first, and a note of what the
-//! last run did with the one it picked. Three things count as going wrong: a run that never got
-//! as far as a second frame, a run whose graphics card complained, and a run the graphics stack
-//! took down with a panic. Any one of them moves the next run on to the backend after it; nothing
-//! else does, so a machine where Vulkan works keeps Vulkan.
+//! last run did with the one it picked. Four things count as going wrong: a run that never got
+//! as far as a second frame, a run whose graphics card complained, a run the graphics stack took
+//! down with a panic, and a run that stopped without saying why before it had been drawing long
+//! ([`STOPPED_BY`]). Any one of them moves the next run on to the backend after it; nothing else
+//! does, so a machine where Vulkan works keeps Vulkan.
 //!
 //! **A panic counts because it is the loudest thing a run can do and it was the one thing this
 //! rule ignored.** A lost device arrives as `Err(Lost)` and is unwrapped inside `wgpu-core`
@@ -20,6 +21,20 @@
 //! met the same crash on every single launch. Only a panic from the graphics stack itself counts
 //! ([`took_us_down`]) -- a panic in the cut list is our bug, and stepping off Vulkan for it would
 //! move a working machine onto a slower backend for no reason at all.
+//!
+//! **A quiet stop counts only where it happened early, and that line is the whole of the
+//! judgement.** A run that is killed outright writes nothing, so what it was doing is read from
+//! the note it had already written and the fact that it never said goodbye
+//! (`ui-egui::crash::running`, which finds its note still lying there). The trouble is that a
+//! machine switched off at the wall looks exactly the same, which is why this counted for nothing
+//! at all until the reports were sorted by how long the dead run had lasted. Two shapes came out
+//! of that. One is a run that had been drawing for sixteen minutes to nearly three hours (#31,
+//! #42) and is as likely to be somebody shutting down as a driver; the other is a run that died
+//! inside the first minute or two of drawing (#36, #38), which is not how people close a program
+//! they have just opened and is very much how a driver behaves. So the early one counts and the
+//! long one does not. It is still a guess -- somebody who opens the app, looks at it and pulls
+//! the plug a minute later is counted wrongly -- and it is a cheap one to get wrong: the cost of
+//! a strike is the next run starting on another backend and saying so.
 //!
 //! A new version of WoodSketch gives the preferred backend one more go. It brings a new wgpu
 //! with it, and nobody should be left on a fall-back for ever by a bug that has since been fixed
@@ -60,6 +75,16 @@ const DREW_AFTER: u32 = 2;
 /// of these is a floor, not a total, and a report says "at least" for that reason.
 const SAVE_AT: [u32; 6] = [DREW_AFTER, 60, 600, 6_000, 60_000, 600_000];
 
+/// How far into a run a quiet stop still counts as the backend's doing: the third milestone, 600
+/// frames, which at sixty a second is ten seconds of drawing and at the frame rate of a machine
+/// in trouble is a good deal more.
+///
+/// Read against [`SAVE_AT`] rather than written out, because the count in a note is a floor taken
+/// at those milestones: a note saying 600 is a run that drew between 600 and 5,999 frames, so
+/// `frames <= STOPPED_BY` is exactly "it never reached the milestone above this one". Writing the
+/// number here by hand would quietly stop meaning that the day a milestone moved.
+const STOPPED_BY: u32 = SAVE_AT[2];
+
 /// What a run of the app left behind about the graphics it drew with. Saved in the settings
 /// folder beside the crash report (`ui-egui::graphics`), read by the next start.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -76,6 +101,10 @@ pub struct Tried {
     /// own code: see [`took_us_down`]. Kept as the message and where it happened, which is what
     /// makes the note readable by hand when somebody is working out what a machine is doing.
     pub crashed: Option<String>,
+    /// Whether the run stopped without saying why: no panic, no goodbye, nothing but the note it
+    /// had already written. Set by the *next* run, which is the first thing in a position to know
+    /// it -- the run itself, by definition, wrote nothing on its way out.
+    pub stopped: bool,
     /// How many times each backend has gone wrong, carried from run to run and across versions.
     /// Two is enough: see the rule at the top of this file. Kept as a list rather than a map so
     /// that the note is written and read in a fixed order and two runs never disagree about it.
@@ -94,10 +123,14 @@ const STRIKES: &str = "strikes: ";
 /// said is the unmarked tail of the note, so anything added above it has to name itself.
 const CRASHED: &str = "crashed: ";
 
+/// The line that says the run stopped without saying why, marked for the same reason as
+/// [`STRIKES`]: it carries no value of its own, so the mark is the whole line.
+const STOPPED: &str = "stopped";
+
 impl Tried {
     /// The note a run starts with: this backend, this version, nothing drawn yet.
     pub fn starting(backend: &str, version: &str) -> Self {
-        Self { backend: backend.to_owned(), version: version.to_owned(), frames: 0, trouble: None, crashed: None, strikes: Vec::new() }
+        Self { backend: backend.to_owned(), version: version.to_owned(), frames: 0, trouble: None, crashed: None, stopped: false, strikes: Vec::new() }
     }
 
     /// The strike table the next run should carry: this one's, with the backend of a run that
@@ -121,7 +154,8 @@ impl Tried {
     }
 
     /// As saved: the backend, the version, the frames, the strike table where there is one, the
-    /// panic that ended the run where one did, then anything the card said.
+    /// panic that ended the run where one did, a mark where it stopped without saying why, then
+    /// anything the card said.
     pub fn to_text(&self) -> String {
         let mut text = format!("{}\n{}\n{}\n", self.backend, self.version, self.frames);
         if !self.strikes.is_empty() {
@@ -134,6 +168,10 @@ impl Tried {
             text.push_str(CRASHED);
             // On its own line, so the unmarked tail below it is still only what the card said.
             text.push_str(&crashed.replace('\n', " "));
+            text.push('\n');
+        }
+        if self.stopped {
+            text.push_str(STOPPED);
             text.push('\n');
         }
         if let Some(trouble) = &self.trouble {
@@ -166,8 +204,23 @@ impl Tried {
         if crashed.is_some() {
             lines.next();
         }
+        // Same again, and the reason the mark carries no value: the tail below it is the driver's
+        // own words, which could be any line at all, so a bare `stopped` has to be looked for in
+        // the one place it is ever written rather than anywhere in the note.
+        let stopped = lines.peek().is_some_and(|l| l.trim() == STOPPED);
+        if stopped {
+            lines.next();
+        }
         let trouble = lines.collect::<Vec<_>>().join("\n").trim().to_owned();
-        Some(Self { backend, version, frames, trouble: (!trouble.is_empty()).then_some(trouble), crashed: crashed.filter(|said| !said.is_empty()), strikes })
+        Some(Self {
+            backend,
+            version,
+            frames,
+            trouble: (!trouble.is_empty()).then_some(trouble),
+            crashed: crashed.filter(|said| !said.is_empty()),
+            stopped,
+            strikes,
+        })
     }
 
     /// A frame went by. True where the count is worth writing down: the moment the run has drawn
@@ -178,10 +231,17 @@ impl Tried {
         SAVE_AT.contains(&self.frames)
     }
 
-    /// Whether the run went wrong in the graphics: it never drew, the card complained, or the
-    /// graphics stack took it down. See the rule at the top of this file for why all three.
+    /// Whether the run went wrong in the graphics: it never drew, the card complained, the
+    /// graphics stack took it down, or it stopped without saying why while it had barely started.
+    /// See the rule at the top of this file for why all four.
     pub fn failed(&self) -> bool {
-        self.frames < DREW_AFTER || self.trouble.is_some() || self.crashed.is_some()
+        self.frames < DREW_AFTER || self.trouble.is_some() || self.crashed.is_some() || self.stopped_early()
+    }
+
+    /// Whether this run stopped without saying why early enough for that to say something about
+    /// the backend rather than about somebody's power switch: see the rule at the top of the file.
+    fn stopped_early(&self) -> bool {
+        self.stopped && self.frames <= STOPPED_BY
     }
 }
 
@@ -429,7 +489,7 @@ Validation Error
         assert_eq!(start(&WINDOWS, Some(&drew), "0.1.75"), Start { order: vec![DX12, GL, VULKAN], after: None });
     }
 
-    /// The three ways a run goes wrong, and the ways it doesn't.
+    /// The four ways a run goes wrong, and the ways it doesn't.
     #[test]
     fn a_backend_that_went_wrong_is_stepped_off() {
         // It started but never drew: whatever it was, it wasn't a working window.
@@ -447,6 +507,11 @@ Validation Error
             ..Tried::starting(DX12, "0.1.75")
         };
         assert_eq!(start(&WINDOWS, Some(&panicked), "0.1.75"), Start { order: vec![GL, VULKAN, DX12], after: Some(DX12.to_owned()) });
+        // It drew for a few seconds and then went without a word -- #38, an Intel Iris Xe on
+        // Vulkan. No panic to read and nothing from the card, so the only things known are the
+        // note it had already written and that it never said goodbye.
+        let went = Tried { frames: 600, stopped: true, ..Tried::starting(VULKAN, "0.1.75") };
+        assert_eq!(start(&WINDOWS, Some(&went), "0.1.75"), Start { order: vec![DX12, GL, VULKAN], after: Some(VULKAN.to_owned()) });
         // One frame is not a working window either: a driver can take the app down presenting it.
         let mut counting = Tried::starting(VULKAN, "0.1.75");
         assert!(!counting.drew() && counting.failed(), "one frame proves nothing");
@@ -460,6 +525,65 @@ Validation Error
         let mut hours = Tried { frames: 599_999, ..Tried::starting(VULKAN, "0.1.75") };
         assert!(hours.drew(), "600,000 frames is the last milestone");
         assert_eq!(SAVE_AT.iter().filter(|n| **n > DREW_AFTER).count(), 5, "five writes after the proof of life, whatever the run does");
+    }
+
+    /// Only an early quiet stop is the backend's fault, and the line is drawn where the reports
+    /// put it: a run that died in its first minute or two counts, one that had been going for a
+    /// quarter of an hour does not, because that is what being switched off looks like.
+    ///
+    /// The frame counts here are the ones that actually arrived, and the threshold has to sort
+    /// them the way they were read: a note saying 600 is a run that drew between 600 and 5,999
+    /// frames, so 600 is in and 6,000 is out.
+    #[test]
+    fn only_a_quiet_stop_early_on_is_the_backends_fault() {
+        // #36 (an M1 Pro on Metal) and #38 (an Intel Iris Xe on Vulkan): ten to a hundred seconds.
+        for frames in [0, 1, 2, 60, 600] {
+            let early = Tried { frames, stopped: true, ..Tried::starting(VULKAN, "0.2.13") };
+            assert!(early.failed(), "a quiet stop at {frames} frames is early enough to count");
+        }
+        // #33 (a quarter of an hour), #31 and #42 (sixteen minutes to nearly three hours).
+        for frames in [6_000, 60_000, 599_999] {
+            let late = Tried { frames, stopped: true, ..Tried::starting(VULKAN, "0.2.13") };
+            assert!(!late.failed(), "a quiet stop at {frames} frames says nothing about the backend");
+            assert!(Tried::carried(Some(&late)).is_empty(), "and writes no strike");
+        }
+        // The threshold is a milestone, which is what makes `<=` mean "never reached the next
+        // one". Written out by hand it would stop meaning that the day the milestones moved.
+        assert!(SAVE_AT.contains(&STOPPED_BY), "the line is drawn at a milestone, not between two");
+        assert_eq!(STOPPED_BY, 600);
+        // And a run that ended properly is not a quiet stop however short it was: closing the app
+        // after ten seconds is a thing people do, and nothing about it is the graphics' doing.
+        let shut = Tried { frames: 600, ..Tried::starting(VULKAN, "0.2.13") };
+        assert!(!shut.failed(), "it said goodbye, so there is nothing to explain");
+    }
+
+    /// The mark goes through the note and comes back, and a note written before it existed does
+    /// not read its driver's words as one.
+    #[test]
+    fn a_quiet_stop_reads_back_as_it_was_written() {
+        let note = Tried { frames: 600, stopped: true, strikes: vec![(VULKAN.to_owned(), 1)], ..Tried::starting(METAL, "0.2.13") };
+        assert_eq!(Tried::from_text(&note.to_text()), Some(note.clone()));
+        // All four at once, since a run can go wrong more than one way and the note has to carry
+        // every part of it in a fixed order.
+        let every = Tried {
+            frames: 600,
+            trouble: Some("Validation Error\nIn Surface::configure".to_owned()),
+            crashed: Some("called `Result::unwrap()` on an `Err` value: Lost at wgpu-core-30.0.1/src/device/queue.rs:503:22".to_owned()),
+            stopped: true,
+            strikes: vec![(VULKAN.to_owned(), 1)],
+            ..Tried::starting(DX12, "0.2.13")
+        };
+        assert_eq!(Tried::from_text(&every.to_text()), Some(every));
+        // A driver that happens to have said the word is still the driver talking: the mark is
+        // only ever read where it is written, above the tail rather than anywhere in it.
+        let said = "vulkan
+0.2.12
+600
+the device stopped responding
+";
+        let read = Tried::from_text(said).expect("reads");
+        assert!(!read.stopped, "what the card said is not a mark");
+        assert_eq!(read.trouble.as_deref(), Some("the device stopped responding"));
     }
 
     /// Nothing works: round the list rather than stuck on the last of it.

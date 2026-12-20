@@ -4,12 +4,12 @@
 //! to offset it by the last distance again.
 
 use glam::{DVec3, Vec2};
-use woodsketch_doc::units::{format_length, parse_length};
+use woodsketch_doc::units::parse_length;
 use woodsketch_doc::{Document, EPS, Entity, FaceId};
 use woodsketch_i18n::t;
 
 use crate::pick::{Screen, Snap, snap_feature};
-use crate::{Overlay, highlight_entity, pick_resolved};
+use crate::{Measurement, Overlay, highlight_entity, pick_resolved};
 
 #[derive(Default)]
 pub struct OffsetTool {
@@ -123,11 +123,11 @@ impl OffsetTool {
         if self.op.is_some() { t!("tool-offset-move") } else { t!("tool-offset-pick") }
     }
 
-    pub fn measurement(&self) -> String {
+    pub fn measured(&self) -> Measurement {
         match (&self.op, &self.last) {
-            (Some(op), _) => format_length(op.distance.abs()),
-            (None, Some(last)) => format_length(last.distance.abs()),
-            (None, None) => String::new(),
+            (Some(op), _) => Measurement::Length(op.distance.abs()),
+            (None, Some(last)) => Measurement::Length(last.distance.abs()),
+            (None, None) => Measurement::Nothing,
         }
     }
 
@@ -204,7 +204,7 @@ mod tests {
         assert!((tool.op.as_ref().unwrap().distance - 3.0).abs() < 0.1, "about 3\" in");
         tool.enter(&mut doc, "2 1/2").unwrap();
         assert_eq!(doc.model().faces().count(), 2);
-        assert_eq!(tool.measurement(), "2 1/2\"");
+        assert_eq!(tool.measured().to_string(), "2 1/2\"");
         // Retyping changes it, as one undo step.
         tool.enter(&mut doc, "3").unwrap();
         doc.undo();

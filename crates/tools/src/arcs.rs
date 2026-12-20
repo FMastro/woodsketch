@@ -7,14 +7,14 @@ use std::f64::consts::TAU;
 
 use glam::{DVec3, Vec2};
 use woodsketch_doc::curves::{ARC_SEGMENTS, angle_about, circle_through, sweep_points};
-use woodsketch_doc::units::{format_length, parse_length};
+use woodsketch_doc::units::parse_length;
 use woodsketch_doc::{Document, EPS};
 use woodsketch_i18n::t;
 
 use crate::carry::Carry;
 use crate::circle::parse_segments;
 use crate::pick::{Screen, Snap, snap};
-use crate::{Axis, Overlay};
+use crate::{Axis, Measurement, Overlay};
 
 /// Within this many degrees of a full turn, the sweep closes into a full circle.
 const CLOSE_DEGREES: f64 = 6.0;
@@ -196,11 +196,11 @@ impl CenterArcTool {
         }
     }
 
-    pub fn measurement(&self) -> String {
+    pub fn measured(&self) -> Measurement {
         match self.stage {
-            CenterStage::Center => String::new(),
-            CenterStage::Start { center, start, .. } => format_length(center.distance(start)),
-            CenterStage::Sweep { angle, .. } => format!("{:.1}°", angle.to_degrees()),
+            CenterStage::Center => Measurement::Nothing,
+            CenterStage::Start { center, start, .. } => Measurement::Length(center.distance(start)),
+            CenterStage::Sweep { angle, .. } => Measurement::Other(format!("{:.1}°", angle.to_degrees())),
         }
     }
 

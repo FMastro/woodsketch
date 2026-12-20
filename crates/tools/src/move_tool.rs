@@ -11,13 +11,13 @@
 use std::collections::BTreeSet;
 
 use glam::{DAffine3, DVec3, Vec2};
-use woodsketch_doc::units::{format_length, parse_length, parse_lengths};
+use woodsketch_doc::units::{parse_length, parse_lengths};
 use woodsketch_doc::{Document, EPS, Entity, Model, VertexId};
 use woodsketch_i18n::t;
 
 use crate::infer::{self, Direction, Hints, Query, Target};
 use crate::pick::{Screen, Snap};
-use crate::{Array, Axis, Guide, Overlay, Protractor, highlight_entity, parse_array, pick_resolved};
+use crate::{Array, Axis, Guide, Measurement, Overlay, Protractor, highlight_entity, parse_array, pick_resolved};
 
 /// How close, in points, the cursor must be to a rotation grip.
 const GRIP_RADIUS: f32 = 9.0;
@@ -282,15 +282,15 @@ impl MoveTool {
         }
     }
 
-    pub fn measurement(&self) -> String {
+    pub fn measured(&self) -> Measurement {
         match (&self.op, &self.last) {
-            (Some(op), _) => format_length(op.offset.length()),
+            (Some(op), _) => Measurement::Length(op.offset.length()),
             (None, Some(last)) => match last.copy {
-                Some(Array { count, divide: false }) if count > 1 => format!("{count}x"),
-                Some(Array { count, divide: true }) if count > 1 => format!("/{count}"),
-                _ => format_length(last.offset.length()),
+                Some(Array { count, divide: false }) if count > 1 => Measurement::Other(format!("{count}x")),
+                Some(Array { count, divide: true }) if count > 1 => Measurement::Other(format!("/{count}")),
+                _ => Measurement::Length(last.offset.length()),
             },
-            (None, None) => String::new(),
+            (None, None) => Measurement::Nothing,
         }
     }
 
@@ -704,7 +704,7 @@ mod tests {
         // Original plus four copies, 16" on center.
         assert_eq!(doc.model().faces().count(), 30);
         assert_eq!(bounds(&doc).1.x, 64.0 + 1.5);
-        assert_eq!(tool.measurement(), "4x");
+        assert_eq!(tool.measured().to_string(), "4x");
         doc.undo();
         assert_eq!(doc.model().faces().count(), 6);
     }
