@@ -33,12 +33,12 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
 | 12 | Parts and boards | 11 | Small drawing conveniences |
 | 13 | Modeling tools | 119 | SketchUp parity for general modeling |
-| 14 | Groups, components and tags | 62 | Organizing bigger projects |
+| 14 | Groups, components and tags | 65 | Organizing bigger projects |
 | 15 | UI | 102 | Comfort and polish |
 | 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1405** | |
+| | **All** | **1408** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -533,6 +533,17 @@ row of the Materials panel, as a tag's things do from the Tags panel.
 13. [2] Hide a loose face or edge, not only a whole group (SketchUp's Hide takes either, and its
     View > Hidden Geometry is the toggle for that kind, separate from Hidden Objects). Whole
     objects are what hiding is for here, so this waits until somebody wants it.
+14. [3] A group's tag says nothing about the tags of the parts inside it, so a copy whose outer
+    tag was changed is still put away by the original's (#45: a 2x6 wall copied, made unique and
+    retagged "left wall" went whenever "right wall" was switched off, because the studs inside
+    kept the tag they were copied with). The behaviour is right, and SketchUp's: `Scene::is_visible`
+    asks each instance about its own tag, which is the whole reason a tag reaches inside a group
+    at all, and `explode` keeps those tags on purpose (`..*nested`). What is missing is anywhere
+    to find it out. The drawing looks correct, the Outliner says nothing, and the only way through
+    it is to be told by somebody who has met it before, which is what happened here. Entity Info's
+    tag row saying when the parts inside carry tags of their own, with a way to clear them, is the
+    small version of the answer; "tag the group and leave its contents untagged" is the advice
+    every SketchUp user is handed eventually, and the app is in a position to simply say it.
 
 ## 15. UI
 Done: View > Theme (Light, Dark, Follow System), remembered; the viewport's sky and overlays follow it.
