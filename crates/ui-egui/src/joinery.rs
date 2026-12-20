@@ -6,7 +6,7 @@ use eframe::egui;
 use woodsketch_doc::joinery::{
     BISCUITS, DOVETAIL_HALF_PIN, DOVETAIL_PIN, Dovetails, Dowels, Fit, JointKind, LOOSE_TENONS, Slots, Spline, Tenon, pocket_screw_for, say_depth,
 };
-use woodsketch_doc::units::{format_length, parse_length};
+use woodsketch_doc::units::{format_length, parse_count, parse_length};
 use woodsketch_doc::{Document, Entity, InstanceId};
 use woodsketch_i18n::t;
 
@@ -459,15 +459,24 @@ fn button(ui: &mut egui::Ui, enabled: bool, text: &str) -> bool {
     ui.add_enabled(enabled, egui::Button::new(text)).clicked()
 }
 
+/// How many pieces, rather than how big: a field the drawing's units have nothing to say about.
+/// Both ends of the box have to agree, which is why it is asked here and not written down twice:
+/// `Tails` was shown as a length and `Count` read back as one, so a dovetail in a millimeter
+/// drawing offered `127 mm` for five tails and a dowel count of `2` was read as two millimeters
+/// (#43). [`restore`] writes a count plainly for the same reason.
+fn is_count(salt: &str) -> bool {
+    matches!(salt, "Count" | "Tails")
+}
+
 /// Editable sizes (kept while the same parts and joint are picked), parsed: `None` where the
-/// text isn't a length.
+/// text isn't a length -- or, for a count, isn't a number.
 fn fields<const N: usize>(ui: &mut egui::Ui, key: (&str, InstanceId, InstanceId), specs: [(&str, &str, f64, &str); N]) -> [Option<f64>; N] {
     let id = egui::Id::new(key);
     let mut texts: Vec<String> = ui.data(|d| d.get_temp::<Vec<String>>(id)).unwrap_or_else(|| {
         specs
             .iter()
             .map(|(salt, _, value, _)| match *salt {
-                "Count" => format!("{value}"),
+                s if is_count(s) => format!("{value}"),
                 // A depth starts empty, which means the one the joint works out for itself.
                 "Face" | "End" => String::new(),
                 _ => format_length(*value),
@@ -490,7 +499,8 @@ fn fields<const N: usize>(ui: &mut egui::Ui, key: (&str, InstanceId, InstanceId)
         if text.is_empty() && matches!(salt, "Face" | "End") {
             return Some(0.0);
         }
-        parse_length(text).ok().filter(|v| *v > 0.0 || (salt == "Fit" && *v == 0.0))
+        let read = if is_count(salt) { parse_count(text) } else { parse_length(text) };
+        read.ok().filter(|v| *v > 0.0 || (salt == "Fit" && *v == 0.0))
     });
     ui.data_mut(|d| d.insert_temp(id, texts));
     parsed

@@ -93,12 +93,37 @@ impl Files {
         let text = read(path).map_err(|e| t!("files-open-failed", "path" => path.display().to_string(), "error" => e.to_string()))?;
         let mtl = obj::material_library(&text).and_then(|name| read(&path.with_file_name(name)).ok());
         let units = match woodsketch_doc::units::units() {
-            Units::Inches => ExportUnits::Inches,
+            // Feet are how an inch is written, not a thing to measure in, so a file with no unit
+            // of its own is read in inches either way.
+            Units::Inches | Units::FeetInches => ExportUnits::Inches,
             Units::Millimeters => ExportUnits::Millimeters,
         };
         let name = path.file_stem().map_or_else(|| t!("files-untitled"), |s| s.to_string_lossy().into_owned());
         let imported = obj::read(&text, mtl.as_deref(), &name, units);
         Ok((imported.scene, imported.skipped_faces))
+    }
+
+    /// Read a DXF drawing, and say which entity types were left behind. Its numbers are read in
+    /// the units the file names (`$INSUNITS`) and in the app's own where it names none.
+    ///
+    /// A DWG is refused here rather than attempted: the format is undocumented and every open
+    /// reader of it is GPL, which this cannot link against (`docs/BACKLOG.md`). Saying so is the
+    /// whole of the handling, because the alternative is a file that opens to nothing.
+    pub fn read_dxf(path: &Path) -> Result<(Scene, std::collections::BTreeMap<String, usize>), String> {
+        if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("dwg")) {
+            return Err(t!("files-dwg-not-read"));
+        }
+        let bytes = std::fs::read(path).map_err(|e| t!("files-open-failed", "path" => path.display().to_string(), "error" => e.to_string()))?;
+        let text = String::from_utf8_lossy(&bytes);
+        let units = match woodsketch_doc::units::units() {
+            // Feet are how an inch is written, not a thing to measure in, so a file with no unit
+            // of its own is read in inches either way.
+            Units::Inches | Units::FeetInches => ExportUnits::Inches,
+            Units::Millimeters => ExportUnits::Millimeters,
+        };
+        let name = path.file_stem().map_or_else(|| t!("files-untitled"), |s| s.to_string_lossy().into_owned());
+        let imported = woodsketch_doc::dxf::read(&text, &name, units);
+        Ok((imported.scene, imported.skipped))
     }
 
     /// Read a drawing from `path`.
@@ -360,6 +385,18 @@ pub fn model_dialog(ctx: &egui::Context, current: Option<&Path>) -> Option<PathB
 }
 
 /// The native dialog for choosing an OBJ model to import.
+pub const DXF: &str = "dxf";
+
+/// A DXF, and a DWG beside it so somebody choosing one is told why it can't be opened rather than
+/// left wondering where their file went: see [`Files::read_dxf`].
+pub fn dxf_dialog(ctx: &egui::Context, current: Option<&Path>) -> Option<PathBuf> {
+    let mut dialog = rfd::FileDialog::new().add_filter(t!("files-filter-dxf"), &[DXF, "dwg"]);
+    if let Some(dir) = current.and_then(Path::parent) {
+        dialog = dialog.set_directory(dir);
+    }
+    asking(ctx, || dialog.pick_file())
+}
+
 pub fn obj_dialog(ctx: &egui::Context, current: Option<&Path>) -> Option<PathBuf> {
     let mut dialog = rfd::FileDialog::new().add_filter(t!("files-filter-obj"), &[OBJ]);
     if let Some(dir) = current.and_then(Path::parent) {

@@ -35,6 +35,11 @@ pub fn install(dir: PathBuf) {
         let crash = Crash { message: scrub(&message, home.as_deref(), user.as_deref()), location, frames, version: crate::updates::VERSION.to_owned() };
         let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::write(dir.join(FILE), crash.to_text());
+        // A panic from the graphics stack is the backend going wrong, and it was the one way of
+        // going wrong that the fall-back counted for nothing: a lost device is unwrapped inside
+        // `wgpu-core` and never reaches the card's own error handler, so the run drew its frames,
+        // nothing was written down, and the machine met the same crash on every launch (#35).
+        crate::graphics::crashed(&dir, &crash.location, &crash.message);
     }));
 }
 
@@ -68,7 +73,23 @@ pub fn clear(dir: &Path) {
 /// answer.
 pub fn running(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
-    let _ = std::fs::rename(dir.join(RUNNING), dir.join(STOPPED));
+    let left_behind = std::fs::rename(dir.join(RUNNING), dir.join(STOPPED)).is_ok();
+    // A note that was still there belongs to a run that never said goodbye, and this is the first
+    // moment anything is in a position to know that -- which makes it the only place the graphics
+    // note can be marked, since `graphics::plan` reads that note to pick this run's backend a few
+    // statements later in `main`.
+    //
+    // Not where the run panicked, though: the hook has already written what happened and
+    // `graphics::crashed` has already judged it, and calling that a stop with no reason would be
+    // writing down something untrue. An older crash nobody answered leaves the same trace and
+    // costs a real quiet stop its mark, which is the harmless direction to be wrong in: the cost
+    // is a strike not written, not one written for the wrong reason.
+    if left_behind
+        && !dir.join(FILE).exists()
+        && let Ok(version) = std::fs::read_to_string(dir.join(STOPPED))
+    {
+        crate::graphics::stopped_quietly(dir, &version);
+    }
     // The version is kept in the note rather than assumed at the next start, which may be a
     // different one: a package manager can replace the app between runs.
     let _ = std::fs::write(dir.join(RUNNING), crate::updates::VERSION);
@@ -284,6 +305,55 @@ mod tests {
         std::fs::write(at.0.join(RUNNING), "0.1.50\n").unwrap();
         running(&at.0);
         assert_eq!(stopped(&at.0).expect("a stop").version, "0.1.50");
+    }
+
+    /// The whole handover, which is what makes the fall-back act on a quiet stop at all: the run
+    /// that dies writes nothing, so the next start has to notice its note, judge it, and mark the
+    /// graphics note -- and do all of it before the backend for this run is chosen from that same
+    /// note, which is the next thing `main` does.
+    #[test]
+    fn a_run_that_never_said_goodbye_marks_the_graphics_note_for_the_next_one() {
+        use woodsketch_doc::graphics::Tried;
+        let at = Folder::new("quiet-handover");
+        let version = crate::updates::VERSION;
+
+        // The run that is about to die: on Vulkan, a few seconds of drawing behind it.
+        crate::graphics::trying(Some(&at.0), Some(woodsketch_doc::graphics::VULKAN), &[]);
+        let drawing = Tried { frames: 600, ..Tried::starting(woodsketch_doc::graphics::VULKAN, version) };
+        std::fs::write(at.0.join("graphics.txt"), drawing.to_text()).unwrap();
+        running(&at.0);
+        assert!(!crate::graphics::left_for_test(&at.0).unwrap().stopped, "it is still running; nothing has happened to it");
+
+        // It is killed. The next start finds the note it left and marks what it reads there.
+        running(&at.0);
+        let marked = crate::graphics::left_for_test(&at.0).expect("the note");
+        assert!(marked.stopped && marked.failed(), "the next run should step off this backend");
+
+        // And the stop is still offered as a report, which is the other half of the same note.
+        assert_eq!(stopped(&at.0).expect("a stop to report").version, version);
+    }
+
+    /// A panic is not a stop with no reason: the hook has written what happened and
+    /// `graphics::crashed` has already judged it, so writing "it stopped" over that would be
+    /// recording something untrue about the run.
+    #[test]
+    fn a_panic_is_not_written_down_as_a_quiet_stop() {
+        use woodsketch_doc::graphics::Tried;
+        let at = Folder::new("quiet-not-panic");
+        let version = crate::updates::VERSION;
+        let drawing = Tried { frames: 600, ..Tried::starting(woodsketch_doc::graphics::VULKAN, version) };
+        std::fs::write(at.0.join("graphics.txt"), drawing.to_text()).unwrap();
+        running(&at.0);
+        // The run panics: the hook writes the crash, and `main` never reaches `ended`.
+        let panicked = Crash {
+            message: "index out of bounds".into(),
+            location: "crates/doc/src/model.rs:12:5".into(),
+            frames: vec!["woodsketch_doc::model::Model::face".into()],
+            version: version.to_owned(),
+        };
+        std::fs::write(at.0.join(FILE), panicked.to_text()).unwrap();
+        running(&at.0);
+        assert!(!crate::graphics::left_for_test(&at.0).unwrap().stopped, "the panic is the report, and it says far more");
     }
 
     #[test]

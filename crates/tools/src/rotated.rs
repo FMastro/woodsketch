@@ -3,7 +3,7 @@
 //! across and click (or type) the other side.
 
 use glam::{DVec3, Vec2};
-use woodsketch_doc::units::{format_length, parse_length};
+use woodsketch_doc::units::parse_length;
 use woodsketch_doc::{Document, EPS};
 use woodsketch_i18n::t;
 
@@ -11,7 +11,7 @@ use crate::carry::Carry;
 use crate::infer::{self, Hints, Query, Target};
 use crate::move_tool::parse_offset;
 use crate::pick::{Screen, Snap, snap};
-use crate::{Guide, Overlay};
+use crate::{Guide, Measurement, Overlay};
 
 #[derive(Default)]
 pub struct RotatedRectangleTool {
@@ -157,11 +157,11 @@ impl RotatedRectangleTool {
         }
     }
 
-    pub fn measurement(&self) -> String {
+    pub fn measured(&self) -> Measurement {
         match self.stage {
-            Stage::First => String::new(),
-            Stage::Side { a, b, .. } => format_length(a.distance(b)),
-            Stage::Across { height, .. } => format_length(height.abs()),
+            Stage::First => Measurement::Nothing,
+            Stage::Side { a, b, .. } => Measurement::Length(a.distance(b)),
+            Stage::Across { height, .. } => Measurement::Length(height.abs()),
         }
     }
 

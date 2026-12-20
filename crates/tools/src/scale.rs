@@ -15,7 +15,7 @@ use woodsketch_doc::{Document, EPS, Entity, scaling};
 use woodsketch_i18n::t;
 
 use crate::pick::{Screen, Snap, closest_on_line, snap_feature};
-use crate::{Overlay, pick_resolved};
+use crate::{Measurement, Overlay, pick_resolved};
 
 /// How close, in points, the cursor must be to a grip.
 const GRIP_RADIUS: f32 = 9.0;
@@ -226,16 +226,18 @@ impl ScaleTool {
         }
     }
 
-    pub fn measurement(&self) -> String {
+    pub fn measured(&self) -> Measurement {
         let (factors, active) = match (&self.op, &self.last) {
             (Some(op), _) => (op.factors, op.active()),
             (None, Some(last)) => (last.factors, (0..3).filter(|&i| last.grip[i] != 1).collect()),
-            _ => return String::new(),
+            _ => return Measurement::Nothing,
         };
+        // Never a `Length`, however much `1.50` looks like one: it is half again as big, not an
+        // inch and a half. This is why the box is told the shape rather than left to read the text.
         if active.len() == 3 {
-            return format!("{:.2}", factors.x);
+            return Measurement::Other(format!("{:.2}", factors.x));
         }
-        active.iter().map(|&i| format!("{:.2}", factors[i])).collect::<Vec<_>>().join(", ")
+        Measurement::Other(active.iter().map(|&i| format!("{:.2}", factors[i])).collect::<Vec<_>>().join(", "))
     }
 
     pub fn overlay(&self, overlay: &mut Overlay) {
@@ -384,6 +386,24 @@ mod tests {
 
     fn at(screen: Screen<'_>, p: DVec3) -> Vec2 {
         screen.project(p).unwrap()
+    }
+
+    #[test]
+    fn a_scale_factor_is_never_offered_as_a_length() {
+        // `20.00` means twenty times as big, and reads perfectly well as twenty inches. The
+        // Measurements box says a single length a second way when feet and inches are shown, so
+        // it has to be *told* the shape rather than left to read the text: see `Measurement`.
+        // Guessing from the string would have called this one `1' 8"`.
+        let (mut doc, camera, _) = setup();
+        let screen = Screen::new(&camera, SIZE);
+        let mut tool = ScaleTool::default();
+        tool.hover(&doc, screen, at(screen, DVec3::new(1.75, 0.0, 15.0)));
+        let top = at(screen, DVec3::new(1.75, 0.75, 30.0));
+        tool.hover(&doc, screen, top);
+        tool.click(&mut doc, screen, top).unwrap();
+        tool.enter(&mut doc, "600\"").unwrap();
+        assert_eq!(tool.measured().to_string(), "20.00", "the 30\" board is twenty times as tall");
+        assert_eq!(tool.measured().length(), None, "and there is no length to say another way");
     }
 
     #[test]

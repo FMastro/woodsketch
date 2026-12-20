@@ -8,9 +8,10 @@ when they're done (mention them in the commit); add what a feature leaves out.
 every push to main that touches it, so write items for anyone to read, and keep the summary
 table's totals right -- CI fails when a total disagrees with the items under it.
 
-**Next, after the reference image:** shadows and the sun (16.1), then DWG/DXF in (8.1). They are
-written first in their categories rather than moved out of them, so each still sits beside the
-work it belongs with.
+**Next, after blocks and inserts:** shadows and the sun (16.1), then dimensions and text from a
+CAD drawing (8.2), which is the last of a plan that still arrives as a count rather than as
+itself. They are written first in their categories rather than moved out of them, so each still
+sits beside the work it belongs with.
 
 Each item has a relative effort in points (modified Fibonacci: 1, 2, 3, 5, 8, 13, 21, 40, 100).
 A 1 is a quick tweak; a 3 is about a focused hour or two; an 8 is a feature-sized change like a
@@ -26,18 +27,18 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 5 | Agent-ready | 10 | Nothing is packaged for Claude; and an import's bare edges don't survive |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
-| 8 | Importing | 236 | DWG/DXF first; then more of what people already have |
+| 8 | Importing | 231 | DXF is in, blocks and all; dimensions and text next, then more of what people already have |
 | 9 | Cut list and materials | 181 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
 | 12 | Parts and boards | 11 | Small drawing conveniences |
 | 13 | Modeling tools | 119 | SketchUp parity for general modeling |
 | 14 | Groups, components and tags | 62 | Organizing bigger projects |
-| 15 | UI | 100 | Comfort and polish |
+| 15 | UI | 102 | Comfort and polish |
 | 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1417** | |
+| | **All** | **1405** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -324,38 +325,47 @@ tags, hidden objects on a "Hidden in SketchUp" tag, guide lines and construction
 softened edges, dimensions and text attached to geometry, lumber told from boards by the parts'
 sizes); checked against 34 real files. OBJ with its MTL colors (#25): a group per object, materials
 matched to the library by name, coplanar triangles' seams hidden, read in the drawing's units unless
-WoodSketch wrote the file. A photo or a plan as a reference image to build over (File > Import
+WoodSketch wrote the file. DXF drawings in (File > Import CAD Drawing): the linework a plan is
+made of -- lines, polylines of both kinds with the bulges on their segments read as the arcs they
+are, arcs and circles -- and `3DFACE` for a 3D model, drawn in through the Line tool's own
+machinery so a closed outline arrives as a face that can be pushed into a part, a group and a tag
+per layer, read in the units `$INSUNITS` names and the app's own where it names none; and the
+symbols a plan repeats, a block becoming a component and each `INSERT` of it one placement of that
+component, turned, scaled and laid out in rows and columns the way the plan has it, nested blocks
+and all, which is what takes an architectural plan from arriving as its walls to arriving whole. A photo or a
+plan as a reference image to build over (File > Import
 Reference Image): carried in like a paste, drawn as a picture over its own rectangle, so it picks,
 snaps, scales, tags, hides and locks like any group, and is left out of the cut list, the movement
 check and the build sheets.
 1. [3] A reference image placed by its two corners as it arrives, SketchUp's way (it comes in
    two feet across now and is scaled afterwards, which is a step more for a plan whose size is
    known up front).
-2. [13] DWG and DXF drawings in, for a plan from a client or a shop drawing someone else made
-   (we write DXF already; reading one is a different job). SketchUp Pro's main way in from CAD.
-3. [2] Lumber told by size only moves parts painted as a whole; a part painted face by face stays
+2. [3] Dimensions and text from a CAD drawing, as the guides they are (`DIMENSION`, `TEXT`,
+   `MTEXT`). `doc::skp` already reads SketchUp's own into `Guide::Dimension` and `Guide::Text`, so
+   the types and the drawing of them exist; what is missing is DXF's way of saying it.
+3. [2] `SPLINE` and `ELLIPSE` as the segments they are, the way `ARC` and `CIRCLE` already come in.
+4. [2] Lumber told by size only moves parts painted as a whole; a part painted face by face stays
    with the boards (and 1x lumber, 3/4" thick, always reads as boards).
-4. [3] Painted wood parts (a material named like `[Color_009]`) come in as Other; materials are
+5. [3] Painted wood parts (a material named like `[Color_009]`) come in as Other; materials are
    sorted into wood, sheet goods and Other by name only, and their stock may need setting.
-5. [3] A sample saved by SketchUp 2021 or 2022 (only 2023-2026 files tested so far).
-6. [3] SketchUp smooth edges shade smooth (soft and hidden edges aren't drawn now; faces are shaded
+6. [3] A sample saved by SketchUp 2021 or 2022 (only 2023-2026 files tested so far).
+7. [3] SketchUp smooth edges shade smooth (soft and hidden edges aren't drawn now; faces are shaded
    flat).
-7. [5] SketchUp back-face materials and transparency.
-8. [2] SketchUp guide points (not found in the sample files yet).
-9. [21] COLLADA (.dae) import: groups, components, names and materials. Most 3D programs and
+8. [5] SketchUp back-face materials and transparency.
+9. [2] SketchUp guide points (not found in the sample files yet).
+10. [21] COLLADA (.dae) import: groups, components, names and materials. Most 3D programs and
    SketchUp (including the free SketchUp Make 2017) export it, so it's also a way in for
    SketchUp 2020 and older.
-10. [8] SketchUp scenes and cameras.
-11. [3] SketchUp dimension and text details: custom dimension text, screen text (pinned to the view),
+11. [8] SketchUp scenes and cameras.
+12. [3] SketchUp dimension and text details: custom dimension text, screen text (pinned to the view),
     angular and radial dimensions, and attachment types other than a vertex (2) or a point (12) are
     taken from their stored point.
-12. [8] SketchUp images (`1390` > `1f40`) read in as reference images (there is somewhere to put
+13. [8] SketchUp images (`1390` > `1f40`) read in as reference images (there is somewhere to put
     one now).
-13. [13] SketchUp textures (needs textured materials).
-14. [40] SketchUp 2020 and older (a different format; refused with a message now: open and save
+14. [13] SketchUp textures (needs textured materials).
+15. [40] SketchUp 2020 and older (a different format; refused with a message now: open and save
     them in SketchUp 2021+ first, or use DAE).
-15. [100] Saving back to `.skp`.
-16. [1] A hidden (softened) edge split by a new line comes back as two drawn edges.
+16. [100] Saving back to `.skp`.
 17. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
     back as a recipe part plus a group around it and its contents, so the cut list measures its
     faces alone instead of the whole group; recipe parts that hold other parts would keep it.
@@ -364,6 +374,13 @@ check and the build sheets.
 19. [2] A SketchUp object locked there comes in unlocked. Which flag bit it is isn't known from
     the files read so far, and the clean-room rule means it is worked out from files or not at
     all -- a guessed bit would lock things at random.
+20. [2] A DXF symbol written against a flipped axis (an insert's own 210/220/230) comes in the
+    right way round rather than mirrored. Doing it properly means DXF's arbitrary-axis algorithm,
+    and every plan drawn the usual way up is unaffected, so it waits for a file that needs it.
+21. [2] Layers named inside a DXF block aren't kept: a block's contents are one group, tagged with
+    the layer the insert is on. That is AutoCAD's own rule for anything drawn on layer 0 in a
+    block and wrong for anything drawn on a layer of its own, which would want a group per layer
+    inside the component the way the top level already has one.
 
 ## 9. Cut list and materials
 1. [2] A part's size is measured over its bare edges too, so a part with setting-out lines
@@ -505,7 +522,8 @@ row of the Materials panel, as a tag's things do from the Tags panel.
 4. [3] Selected groups drawn with a blue bounding box like SketchUp (tinted now).
 5. [3] An active tag that new groups get automatically.
 6. [5] Tag colors and "color by tag"; dashed tag lines.
-7. [8] Drag to re-parent in the Outliner.
+7. [8] Drag to re-parent in the Outliner (#40, the second person to ask; Cut and Paste in
+   Place is the way there now, and the guide says so).
 8. [8] Move stretching reaches into groups from outside (Move moves the whole group now).
 9. [3] Copy and paste: guides are copied too.
 10. [3] Duplicate repeats (always 2" to the right now; Move with Ctrl and `3x` does arrays).
@@ -552,6 +570,14 @@ Done: the rest of SketchUp's Camera menu -- Zoom Window, Previous and Next view,
     (Move's arrows, a line's end points, as SketchUp's are): Phosphor's are two-toned by
     filling the whole shape now. Panel buttons and menus are still one color.
 
+17. [2] The Sizes panel writes a parametric component's numbers with `format_length`, and a
+    parameter that is used as a count comes out as a length: three shelves read as `3"`, or
+    `76.2 mm` in a millimeter drawing, and typing `3` back there is three millimeters. A recipe
+    already knows the difference where the number is *used* (`recipe.rs`'s `joint` evaluates a
+    count without units), but the panel is a box per parameter and nothing on a `Length` says
+    which it is. Found while fixing the same fault in the Joinery panel (#43), where the fields
+    are named and the kinds could simply be listed; this one needs the parameter to carry its
+    kind, or the panel to read it from where the recipe spends it.
 ## 16. Rendering and performance
 At 1500 boards (12,900 faces): hover 1-3 ms, click 9 ms, selection highlight 2 ms, an edit 14-17
 ms. A 729,000-face SketchUp deck: opens in 0.3 s, first frame 0.06 s, a frame after an edit 0.03 s.
@@ -597,12 +623,27 @@ that shows the most).
    Warehouse's terms forbid aggregating its models).
 
 ## Not planned
+- Reading DWG. It is the same request as DXF and a different job: the format is undocumented, and
+  every open reader of it (GNU LibreDWG, GPL-3+; libdxfrw, GPL-2+) carries a licence WoodSketch
+  cannot link against while it ships under MIT or Apache-2.0 -- `THIRD-PARTY-NOTICES.md` takes the
+  permissive option wherever a package offers a choice, and nothing GPL ships. SketchUp Pro reads
+  DWG by licensing a commercial SDK. Every CAD program writes DXF, so the way in is to save the
+  file as one, and `Files::read_dwg` refuses a `.dwg` saying exactly that rather than opening it
+  to nothing. The one thing that would change this is a permissively licensed reader existing.
 - Clamping notes and dry-fit steps in the assembly pages: basic practice every woodworker knows.
 - Follow Me (sweeping a profile along a path): edge profiles cover woodworking's cases. [21]
 - Section Plane (slicing the model to see inside): build sheets and hidden lines show joinery;
   the one to revisit if seeing joints inside an assembly is wanted. [21]
 
 ## Deliberate differences from SketchUp (not planned)
+- Feet and inches shows the plain inches beside it in the Measurements box, `10' 3" (123")`, where
+  a single length is what's on show. SketchUp's Units panel makes you pick one format and live
+  without the other, and a shop wants both: a piece is read in feet and a fence is set in inches.
+  Only a single length, since a pair or an angle has no room for it.
+- A length under a foot is written as plain inches in feet-and-inches, so a board's thickness is
+  `3/4"` rather than `0' 3/4"`; and ten feet and a quarter inch is always `10' 0 1/4"`, never
+  `10' 1/4"`, which reads as ten and a quarter feet. SketchUp has a Force Display of 0" setting for
+  that second one, which says it hit the same ambiguity; here there is nothing to set.
 - Starting Line, Rectangle, Circle, Arc, Push/Pull or Offset on a closed group's face opens the
   group, so the work goes into the board. (Paint still paints the whole group.)
 - Paint Bucket paints the whole object; Ctrl paints one face.
@@ -637,3 +678,30 @@ that shows the most).
 ## Testing and infra
 - Two full test runs once died without a failing assertion, likely a GPU driver crash with
   several wgpu devices at once. UI tests now take turns on the GPU; watch for recurrences.
+- **A release can't be cut when GitHub has no Apple Silicon runner to give**, which from late
+  November 2026 is often. The job is never assigned a machine at all (`The job was not acquired
+  by Runner of type hosted`, with GitHub's own annotation blaming macOS arm64 capacity), sits for
+  15 minutes and is cancelled with no steps run; `release` then needs all six channels and is
+  skipped, so nothing ships. 0.2.13 took four attempts over two hours, the other five channels
+  rebuilding nothing each time. Nothing here can fix it and nothing can be bought: larger runners
+  are organizations on Team or Enterprise Cloud only, and the macOS concurrency cap is 5 on both
+  Free and Pro, so a personal account has no lever. Re-running only the failed job is free and
+  keeps the good artifacts, and waiting an hour or two is what worked. The answer if it keeps
+  happening is a self-hosted runner on an **Apple Silicon** Mac. Intel will not do, and not just
+  for want of a smoke test: `scripts/make-mcpb.py` starts the very binary it is packing to read
+  its tool list out of it, and Rosetta only translates x86-64 to arm64, so an Apple Silicon mac
+  builds both channels (which is how `osx-x64` is built today) while an Intel one cannot run the
+  arm64 binary at all and dies at the bundle step. Generating the arm64 manifest from the x64
+  binary would let an Intel Mac do it, both being the same commit, but that trades away the
+  guarantee that the manifest describes the binary shipping, which is the whole reason the step
+  reads it from the package. The move needs two changes here:
+  **(a)** [1] point the `osx-arm64` matrix entry at `[self-hosted, macOS, ARM64,
+  woodsketch-release]`. A custom label, because this repository is public and a fork's pull
+  request must never reach that machine: `release.yml` is tag-triggered and safe, `ci.yml` runs on
+  pull requests and is not, so CI stays on hosted runners.
+  **(b)** [1] restore the keychain search list after signing. `Prepare macOS signing` calls
+  `security list-keychains -d user -s "$keychain" ...` and never puts it back, which is harmless
+  on a runner that is destroyed afterwards and wrong on a machine somebody owns: every release
+  would leave another dead reference to a deleted temporary keychain. Read it first and restore it
+  at the end of the job, whatever the job did. Worth fixing before any self-hosted Mac signs a
+  release, not after.

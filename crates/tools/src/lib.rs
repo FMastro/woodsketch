@@ -450,6 +450,44 @@ pub struct SelectionWindow {
     pub crossing: bool,
 }
 
+/// What the Measurements box is showing. Its *shape* matters and not only its text: one length can
+/// be said again another way beside it, where a pair, an angle, a scale factor or a count cannot --
+/// `10' 3" (123")` reads, and `10' 3" (123") x 8' (96")` does not. Scale is the reason this is a
+/// type rather than a look at the text: it shows a bare `1.50`, which reads perfectly well as a
+/// length and isn't one, so a box that guessed from the string would call a 20x scale `1' 8"`.
+///
+/// Each tool answers with one of these and its `measurement()` is written from it, so what is shown
+/// and what it is can't drift apart.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Measurement {
+    /// One length, in inches. The only shape that can be said twice.
+    Length(f64),
+    /// Already written out, because it is not one length: a pair, an angle, a factor, a count.
+    Other(String),
+    /// Nothing to show.
+    Nothing,
+}
+
+impl Measurement {
+    /// The one length being shown, if that is what is being shown.
+    pub fn length(&self) -> Option<f64> {
+        match self {
+            Self::Length(inches) => Some(*inches),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for Measurement {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Length(inches) => f.write_str(&units::format_length(*inches)),
+            Self::Other(text) => f.write_str(text),
+            Self::Nothing => Ok(()),
+        }
+    }
+}
+
 /// Points of vertical drag per zoom step with the Zoom tool.
 const ZOOM_DRAG_POINTS_PER_STEP: f32 = 25.0;
 /// What a point of vertical drag does to the field of view: about a doubling over a 120-point
@@ -1572,32 +1610,39 @@ impl Tools {
 
     /// The Measurements box contents: what's being typed, else the active tool's live value.
     pub fn measurement(&self) -> String {
+        self.measured().to_string()
+    }
+
+    /// What the Measurements box is showing, and what shape it is: see [`Measurement`]. What is
+    /// being typed is `Other`, whatever it will turn out to mean, because it is somebody's
+    /// keystrokes so far and not yet a length.
+    pub fn measured(&self) -> Measurement {
         if self.is_typing() {
-            return self.typed.clone();
+            return Measurement::Other(self.typed.clone());
         }
         match self.active {
-            ToolId::Line => self.line.measurement(),
-            ToolId::TapeMeasure => self.tape.measurement(),
-            ToolId::Offset => self.offset.measurement(),
-            ToolId::Arc => self.arc.measurement(),
-            ToolId::Circle => self.circle.measurement(),
-            ToolId::Polygon => self.polygon.measurement(),
-            ToolId::CenterArc => self.center_arc.measurement(),
-            ToolId::Pie => self.pie.measurement(),
-            ToolId::RotatedRectangle => self.rotated_rectangle.measurement(),
-            ToolId::Board => self.board.measurement(),
-            ToolId::Scale => self.scale.measurement(),
-            ToolId::Rectangle => self.rectangle.measurement(),
-            ToolId::PushPull => self.push_pull.measurement(),
-            ToolId::Move if self.grip_active() => self.rotate.measurement(),
-            ToolId::Move => self.move_tool.measurement(),
-            ToolId::Rotate => self.rotate.measurement(),
-            ToolId::Protractor => self.protractor.measurement(),
-            ToolId::Dimension => self.dimension.measurement(),
-            ToolId::Walk => units::format_length(self.walk_eye),
-            ToolId::FieldOfView => camera::format_fov(self.fov_shown),
-            ToolId::PositionCamera | ToolId::LookAround => units::format_length(self.eye_wanted),
-            _ => String::new(),
+            ToolId::Line => self.line.measured(),
+            ToolId::TapeMeasure => self.tape.measured(),
+            ToolId::Offset => self.offset.measured(),
+            ToolId::Arc => self.arc.measured(),
+            ToolId::Circle => self.circle.measured(),
+            ToolId::Polygon => self.polygon.measured(),
+            ToolId::CenterArc => self.center_arc.measured(),
+            ToolId::Pie => self.pie.measured(),
+            ToolId::RotatedRectangle => self.rotated_rectangle.measured(),
+            ToolId::Board => self.board.measured(),
+            ToolId::Scale => self.scale.measured(),
+            ToolId::Rectangle => self.rectangle.measured(),
+            ToolId::PushPull => self.push_pull.measured(),
+            ToolId::Move if self.grip_active() => self.rotate.measured(),
+            ToolId::Move => self.move_tool.measured(),
+            ToolId::Rotate => self.rotate.measured(),
+            ToolId::Protractor => self.protractor.measured(),
+            ToolId::Dimension => self.dimension.measured(),
+            ToolId::Walk => Measurement::Length(self.walk_eye),
+            ToolId::FieldOfView => Measurement::Other(camera::format_fov(self.fov_shown)),
+            ToolId::PositionCamera | ToolId::LookAround => Measurement::Length(self.eye_wanted),
+            _ => Measurement::Nothing,
         }
     }
 

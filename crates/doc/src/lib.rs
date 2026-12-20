@@ -13,6 +13,7 @@ pub mod cutlist;
 pub mod cutplan;
 pub mod cutsheet;
 mod document;
+pub mod dxf;
 pub mod export;
 pub mod expr;
 pub mod feedback;

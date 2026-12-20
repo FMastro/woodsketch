@@ -21,3 +21,8 @@ docs/guide/**/*.png binary
 *.ttf binary
 *.otf binary
 *.ttc binary
+
+# The plugin, for the same reason as the guide and one of its own: these are the bytes that are
+# submitted to Claude's directory, so a Windows checkout and a Linux one have to produce the same
+# submission rather than two that differ by a line ending on every line.
+plugin/** text eol=lf

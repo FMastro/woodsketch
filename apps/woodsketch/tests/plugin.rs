@@ -31,9 +31,19 @@ fn plugin() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("plugin").join("woodsketch")
 }
 
+/// A file of the plugin, with its line endings settled.
+///
+/// Settled because this repository is worked on from Windows, where git checks a text file out
+/// with CRLF unless told otherwise, and these tests read the front matter and the headings by
+/// hand. `the_skill_the_plugin_ships_is_one_claude_can_load` looked for `"---\n"` and so passed
+/// on every machine here and failed only on CI's Windows runner, where a fresh checkout has
+/// `"---\r\n"` -- the one place nobody looks until main goes red. Claude's own loader does not
+/// care, and nor should a test about what the file says: `.gitattributes` now keeps the plugin
+/// LF on the way out, and this keeps the tests honest whatever arrives.
 fn read(relative: &str) -> String {
     let path = plugin().join(relative);
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    text.replace("\r\n", "\n")
 }
 
 /// The value of a `"key": "value"` string, as a crude but sufficient reader: these files are
