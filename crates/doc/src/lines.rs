@@ -763,4 +763,38 @@ mod tests {
         let (_, face) = model.faces().next().unwrap();
         assert_eq!(face.outer.len(), 6);
     }
+
+    #[test]
+    fn a_hidden_edge_split_by_a_line_stays_hidden() {
+        let mut model = Model::default();
+        square(&mut model, 10.0);
+        let seam = model.add_line(p(5.0, 0.0), p(5.0, 10.0))[0];
+        model.set_edge_hidden(seam, true);
+        let pieces = model.add_line(p(0.0, 5.0), p(10.0, 5.0));
+        assert_eq!(pieces.len(), 2);
+        assert!(pieces.iter().all(|&id| !model.edge(id).unwrap().hidden), "the new line is drawn");
+        let halves: Vec<_> = model.edges().filter(|(_, e)| model.edge_points(e).iter().all(|q| (q.x - 5.0).abs() < 1e-9)).collect();
+        assert_eq!(halves.len(), 2, "the seam is cut where the line crosses it");
+        assert!(halves.iter().all(|(_, e)| e.hidden), "both halves of the seam stay hidden");
+    }
+
+    #[test]
+    fn a_line_ending_on_a_hidden_edge_keeps_it_hidden() {
+        let mut model = Model::default();
+        square(&mut model, 10.0);
+        let seam = model.add_line(p(5.0, 0.0), p(5.0, 10.0))[0];
+        model.set_edge_hidden(seam, true);
+        model.add_line(p(0.0, 5.0), p(5.0, 5.0));
+        let halves: Vec<_> = model.edges().filter(|(_, e)| model.edge_points(e).iter().all(|q| (q.x - 5.0).abs() < 1e-9)).collect();
+        assert_eq!(halves.len(), 2);
+        assert!(halves.iter().all(|(_, e)| e.hidden));
+    }
+
+    #[test]
+    fn a_drawn_edge_split_by_a_line_stays_drawn() {
+        let mut model = Model::default();
+        square(&mut model, 10.0);
+        model.add_line(p(5.0, 0.0), p(10.0, 5.0));
+        assert!(model.edges().all(|(_, e)| !e.hidden));
+    }
 }

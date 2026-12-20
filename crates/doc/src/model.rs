@@ -461,7 +461,8 @@ impl Model {
     }
 
     /// Split an edge at `point` (on it), keeping the faces it bounds whole: the new vertex is
-    /// inserted into their loops. Returns the vertex at `point`.
+    /// inserted into their loops. The halves stay hidden if the edge was. Returns the vertex at
+    /// `point`.
     pub(crate) fn split_edge(&mut self, id: EdgeId, point: DVec3) -> Option<VertexId> {
         self.face_index.take();
         let edge = *self.edge(id)?;
@@ -470,8 +471,11 @@ impl Model {
             return Some(v);
         }
         self.edges.remove(id.0);
-        self.add_edge(edge.a, v);
-        self.add_edge(v, edge.b);
+        for (a, b) in [(edge.a, v), (v, edge.b)] {
+            if self.find_edge(a, b).is_none() {
+                self.edges.insert(Edge { a, b, hidden: edge.hidden });
+            }
+        }
         for face in self.faces.iter_mut() {
             for l in std::iter::once(&mut face.outer).chain(face.holes.iter_mut()) {
                 if let Some(i) = (0..l.len()).find(|&i| edge.connects(l[i], l[(i + 1) % l.len()])) {
