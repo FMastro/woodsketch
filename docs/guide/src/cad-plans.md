@@ -23,6 +23,11 @@ usual way comes apart the way the person drew it: hide the Dimensions tag, show 
 work on one and leave the rest alone. Geometry that was on the CAD default layer has no layer
 anybody chose, so it comes in under the file's own name and carries no tag.
 
+**What the plan says about itself comes too.** Its text and its dimensions arrive as notes and
+marks, on the layers they were drawn on, so the Dimensions layer can be put away with everything
+else. A dimension is measured where it stands rather than carrying a number written into the file,
+which is the same way the Dimensions tool works here: push a wall and the figure follows.
+
 **A closed outline arrives as a face.** This is the part worth knowing, because it is what makes
 an imported plan something to build from rather than a picture to trace over. The linework is read
 in the same way the Line tool draws it, so an outline that closes becomes a face, and a line
@@ -44,10 +49,13 @@ switch units under View, and import it again.
 WoodSketch says so. After an import it names what it could not read and how many of each there
 were, rather than leaving you to notice later that half the plan is missing.
 
-The ones to expect are **dimensions, text and splines**. A dimension is measured where it is drawn
-rather than written down, so it is of no use once the geometry is here; text and splines are simply
-not read yet. A symbol whose block the file is missing is named too, since a door that did not
-arrive is worth more than a silence.
+The ones to expect are **splines and ellipses**, which are not read yet, and the dimensions that
+are not a plain measurement between two points: an angle, a radius, a diameter. A dimension here
+always measures between its own two points, so there is nothing for those to become. The same
+goes for a dimension drawn at a fixed angle across a pair of points that do not lie along it,
+which in CAD reads as the distance one way rather than the distance between them: rather than
+arrive carrying a figure nobody drew, it is named with the rest. A symbol whose block the file is
+missing is named too, since a door that did not arrive is worth more than a silence.
 
 ## DWG files
 

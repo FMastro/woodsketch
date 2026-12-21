@@ -16,6 +16,7 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 ## 0.2.20
 - **The sun throws shadows across the drawing** - View > Shadows, with the time, the date and where on the earth the piece stands in the new Shadows panel
 - **A piece opens in the light it was left in** - the sun's time, date and place are saved with the drawing
+- **A CAD plan brings its dimensions and its text with it** - they arrive as notes and marks on the layers they were drawn on, and a dimension still measures where it stands
 
 ## 0.2.19
 

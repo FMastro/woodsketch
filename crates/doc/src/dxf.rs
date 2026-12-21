@@ -6,6 +6,13 @@
 //! with the layer's name, which is SketchUp's "Import Layers as Groups" and the only sensible
 //! answer here, since a tag in WoodSketch goes on a group rather than on raw geometry.
 //!
+//! **What a plan says about itself comes too**: its `TEXT` and `MTEXT` as notes and its linear
+//! `DIMENSION`s as the marks they are, which is what turns a plan from a shape into a drawing
+//! somebody can read. They go in as [`Guide`]s, which [`crate::skp`] already reads SketchUp's own
+//! into, so there was nothing to build but DXF's way of saying it: formatting that has to come
+//! out of a paragraph before the words can be read, and a rotated dimension, which measures along
+//! its own angle rather than between its points and so can only be taken where the two agree.
+//!
 //! **A block becomes a component and each insert of it an instance**, which is where a real plan
 //! keeps every symbol it repeats: a door, a window, a WC. That is not a translation so much as a
 //! recognition -- a definition placed many times is what both formats already mean -- and it is
@@ -38,12 +45,17 @@ use glam::{DAffine3, DVec3};
 
 use crate::curves::{self, ARC_SEGMENTS, CIRCLE_SEGMENTS};
 use crate::export::ExportUnits;
-use crate::{Container, Definition, DefinitionId, DefinitionKind, EPS, Instance, Model, Scene};
+use crate::{Container, Definition, DefinitionId, DefinitionKind, EPS, Guide, Instance, Model, Scene};
 
 /// The most rows or the most columns one insert is read as. One insert can stand for a grid of
 /// its block, and a count read out of a file that says something daft would otherwise be built:
 /// a plan repeats a symbol a few dozen times at the very outside.
 const MOST_PLACED: usize = 1024;
+
+/// How far from its own angle a rotated dimension's two points may lie and still be read as a
+/// measurement between them: a tenth of a degree, which is far more than the rounding in a file
+/// written to four decimals and far less than any diagonal somebody meant to draw.
+const ALONG_ENOUGH: f64 = 0.999_998_476;
 
 /// A DXF file read into a scene: a group per layer, at the top level.
 #[derive(Debug)]
@@ -265,6 +277,114 @@ fn point(body: &[Pair], n: i32) -> Option<DVec3> {
     Some(DVec3::new(x, y, number(body, 30 + n).unwrap_or(0.0)))
 }
 
+/// A DXF code that is followed by a setting and ended by a semicolon (a font, a height, a width,
+/// a colour, tracking, an oblique angle, an alignment, paragraph settings, a stacked fraction).
+/// The rest of the switches (`\L`, `\O`, `\K` and their lower-case opposites) carry nothing.
+const SETTINGS: [char; 11] = ['f', 'F', 'H', 'W', 'C', 'c', 'T', 'Q', 'A', 'p', 'S'];
+
+/// `+00B0` after a `\U`, as the character it stands for. The cursor is left on whatever follows,
+/// so a code that isn't one is passed over rather than eaten.
+fn code_point(rest: &mut std::iter::Peekable<std::str::Chars>) -> Option<char> {
+    if rest.peek() != Some(&'+') {
+        return None;
+    }
+    let mut digits = rest.clone();
+    digits.next();
+    let hex: String = digits.by_ref().take(4).collect();
+    let found = char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?;
+    *rest = digits;
+    Some(found)
+}
+
+/// A DXF string as it reads on the page: the three characters AutoCAD has always written as
+/// `%%` codes, and the `\U+` escapes a modern file uses for everything else.
+///
+/// `%%o` and `%%u` turn overlining and underlining on and off, which a note has no room for, so
+/// they come out. A doubled `%%%` is how a literal percent is written.
+fn plain(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text.chars().peekable();
+    while let Some(c) = rest.next() {
+        match c {
+            '%' if rest.peek() == Some(&'%') => {
+                rest.next();
+                match rest.next() {
+                    Some('d' | 'D') => out.push('\u{b0}'),
+                    Some('c' | 'C') => out.push('\u{2300}'),
+                    Some('p' | 'P') => out.push('\u{b1}'),
+                    Some('%') => out.push('%'),
+                    // `o` and `u`, and anything else nobody writes: the switch goes, the text stays.
+                    Some(_) | None => {}
+                }
+            }
+            '\\' if rest.peek() == Some(&'U') => {
+                let mut after = rest.clone();
+                after.next();
+                match code_point(&mut after) {
+                    Some(found) => {
+                        out.push(found);
+                        rest = after;
+                    }
+                    None => out.push('\\'),
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// `MTEXT`'s string with its formatting read past: the words as they read on the page.
+///
+/// DXF writes a paragraph as one string with everything inline -- `\P` between paragraphs, braces
+/// round a run, and a backslash code for each thing that can change, most of them ended by a
+/// semicolon. None of it has anywhere to go in a note, so it is taken out rather than shown: a
+/// plan whose text arrived as `{\fArial|b0|i0;\C1;Kitchen}` would be worse than one with no text
+/// at all. A stacked fraction keeps its numbers and loses its marks, so `\S1/2;` reads as `1/2`.
+fn unformatted(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text.chars().peekable();
+    while let Some(c) = rest.next() {
+        match c {
+            '\\' => match rest.next() {
+                Some('P') => out.push('\n'),
+                Some('~') => out.push('\u{a0}'),
+                Some(c @ ('\\' | '{' | '}')) => out.push(c),
+                Some('U') => {
+                    if let Some(found) = code_point(&mut rest) {
+                        out.push(found);
+                    }
+                }
+                Some('S') => {
+                    // The numbers of a stacked fraction, with the `^`, `/` or `#` between them
+                    // left as it stands: `1/2` reads as itself and `1^2` as `12`, which is what
+                    // a fraction with no bar says.
+                    for c in rest.by_ref() {
+                        match c {
+                            ';' => break,
+                            '^' => {}
+                            c => out.push(c),
+                        }
+                    }
+                }
+                Some(code) if SETTINGS.contains(&code) => {
+                    for c in rest.by_ref() {
+                        if c == ';' {
+                            break;
+                        }
+                    }
+                }
+                // `\L`, `\O`, `\K` and anything else: the switch alone, carrying nothing.
+                Some(_) | None => {}
+            },
+            // The braces group a run that a setting applies to, and say nothing themselves.
+            '{' | '}' => {}
+            c => out.push(c),
+        }
+    }
+    plain(out.trim())
+}
+
 /// Which way an entity's own plane faces (codes 210/220/230), +Z where it doesn't say, which is
 /// every plan drawn the usual way up.
 fn facing(body: &[Pair]) -> DVec3 {
@@ -280,10 +400,13 @@ struct Part {
 }
 
 impl Part {
-    /// Nothing drawn and nothing placed, so there is no group worth making. A part holding only
-    /// placements is not empty: a layer of nothing but doors is a layer of doors.
+    /// Nothing drawn, nothing marked out and nothing placed, so there is no group worth making.
+    /// A part holding only placements is not empty: a layer of nothing but doors is a layer of
+    /// doors. Nor is one holding only guides -- a plan keeps its dimensions and its notes on
+    /// layers of their own, which is the whole reason they can be put away, and a layer of
+    /// nothing but dimensions dropped for having no lines in it would take them with it.
     fn is_empty(&self) -> bool {
-        self.model.edges().next().is_none() && self.model.faces().next().is_none() && self.placed.is_empty()
+        self.model.edges().next().is_none() && self.model.faces().next().is_none() && self.model.guides().next().is_none() && self.placed.is_empty()
     }
 
     /// The container this becomes. `Container`'s own fields are private, so this is the way in,
@@ -346,6 +469,15 @@ impl Build {
                 into.face(body, per_unit);
                 true
             }
+            "TEXT" => {
+                into.text(body, per_unit);
+                true
+            }
+            "MTEXT" => {
+                into.mtext(body, per_unit);
+                true
+            }
+            "DIMENSION" => into.dimension(body, per_unit),
             // `MINSERT` is the same entity with the grid it stands for filled in, and is read by
             // the same code because `INSERT` carries those fields too.
             "INSERT" | "MINSERT" => self.insert(body, into),
@@ -550,6 +682,89 @@ impl Part {
     }
 
     /// A 3D face: three or four corners, the fourth repeated where it is a triangle.
+    /// A line of text (`TEXT`), as the note it is.
+    ///
+    /// Its height, rotation and justification are read past: a WoodSketch note is drawn at a size
+    /// the reader picks rather than at a size in the drawing, so there is nowhere for any of them
+    /// to go. Where the text is justified anything but the default, DXF puts the point it is
+    /// actually set against in 11/21/31 and leaves 10/20/30 as it was, so that is the one to take.
+    fn text(&mut self, body: &[Pair], per_unit: f64) {
+        let Some(words) = word(body, 1) else { return };
+        let words = plain(&words);
+        if words.is_empty() {
+            return;
+        }
+        let justified = number(body, 72).unwrap_or(0.0) != 0.0 || number(body, 73).unwrap_or(0.0) != 0.0;
+        let at = justified.then(|| point(body, 1)).flatten().or_else(|| point(body, 0));
+        let Some(at) = at else { return };
+        self.model.add_guide(Guide::Text { at: at * per_unit, offset: DVec3::ZERO, text: words });
+    }
+
+    /// A paragraph of text (`MTEXT`), as one note.
+    ///
+    /// The words arrive split across a run of 3s and a final 1, each at most 250 characters, so
+    /// they are put back together in the order the file wrote them before anything is made of
+    /// them. Its wrapping width (41) is read past with its height, for the same reason as
+    /// [`Part::text`].
+    fn mtext(&mut self, body: &[Pair], per_unit: f64) {
+        let mut words = String::new();
+        for (code, value) in body {
+            if *code == 3 || *code == 1 {
+                words.push_str(value);
+            }
+        }
+        let words = unformatted(&words);
+        if words.is_empty() {
+            return;
+        }
+        let Some(at) = point(body, 0) else { return };
+        self.model.add_guide(Guide::Text { at: at * per_unit, offset: DVec3::ZERO, text: words });
+    }
+
+    /// A linear dimension (`DIMENSION`), as the mark it is: the two points it measures between,
+    /// and how far off them its line is drawn.
+    ///
+    /// False where it is a dimension there is no mark for, so the caller counts it and the window
+    /// says so rather than the plan quietly arriving short. Angular, radial, diameter and ordinate
+    /// dimensions are four of those. The fifth is subtler and is the reason this cannot simply
+    /// take every linear one: a **rotated** dimension measures along its own angle rather than
+    /// between its points, so one drawn across a diagonal says the horizontal distance and not the
+    /// slope. A WoodSketch dimension always measures between its two points -- deliberately, so it
+    /// stays right when the drawing changes -- so reading that one in would mean writing the number
+    /// down, which is the one thing it will not do. Where the points already lie along the angle,
+    /// which is every horizontal dimension of a horizontal pair of points, the two agree and it is
+    /// taken.
+    fn dimension(&mut self, body: &[Pair], per_unit: f64) -> bool {
+        // 0 rotated, horizontal or vertical; 1 aligned. The bits above those three say it carries
+        // a block and where its text was dragged to, neither of which changes what it measures.
+        #[allow(clippy::cast_possible_truncation)]
+        let kind = number(body, 70).unwrap_or(0.0) as i64 & 7;
+        if kind != 0 && kind != 1 {
+            return false;
+        }
+        let (Some(a), Some(b), Some(on_line)) = (point(body, 3), point(body, 4), point(body, 0)) else {
+            return false;
+        };
+        let span = b - a;
+        if span.length() <= EPS {
+            return false;
+        }
+        let dir = span.normalize();
+        if kind == 0 {
+            let turn = number(body, 50).unwrap_or(0.0).to_radians();
+            let along = DVec3::new(turn.cos(), turn.sin(), 0.0);
+            if dir.dot(along).abs() < ALONG_ENOUGH {
+                return false;
+            }
+        }
+        let (a, b, on_line) = (a * per_unit, b * per_unit, on_line * per_unit);
+        // Where the dimension line is drawn, as a vector off the line being measured: square to
+        // it, since that is the only part of it a WoodSketch dimension has anywhere to keep.
+        let across = on_line - a;
+        self.model.add_guide(Guide::Dimension { a, b, offset: across - across.dot(dir) * dir });
+        true
+    }
+
     fn face(&mut self, body: &[Pair], per_unit: f64) {
         let mut corners: Vec<DVec3> = (0..4).filter_map(|n| point(body, n)).map(|p| p * per_unit).collect();
         corners.dedup();
@@ -744,13 +959,18 @@ mod tests {
     fn an_entity_nothing_reads_is_counted_rather_than_dropped() {
         let plan = inches(
             "0\nLINE\n8\n0\n10\n0.0\n20\n0.0\n11\n1.0\n21\n0.0\n\
+             0\nSPLINE\n8\nCURVES\n10\n0.0\n20\n0.0\n\
+             0\nSPLINE\n8\nCURVES\n10\n1.0\n20\n0.0\n\
+             0\nELLIPSE\n8\nCURVES\n10\n0.0\n20\n0.0\n\
              0\nDIMENSION\n8\nDIMS\n10\n0.0\n20\n0.0\n\
-             0\nDIMENSION\n8\nDIMS\n10\n1.0\n20\n0.0\n\
-             0\nMTEXT\n8\nNOTES\n10\n0.0\n20\n0.0\n",
+             0\nMTEXT\n8\nNOTES\n10\n0.0\n20\n0.0\n1\nSEE SHEET 2\n",
         );
-        assert_eq!(plan.skipped.get("DIMENSION"), Some(&2));
-        assert_eq!(plan.skipped.get("MTEXT"), Some(&1));
+        assert_eq!(plan.skipped.get("SPLINE"), Some(&2));
+        assert_eq!(plan.skipped.get("ELLIPSE"), Some(&1));
+        // A dimension with no points to measure between is not a dimension, however it is typed.
+        assert_eq!(plan.skipped.get("DIMENSION"), Some(&1));
         assert_eq!(plan.skipped.get("LINE"), None, "what it does read is not counted as missed");
+        assert_eq!(plan.skipped.get("MTEXT"), None, "nor is a note");
     }
 
     /// A 3D model arrives as 3DFACE, three or four corners at a time, the fourth repeated where
@@ -802,8 +1022,11 @@ mod tests {
         assert!((hi.x - lo.x - 30.0).abs() < 1e-6 && (hi.y - lo.y - 12.0).abs() < 1e-6, "{lo:?} {hi:?}");
         assert!(outline.faces().next().is_some(), "a closed outline, so it reads back as a face");
 
-        // The part's label is text rather than geometry, and is reported rather than dropped.
-        assert_eq!(back.skipped.get("TEXT").copied().unwrap_or(0), parts.len(), "one label a part, all said");
+        // The part's label is text rather than geometry, and comes back as the note it is: one
+        // a part, nothing counted as missing.
+        assert!(back.skipped.is_empty(), "nothing lost reading our own writing back: {:?}", back.skipped);
+        let labels: usize = back.scene.definitions().map(|(_, d)| d.container.model.guides().filter(|(_, g)| matches!(g, Guide::Text { .. })).count()).sum();
+        assert_eq!(labels, parts.len(), "one label a part, all read");
     }
 
     /// The gap this was all for: a plan keeps every symbol it repeats in a block and places it
@@ -933,9 +1156,16 @@ mod tests {
         assert_eq!(missing.skipped.get("INSERT"), Some(&1));
         assert_eq!(missing.scene.root.instances().count(), 0, "no group for a layer that got nothing");
 
+        let hollow = with_blocks(&block("CURVY", (0.0, 0.0), "0\nSPLINE\n8\n0\n10\n0.0\n20\n0.0\n"), &insert("CURVY", "DOORS", (0.0, 0.0), ""));
+        assert_eq!(hollow.skipped.get("SPLINE"), Some(&1), "what was inside it is said");
+        assert_eq!(hollow.skipped.get("INSERT"), Some(&1), "and so is the placement that came to nothing");
+
+        // But a block holding only a label is a symbol, not nothing: a plan's WC, its north
+        // arrow and its room names are often exactly that, and dropping them would be the very
+        // loss this counts.
         let wordy = with_blocks(&block("LABEL", (0.0, 0.0), "0\nTEXT\n8\n0\n10\n0.0\n20\n0.0\n1\nWC\n"), &insert("LABEL", "NOTES", (0.0, 0.0), ""));
-        assert_eq!(wordy.skipped.get("TEXT"), Some(&1), "the text inside it is said");
-        assert_eq!(wordy.skipped.get("INSERT"), Some(&1), "and so is the placement that came to nothing");
+        assert!(wordy.skipped.is_empty(), "nothing lost: {:?}", wordy.skipped);
+        assert_eq!(wordy.scene.root.instances().count(), 1, "the layer it was placed on");
     }
 
     /// Nothing worth reading, and nothing invented: an empty file, a file that is not one at all,
@@ -951,5 +1181,148 @@ mod tests {
         let cut = "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0.0\n20\n0.0\n11\n5.0\n21\n0.0\n0\nLINE\n8\n0\n10\nnot-a-code";
         let imported = read(cut, "plan", ExportUnits::Inches);
         assert_eq!(imported.scene.root.instances().count(), 1, "the line that did read is kept");
+    }
+
+    #[test]
+    fn a_plans_notes_come_in_as_the_text_they_are() {
+        let found = inches("0\nTEXT\n8\nNotes\n10\n2.0\n20\n3.0\n40\n0.25\n1\nKitchen\n");
+        let (_, definition) = found.scene.definitions().next().expect("a layer");
+        let notes: Vec<_> = definition.container.model.guides().map(|(_, g)| g.clone()).collect();
+        assert_eq!(notes, vec![Guide::Text { at: DVec3::new(2.0, 3.0, 0.0), offset: DVec3::ZERO, text: "Kitchen".into() }]);
+        assert!(found.skipped.is_empty(), "nothing left behind: {:?}", found.skipped);
+    }
+
+    #[test]
+    fn justified_text_is_read_where_it_is_actually_set() {
+        // 10/20/30 is left where it was when the text is justified anything but the default, and
+        // 11/21/31 is the point it really sits against. Taking the first would put every centred
+        // label on a plan in the wrong place.
+        let body = "0\nTEXT\n8\n0\n10\n0.0\n20\n0.0\n11\n5.0\n21\n7.0\n40\n0.25\n1\nWC\n72\n1\n";
+        let found = inches(body);
+        let (_, definition) = found.scene.definitions().next().expect("a layer");
+        let Some((_, Guide::Text { at, .. })) = definition.container.model.guides().next() else { panic!("a note") };
+        assert_eq!(*at, DVec3::new(5.0, 7.0, 0.0));
+
+        // And with the default justification it is 10/20/30, 11 or no 11.
+        let found = inches("0\nTEXT\n8\n0\n10\n1.0\n20\n2.0\n11\n9.0\n21\n9.0\n40\n0.25\n1\nWC\n");
+        let (_, definition) = found.scene.definitions().next().expect("a layer");
+        let Some((_, Guide::Text { at, .. })) = definition.container.model.guides().next() else { panic!("a note") };
+        assert_eq!(*at, DVec3::new(1.0, 2.0, 0.0));
+    }
+
+    #[test]
+    fn a_paragraph_arrives_as_its_words_and_not_its_formatting() {
+        // MTEXT splits a long string over a run of 3s with the last piece in 1, and writes the
+        // formatting inline. Both have to be undone before the words read as words.
+        let body = "0\nMTEXT\n8\nNotes\n10\n4.0\n20\n5.0\n40\n0.25\n3\n{\\fArial|b1|i0;\\C1;ALL WALLS\\P\\H0.8x;\n1\n2x4 UNLESS NOTED}\n";
+        let found = inches(body);
+        let (_, definition) = found.scene.definitions().next().expect("a layer");
+        let Some((_, Guide::Text { at, text, .. })) = definition.container.model.guides().next() else { panic!("a note") };
+        assert_eq!(*at, DVec3::new(4.0, 5.0, 0.0));
+        assert_eq!(text, "ALL WALLS\n2x4 UNLESS NOTED");
+    }
+
+    #[test]
+    fn the_codes_a_plan_writes_its_marks_with_read_as_the_characters_they_are() {
+        // The three `%%` codes AutoCAD has always had, the escape a modern file uses for
+        // everything else, and the switches that have nowhere to go in a note.
+        assert_eq!(plain("45%%d BEVEL"), "45\u{b0} BEVEL");
+        assert_eq!(plain("%%c1/2 ROD"), "\u{2300}1/2 ROD");
+        assert_eq!(plain("3/4 %%p1/32"), "3/4 \u{b1}1/32");
+        assert_eq!(plain("50%%% MORE"), "50% MORE");
+        assert_eq!(plain("%%uUNDERLINED%%u"), "UNDERLINED");
+        assert_eq!(plain("\\U+00B0 UP"), "\u{b0} UP");
+        // Not a code: the text keeps every backslash that isn't one.
+        assert_eq!(plain("C:\\PLANS"), "C:\\PLANS");
+
+        assert_eq!(unformatted("{\\C1;RED}"), "RED");
+        assert_eq!(unformatted("A\\PB"), "A\nB");
+        assert_eq!(unformatted("\\LUNDER\\l"), "UNDER");
+        assert_eq!(unformatted("\\S1/2;\" PLY"), "1/2\" PLY");
+        assert_eq!(unformatted("\\S1^2; HOLES"), "12 HOLES");
+        assert_eq!(unformatted("A\\~B"), "A\u{a0}B");
+        assert_eq!(unformatted("100\\\\%%d"), "100\\\u{b0}");
+    }
+
+    #[test]
+    fn an_aligned_dimension_measures_between_the_points_it_was_drawn_on() {
+        // 13 and 14 are the two corners it measures between; 10 is a point on the line it is
+        // drawn along, 2" above them here.
+        let body = "0\nDIMENSION\n8\nDims\n70\n1\n13\n0.0\n23\n0.0\n14\n12.0\n24\n0.0\n10\n6.0\n20\n2.0\n";
+        let found = inches(body);
+        let (_, definition) = found.scene.definitions().next().expect("a layer");
+        let Some((_, Guide::Dimension { a, b, offset })) = definition.container.model.guides().next() else { panic!("a dimension") };
+        assert_eq!(*a, DVec3::ZERO);
+        assert_eq!(*b, DVec3::new(12.0, 0.0, 0.0));
+        assert_eq!(*offset, DVec3::new(0.0, 2.0, 0.0));
+        // The length is measured where it is drawn, never written down, so it is the one number
+        // a dimension read in this way cannot get wrong.
+        assert!((b.distance(*a) - 12.0).abs() < EPS);
+    }
+
+    #[test]
+    fn a_dimension_the_drawing_would_read_wrong_is_left_behind_rather_than_guessed_at() {
+        // A rotated dimension (type 0) measures along its own angle. Across a diagonal that is
+        // not the distance between its points, which is all a WoodSketch dimension can say, so
+        // it is counted instead of imported with a length nobody drew.
+        let across = "0\nDIMENSION\n8\nDims\n70\n0\n50\n0.0\n13\n0.0\n23\n0.0\n14\n12.0\n24\n9.0\n10\n6.0\n20\n12.0\n";
+        let found = inches(across);
+        assert_eq!(found.skipped.get("DIMENSION"), Some(&1), "{:?}", found.skipped);
+        assert!(found.scene.definitions().next().is_none(), "nothing was drawn for it");
+
+        // The same dimension over a pair of points that do lie along its angle is the common
+        // case -- every horizontal dimension of a horizontal wall -- and the two agree there.
+        let along = "0\nDIMENSION\n8\nDims\n70\n0\n50\n0.0\n13\n0.0\n23\n0.0\n14\n12.0\n24\n0.0\n10\n6.0\n20\n4.0\n";
+        let found = inches(along);
+        assert!(found.skipped.is_empty(), "{:?}", found.skipped);
+        let (_, definition) = found.scene.definitions().next().expect("a layer");
+        assert_eq!(definition.container.model.guides().count(), 1);
+
+        // And the kinds there is no mark at all for say so rather than arriving as something else.
+        for kind in [2, 3, 4, 5, 6] {
+            let body = format!("0\nDIMENSION\n8\nDims\n70\n{kind}\n13\n0.0\n23\n0.0\n14\n12.0\n24\n0.0\n10\n6.0\n20\n2.0\n");
+            assert_eq!(inches(&body).skipped.get("DIMENSION"), Some(&1), "type {kind} should be counted");
+        }
+    }
+
+    #[test]
+    fn a_vertical_dimension_is_read_the_same_way_round_as_a_horizontal_one() {
+        // Written as a rotated dimension turned a quarter, which is what "vertical" is in DXF.
+        let body = "0\nDIMENSION\n8\nDims\n70\n0\n50\n90.0\n13\n0.0\n23\n0.0\n14\n0.0\n24\n8.0\n10\n3.0\n20\n4.0\n";
+        let found = inches(body);
+        assert!(found.skipped.is_empty(), "{:?}", found.skipped);
+        let (_, definition) = found.scene.definitions().next().expect("a layer");
+        let Some((_, Guide::Dimension { a, b, offset })) = definition.container.model.guides().next() else { panic!("a dimension") };
+        assert_eq!(b.distance(*a), 8.0);
+        assert_eq!(*offset, DVec3::new(3.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn the_notes_on_a_plan_land_on_the_layer_they_were_drawn_on() {
+        // The whole reason for reading them: a plan comes apart by layer, and its dimensions are
+        // on a layer of their own that somebody will want to put away.
+        let body = "0\nLINE\n8\nWalls\n10\n0.0\n20\n0.0\n11\n10.0\n21\n0.0\n\
+                    0\nTEXT\n8\nNotes\n10\n2.0\n20\n3.0\n40\n0.25\n1\nKitchen\n\
+                    0\nDIMENSION\n8\nDims\n70\n1\n13\n0.0\n23\n0.0\n14\n10.0\n24\n0.0\n10\n5.0\n20\n2.0\n";
+        let found = inches(body);
+        let layers: Vec<_> = found.scene.definitions().map(|(_, d)| (d.name.clone(), d.container.model.guides().count())).collect();
+        assert_eq!(layers, vec![("Walls".to_owned(), 0), ("Notes".to_owned(), 1), ("Dims".to_owned(), 1)]);
+    }
+
+    #[test]
+    fn a_plan_in_millimeters_puts_its_notes_where_the_inches_are() {
+        // $INSUNITS 4 is millimeters, so the drawing's own numbers are not the drawing's inches.
+        let text = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
+                    0\nTEXT\n8\n0\n10\n254.0\n20\n0.0\n40\n3.0\n1\nHERE\n\
+                    0\nDIMENSION\n8\n0\n70\n1\n13\n0.0\n23\n0.0\n14\n254.0\n24\n0.0\n10\n127.0\n20\n25.4\n\
+                    0\nENDSEC\n0\nEOF\n";
+        let found = read(text, "plan", ExportUnits::Inches);
+        let (_, definition) = found.scene.definitions().next().expect("a layer");
+        let marks: Vec<_> = definition.container.model.guides().map(|(_, g)| g.clone()).collect();
+        let Some(Guide::Text { at, .. }) = marks.iter().find(|g| matches!(g, Guide::Text { .. })) else { panic!("a note") };
+        assert!((at.x - 10.0).abs() < EPS, "254 mm is ten inches, got {}", at.x);
+        let Some(Guide::Dimension { b, offset, .. }) = marks.iter().find(|g| matches!(g, Guide::Dimension { .. })) else { panic!("a dimension") };
+        assert!((b.x - 10.0).abs() < EPS);
+        assert!((offset.y - 1.0).abs() < EPS, "25.4 mm is one inch, got {}", offset.y);
     }
 }

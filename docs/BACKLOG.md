@@ -8,9 +8,8 @@ when they're done (mention them in the commit); add what a feature leaves out.
 every push to main that touches it, so write items for anyone to read, and keep the summary
 table's totals right -- CI fails when a total disagrees with the items under it.
 
-**Next, after shadows and the sun:** dimensions and text from a CAD drawing (8.2), which is the
-last of a plan that still arrives as a count rather than as itself. It is written first in its
-category rather than moved out of it, so it still sits beside the work it belongs with.
+**Next:** nothing is singled out. Shadows and the sun (16.1) and a plan's dimensions and text
+(8.2) were the two written up here, and both are done.
 
 Each item has a relative effort in points (modified Fibonacci: 1, 2, 3, 5, 8, 13, 21, 40, 100).
 A 1 is a quick tweak; a 3 is about a focused hour or two; an 8 is a feature-sized change like a
@@ -364,10 +363,13 @@ check and the build sheets.
 1. [3] A reference image placed by its two corners as it arrives, SketchUp's way (it comes in
    two feet across now and is scaled afterwards, which is a step more for a plan whose size is
    known up front).
-2. [3] Dimensions and text from a CAD drawing, as the guides they are (`DIMENSION`, `TEXT`,
-   `MTEXT`). `doc::skp` already reads SketchUp's own into `Guide::Dimension` and `Guide::Text`, so
-   the types and the drawing of them exist; what is missing is DXF's way of saying it.
-3. [2] `SPLINE` and `ELLIPSE` as the segments they are, the way `ARC` and `CIRCLE` already come in.
+2. [2] `SPLINE` and `ELLIPSE` as the segments they are, the way `ARC` and `CIRCLE` already come in.
+3. [3] A CAD dimension that measures along its own angle rather than between its two points (a
+   rotated `DIMENSION` drawn across a diagonal), an angular, radial or diameter dimension, and a
+   dimension carrying text somebody typed over the measurement. All four are counted and named
+   now rather than arriving wrong. A mark that says a number nobody is measuring is a different
+   kind of thing from `Guide::Dimension`, which is measured where it stands on purpose, so this
+   wants that kind to exist first and is not a DXF job.
 4. [2] Lumber told by size only moves parts painted as a whole; a part painted face by face stays
    with the boards (and 1x lumber, 3/4" thick, always reads as boards).
 5. [3] Painted wood parts (a material named like `[Color_009]`) come in as Other; materials are
