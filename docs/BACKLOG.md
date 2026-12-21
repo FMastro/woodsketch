@@ -8,10 +8,9 @@ when they're done (mention them in the commit); add what a feature leaves out.
 every push to main that touches it, so write items for anyone to read, and keep the summary
 table's totals right -- CI fails when a total disagrees with the items under it.
 
-**Next, after blocks and inserts:** shadows and the sun (16.1), then dimensions and text from a
-CAD drawing (8.2), which is the last of a plan that still arrives as a count rather than as
-itself. They are written first in their categories rather than moved out of them, so each still
-sits beside the work it belongs with.
+**Next, after shadows and the sun:** dimensions and text from a CAD drawing (8.2), which is the
+last of a plan that still arrives as a count rather than as itself. It is written first in its
+category rather than moved out of it, so it still sits beside the work it belongs with.
 
 Each item has a relative effort in points (modified Fibonacci: 1, 2, 3, 5, 8, 13, 21, 40, 100).
 A 1 is a quick tweak; a 3 is about a focused hour or two; an 8 is a feature-sized change like a
@@ -35,10 +34,10 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 13 | Modeling tools | 119 | SketchUp parity for general modeling |
 | 14 | Groups, components and tags | 65 | Organizing bigger projects |
 | 15 | UI | 102 | Comfort and polish |
-| 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
+| 16 | Rendering and performance | 66 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1414** | |
+| | **All** | **1401** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -619,13 +618,10 @@ At 1500 boards (12,900 faces): hover 1-3 ms, click 9 ms, selection highlight 2 m
 ms. A 729,000-face SketchUp deck: opens in 0.3 s, first frame 0.06 s, a frame after an edit 0.03 s.
 Measured with `tests/perf.rs` (`cargo test --release -p woodsketch-ui-egui --test perf --
 --ignored --nocapture`, `PERF_BOARDS=1500` for a big drawing).
-1. [13] Shadows and the sun (SketchUp's Shadows panel: date, time and a shading toggle). It is
-   what makes a picture of a piece read as a solid object rather than a diagram, and it is the
-   one thing people ask a 3D model to do that WoodSketch doesn't.
-2. [3] No hover pre-selection highlight in Select.
-3. [3] Copies scaled unevenly are shaded with slightly off normals.
-4. [5] Edges thicker than 1px.
-5. [5] Tool previews and highlights depth-tested (drawn on top, x-ray, now).
+1. [3] No hover pre-selection highlight in Select.
+2. [3] Copies scaled unevenly are shaded with slightly off normals.
+3. [5] Edges thicker than 1px.
+4. [5] Tool previews and highlights depth-tested (drawn on top, x-ray, now).
 6. [5] Selecting a huge group builds its highlight face by face.
 7. [5] Vertex dedupe (`add_vertex`) and edge lookup are linear scans per call (file import
    avoids them).
@@ -683,6 +679,21 @@ that shows the most).
 - Starting Line, Rectangle, Circle, Arc, Push/Pull or Offset on a closed group's face opens the
   group, so the work goes into the board. (Paint still paints the whole group.)
 - Paint Bucket paints the whole object; Ctrl paints one face.
+- Where on the earth the drawing stands is in the Shadows panel, where SketchUp keeps it in Model
+  Info > Geo-location. The latitude decides how high the sun ever gets, so a midsummer noon in
+  Oslo is nothing like one in Lisbon, and hiding that in another window leaves somebody dragging
+  the time slider wondering why their drawing's noon is wrong. There is no map and no address
+  lookup either: that would want a tile server, a network call and somebody's whereabouts sent to
+  it, for two numbers that can be typed.
+- "Use sun for shading" starts off, where SketchUp has it on. On by default it would change how
+  every drawing made before shadows existed looks, the moment the version arrived and without
+  anybody asking. Switching shadows on switches it on too, so nobody has to find it.
+- No "From edges": a bare edge throwing a shadow of its own. Every edge in a woodworking drawing
+  belongs to a face that is already casting one, and the option exists in SketchUp for models
+  built out of lines.
+- The Shadows panel has no year, as SketchUp's hasn't. The sun's place on a given date moves by
+  under a quarter of a degree across a leap cycle, which is less than the width of the sun, so a
+  year would be a control nobody could see the effect of.
 - Faces drawn on the ground face up, where SketchUp shows the blue back face.
 - Only groups and components can be tagged; loose geometry is always Untagged.
 - Toggling a tag's visibility is an undo step (SketchUp does the same).

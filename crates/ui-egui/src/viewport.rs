@@ -146,6 +146,10 @@ impl Viewport {
         let physical = [(rect.width() * pixels_per_point).round() as u32, (rect.height() * pixels_per_point).round() as u32];
         // The sky follows the theme (View > Theme).
         self.renderer.sky = if ui.visuals().dark_mode { woodsketch_render::Sky::dark() } else { woodsketch_render::Sky::light() };
+        // And the sun follows the drawing (the Shadows panel). Read every frame rather than
+        // watched for changes: it is eight numbers, and the shadow map is only drawn when there
+        // is actually a shadow to cast.
+        self.renderer.sun = woodsketch_render::SunLight::of(doc.shadows(), doc.bounds().map(|(lo, hi)| (lo.as_vec3(), hi.as_vec3())));
         let resized =
             self.renderer.render(&render_state.device, &render_state.queue, physical, self.camera.view_proj(size), self.camera.eye(), pixels_per_point);
 

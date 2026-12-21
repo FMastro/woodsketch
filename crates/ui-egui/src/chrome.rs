@@ -518,6 +518,17 @@ impl WoodSketchApp {
     fn view_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(t!("menu-view"), |ui| {
             ui.checkbox(&mut self.viewport.show_grid, t!("view-grid"));
+            // The switch alone, as SketchUp has it in View; everything else about the sun is in
+            // the panel, which this opens with it so the date and time are to hand the first
+            // time anybody turns shadows on and finds them pointing the wrong way.
+            let mut shadows = self.doc.shadows();
+            if ui.checkbox(&mut shadows.shown, t!("view-shadows")).on_hover_text(t!("view-shadows-hint")).changed() {
+                self.doc.set_shadows(shadows);
+                if shadows.shown {
+                    self.panels.set(Panel::Shadows, Shows::Always);
+                    self.show_tray = true;
+                }
+            }
             ui.checkbox(&mut self.viewport.show_movement, t!("view-wood-movement")).on_hover_text(t!("view-wood-movement-hint"));
             ui.menu_button(t!("view-theme"), |ui| {
                 let current = ui.ctx().options(|o| o.theme_preference);
@@ -952,6 +963,7 @@ impl WoodSketchApp {
                             Panel::Materials => self.materials.show(ui, &mut self.doc, &mut self.tools),
                             Panel::Tags => self.tags.show(ui, &mut self.doc, &mut self.tools),
                             Panel::Outliner => outliner::show(ui, &mut self.outliner, &mut self.doc, &mut self.tools),
+                            Panel::Shadows => crate::shadows::show(ui, &mut self.doc),
                         }
                     });
                     if shut {

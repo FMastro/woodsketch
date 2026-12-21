@@ -313,6 +313,32 @@ mod tests {
     }
 
     #[test]
+    fn the_light_a_drawing_was_saved_in_comes_back_with_it() {
+        let mut doc = workshop();
+        let shadows = crate::sun::Shadows {
+            shown: true,
+            dark: 70,
+            place: crate::sun::Place { latitude: 51.5, longitude: -0.12, zone: 0.0 },
+            when: crate::sun::When { month: 12, day: 21, hour: 16, minute: 0 },
+            ..crate::sun::Shadows::default()
+        };
+        doc.set_shadows(shadows);
+        let text = to_string(doc.scene());
+        let loaded = from_str(&text).unwrap();
+        assert_eq!(loaded.shadows, shadows, "a four o'clock December sun in London opens as one");
+        assert_eq!(to_string(&loaded), text, "saving it again writes the same file");
+
+        // A drawing from before the sun was kept opens in no particular light, rather than not
+        // opening: every field of `Shadows` defaults, and shadows start off.
+        let mut older: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let removed = older["scene"].as_object_mut().unwrap().remove("shadows");
+        assert!(removed.is_some(), "the test took out the field it meant to");
+        let older = from_str(&serde_json::to_string(&older).unwrap()).unwrap();
+        assert_eq!(older.shadows, crate::sun::Shadows::default());
+        assert!(!older.shadows.shown, "and draws no shadows");
+    }
+
+    #[test]
     fn a_drawing_nobody_said_where_to_look_at_has_no_view_and_a_senseless_one_is_ignored() {
         // Nothing has told this drawing where the camera stands (built from a recipe, imported,
         // or saved by a WoodSketch from before views were kept): no view in the file, and

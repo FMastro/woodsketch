@@ -41,6 +41,7 @@ pub mod samples;
 mod scene;
 pub mod skp;
 pub mod solid;
+pub mod sun;
 pub mod template;
 pub mod text3d;
 mod transform;

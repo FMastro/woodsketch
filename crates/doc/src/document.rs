@@ -140,6 +140,19 @@ impl Document {
         self.state.scene.camera = Some(camera);
     }
 
+    /// Where the sun stands and how its shadows are drawn (`Scene::shadows`).
+    pub fn shadows(&self) -> crate::sun::Shadows {
+        self.state.scene.shadows
+    }
+
+    /// Move the sun. **Not an edit**, for the same reason as [`Document::set_camera`]: dragging
+    /// the time slider is looking at the drawing in a different light, not changing it, and
+    /// sixty undo steps for one drag would bury whatever was being worked on. It is saved with
+    /// the drawing all the same, so the piece opens in the light it was left in.
+    pub fn set_shadows(&mut self, shadows: crate::sun::Shadows) {
+        self.state.scene.shadows = shadows;
+    }
+
     /// The groups being edited, outermost first; empty at the top level.
     pub fn path(&self) -> &[InstanceId] {
         &self.state.path

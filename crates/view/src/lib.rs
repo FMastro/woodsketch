@@ -4,6 +4,8 @@
 //! Conventions match SketchUp: Z is up, red = X, green = Y, blue = Z. Screen coordinates are
 //! in egui points with the origin at the viewport's top-left and Y pointing down.
 
+pub mod shadow;
+
 use glam::camera::rh::{proj::directx, view::look_at_mat4};
 use glam::{Mat4, Vec2, Vec3};
 use serde::{Deserialize, Serialize};

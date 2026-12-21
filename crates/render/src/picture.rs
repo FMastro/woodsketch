@@ -87,12 +87,17 @@ pub fn pixels(device: &wgpu::Device, queue: &wgpu::Queue, doc: &Document, option
         camera.yaw = (around - 90.0).to_radians();
         camera.pitch = up.clamp(-89.0, 89.0).to_radians();
     }
-    if let Some((lo, hi)) = doc.bounds() {
-        camera.zoom_extents(lo.as_vec3(), hi.as_vec3(), viewport);
+    let bounds = doc.bounds().map(|(lo, hi)| (lo.as_vec3(), hi.as_vec3()));
+    if let Some((lo, hi)) = bounds {
+        camera.zoom_extents(lo, hi, viewport);
         if let Some(fit) = options.fit {
-            fit_to_frame(&mut camera, lo.as_vec3(), hi.as_vec3(), viewport, fit);
+            fit_to_frame(&mut camera, lo, hi, viewport, fit);
         }
     }
+    // The drawing's own sun, so a piece saved in a four o'clock December light is drawn in one
+    // here too. A drawing that has never been near the Shadows panel asks for no sun at all and
+    // is drawn exactly as it was before there were any.
+    renderer.sun = crate::SunLight::of(doc.shadows(), bounds);
     renderer.render(device, queue, [width, height], camera.view_proj(viewport), camera.eye(), 1.0);
     renderer.read_pixels(device, queue).ok_or_else(|| "Couldn't read the picture back from the GPU.".to_owned())
 }

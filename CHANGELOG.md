@@ -13,6 +13,10 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.20
+- **The sun throws shadows across the drawing** - View > Shadows, with the time, the date and where on the earth the piece stands in the new Shadows panel
+- **A piece opens in the light it was left in** - the sun's time, date and place are saved with the drawing
+
 ## 0.2.19
 
 - **An assistant's edit keeps your stock sizes and saw kerf** - you can set the sizes your yard sells in a recipe or ask your assistant to set them. A cut list set up for 12 mm plywood still uses it after an edit.

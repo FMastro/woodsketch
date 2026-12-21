@@ -27,13 +27,24 @@ pub enum Panel {
     Materials,
     Tags,
     Outliner,
+    Shadows,
 }
 
 impl Panel {
     /// Every panel, top to bottom: the tray draws them in this order and the Window menu lists
     /// them in it.
-    pub const ALL: [Self; 9] =
-        [Self::Board, Self::EntityInfo, Self::Joinery, Self::TemplateSizes, Self::EdgeProfile, Self::Templates, Self::Materials, Self::Tags, Self::Outliner];
+    pub const ALL: [Self; 10] = [
+        Self::Board,
+        Self::EntityInfo,
+        Self::Joinery,
+        Self::TemplateSizes,
+        Self::EdgeProfile,
+        Self::Templates,
+        Self::Materials,
+        Self::Tags,
+        Self::Outliner,
+        Self::Shadows,
+    ];
 
     /// What egui remembers the fold by. English and never translated: egui keys a fold by its id,
     /// so a translated one would forget whether the panel was folded on switching language.
@@ -48,6 +59,7 @@ impl Panel {
             Self::Materials => "Materials",
             Self::Tags => "Tags",
             Self::Outliner => "Outliner",
+            Self::Shadows => "Shadows",
         }
     }
 
@@ -64,6 +76,7 @@ impl Panel {
             Self::Materials => t!("tray-materials"),
             Self::Tags => t!("tray-tags"),
             Self::Outliner => t!("tray-outliner"),
+            Self::Shadows => t!("tray-shadows"),
         }
     }
 
@@ -83,7 +96,7 @@ impl Panel {
     /// Whether it starts folded. Templates does: it's for making a new cabinet or table, which is
     /// a thing you go looking for, not something to read while working on what's there.
     fn folded(self) -> bool {
-        matches!(self, Self::Templates)
+        matches!(self, Self::Templates | Self::Shadows)
     }
 }
 

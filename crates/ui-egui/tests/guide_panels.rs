@@ -26,6 +26,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use glam::DVec3;
 use woodsketch_doc::board::Board;
+use woodsketch_doc::sun::Shadows;
 use woodsketch_doc::template::{Cabinet, Template};
 use woodsketch_doc::{Document, Entity, MaterialKind};
 use woodsketch_ui_egui::WoodSketchApp;
@@ -188,12 +189,30 @@ fn the_panel_pictures() {
         shot.harness.run();
         shot.take(Panel::TemplateSizes);
 
-        // Templates starts folded -- it is a thing you go looking for -- so open it last.
+        // Templates and Shadows start folded -- both are things you go looking for -- so open
+        // them last. Shadows is opened with its switch on, since a picture of the panel with
+        // every control below the switch greyed out would show none of them.
         shot.harness.state_mut().document_mut().selection_mut().clear();
         shot.harness.run();
         shot.harness.get_by_label(Panel::Templates.name().as_str()).click();
         shot.harness.run();
         shot.take(Panel::Templates);
+
+        // Shadows stands at the bottom of the tray, and with Templates open above it there is
+        // no window left to draw it in. Close the panels above it first, through their own ✕
+        // buttons rather than by reaching into the app: the ✕ is named after its panel exactly
+        // so it can be found this way.
+        for above in [Panel::Templates, Panel::Outliner, Panel::Materials] {
+            shot.harness.get_by_label(format!("Close {}", above.name()).as_str()).click();
+            shot.harness.run();
+        }
+        {
+            let doc = shot.harness.state_mut().document_mut();
+            doc.set_shadows(Shadows { shown: true, ..doc.shadows() });
+        }
+        shot.harness.get_by_label(Panel::Shadows.name().as_str()).click();
+        shot.harness.run();
+        shot.take(Panel::Shadows);
     }
 }
 

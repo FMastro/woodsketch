@@ -24,6 +24,7 @@ mod outliner;
 mod parametric;
 mod part;
 mod profile;
+mod shadows;
 pub mod start;
 mod tags;
 mod template;

@@ -587,6 +587,16 @@ Under the line are the part's joints and profiles, and for a group nobody has gi
             "Tags and tag folders, and what is hidden.",
             "Tags go on groups and components only, never on loose geometry. Hiding a tag drops its parts out of the drawing entirely -- not drawn, not picked, not snapped to, not in the cut list. Rows fold into **folders**; drag a row onto a folder to move it, or onto Untagged to bring it back to the top. A folder you fold shut **stays shut**: the drawing opens with its tag tree the shape you left it in, so a deep tree is set up once rather than every time. The two buttons in the header open or fold every folder at once. A tag shows only if it and every folder around it are showing. Right-click a row for **Select All Tagged**, which picks up everything carrying it -- every rafter, every door -- and on a folder means every tag inside it. Right-click Untagged the same way to find what you have not tagged yet. The drawing's own right-click menu has **Select All with Same Tag** for whatever is selected.",
         ),
+        Panel::Shadows => (
+            "Where the sun stands, and the shadows it throws.",
+            "**Display shadows** casts them; **Use sun for shading** lights the drawing from where the sun is without casting any, which is cheaper on a big drawing and is switched on anyway whenever shadows are. **Time** and **Date** move the sun, and the line under them says where it has got to, so a shadow you cannot see is told apart from a panel that is not working.
+
+**Light** and **Dark** are how bright the lit side is and how dark the shadowed side; the dark end deliberately stops short of black, a face nobody can read the colour of having stopped saying anything. **On faces** lets faces shade each other and is the part worth turning off on a big drawing; **On ground** throws the piece's shadow onto the ground plane at z = 0.
+
+**Where on the earth** is the latitude, longitude and time zone the sun is worked out for. SketchUp keeps these in Model Info; they are here because the latitude is what decides how high the sun ever gets, and a midsummer noon in Oslo is nothing like one in Lisbon. There is no map and no address lookup: that would mean a tile server, a network call and your whereabouts sent to it, for two numbers you can type.
+
+All of it is saved with the drawing, so a piece opens in the light you left it in. Moving the sun is not an edit: it starts no undo step and leaves no `*` in the title.",
+        ),
         Panel::Outliner => (
             "The whole drawing as a tree.",
             "Groups and components nested as they really are. Clicking a part opens the group it is in and selects it, which is the quickest way into something buried. Parts still needing a material are flagged here. Past a few of them a box at the top narrows the tree to what you type: a match keeps the groups it is inside, and they open while you are searching.",

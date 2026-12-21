@@ -357,6 +357,18 @@ pub struct Scene {
     /// The seasonal moisture swing wood movement is checked for, percent (`None`: 4%).
     #[serde(default)]
     pub moisture_swing: Option<f64>,
+    /// Where the sun stands and how its shadows are drawn (View > Shadows). Saved, because the
+    /// time of day a piece is drawn in is part of designing it: the whole reason to put the sun
+    /// on a window seat is to see where the light falls at four o'clock in December, and a
+    /// drawing that forgot it every time it was closed would make that work twice. Older
+    /// drawings get the defaults, which draw no shadows at all, so nothing opens looking
+    /// different from the way it was left.
+    ///
+    /// Setting it is **not an edit** (`Document::set_shadows`), as the camera isn't: dragging
+    /// the time slider leaves no undo step and no `*` in the title, because where the sun is
+    /// standing is how the drawing is being looked at rather than part of what it is made of.
+    #[serde(default)]
+    pub shadows: crate::sun::Shadows,
     /// How lengths are shown and typed in this drawing (View > Units). Saved in the file's
     /// header rather than here (`file::File::units`), which has carried the drawing's unit since
     /// the first version; `file` moves it in and out. `None` in a drawing that came from

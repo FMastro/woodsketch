@@ -253,6 +253,52 @@ tray-templates = Templates
 tray-materials = Materials
 tray-tags = Tags
 tray-outliner = Outliner
+view-shadows = Shadows
+view-shadows-hint = Cast the sun's shadows. The Shadows panel sets the time, the date and where on the earth the drawing stands.
+tray-shadows = Shadows
+# The Shadows panel. The arithmetic is in `doc::sun`; these are its controls.
+shadows-show = Display shadows
+shadows-use-sun = Use sun for shading
+shadows-use-sun-hint = Light the drawing from where the sun stands, without casting shadows. Switching shadows on does this too.
+shadows-time = Time
+shadows-date = Date
+shadows-light = Light
+shadows-dark = Dark
+shadows-on-faces = On faces
+shadows-on-faces-hint = Faces take each other's shadows. Turning this off is faster on a big drawing.
+shadows-on-ground = On ground
+shadows-where = Where on the earth
+shadows-where-hint = The latitude is what decides how high the sun ever gets. Degrees north and east are positive; the zone is hours ahead of UTC.
+shadows-latitude = Latitude
+shadows-longitude = Longitude
+shadows-zone = Time zone
+# The time of day on the panel's slider: "3:05 pm".
+shadows-clock = { $hour }:{ $minute } { $half }
+shadows-am = am
+shadows-pm = pm
+# Where the sun is standing, under the time and date: "The sun is south west, 34 degrees up."
+shadows-sun-stands = The sun is { $compass }, { $degrees }° up.
+shadows-sun-is-down = The sun is down: nothing is casting a shadow.
+compass-north = north
+compass-north-east = north east
+compass-east = east
+compass-south-east = south east
+compass-south = south
+compass-south-west = south west
+compass-west = west
+compass-north-west = north west
+month-january = January
+month-february = February
+month-march = March
+month-april = April
+month-may = May
+month-june = June
+month-july = July
+month-august = August
+month-september = September
+month-october = October
+month-november = November
+month-december = December
 # The sizes of whichever template is selected: "Cabinet sizes", "Drawer sizes". The template's own
 # name is not translated yet, so it arrives in English.
 tray-template-sizes = { $template } Sizes
