@@ -638,8 +638,17 @@ impl Recipe {
         if *stock == StockSpec::default() {
             return Err("Give the sizes it is sold in: thicknesses, sheets, sections, lengths or widths.".into());
         }
-        let shown = |m: &MaterialSpec| m.library.as_ref().or(m.name.as_ref()).is_some_and(|n| n.eq_ignore_ascii_case(material));
-        let index = self.materials.iter().position(|m| m.id == material).or_else(|| self.materials.iter().position(shown));
+        let mut index = self.materials.iter().position(|m| m.id == material);
+        if index.is_none() {
+            let mut matches =
+                self.materials.iter().enumerate().filter(|(_, m)| m.library.as_ref().or(m.name.as_ref()).unwrap_or(&m.id).eq_ignore_ascii_case(material));
+            if let Some((i, first)) = matches.next() {
+                if let Some((_, second)) = matches.next() {
+                    return Err(format!("More than one material named \"{material}\". Give its id, such as \"{}\" or \"{}\".", first.id, second.id));
+                }
+                index = Some(i);
+            }
+        }
         let Some(index) = index else {
             let known: Vec<&str> = self.materials.iter().map(|m| m.id.as_str()).collect();
             return Err(format!(
@@ -785,7 +794,9 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
         let what = format!("materials[{i}] ({})", m.id);
         let id = if let Some(name) = &m.library {
             match crate::library::LIBRARY.iter().find(|p| p.name.eq_ignore_ascii_case(name)) {
-                Some(preset) => doc.add_preset(preset),
+                // Each explicit id owns its stock, even when two start from the same preset.
+                // Templates can still find the drawing's material by name with add_preset.
+                Some(preset) => doc.edit_scene(|scene, _| scene.add_material(preset.material())),
                 None => {
                     let known: Vec<&str> = crate::library::LIBRARY.iter().map(|p| p.name).collect();
                     errors.push(format!("{what}: \"{name}\" isn't in the library ({}).", known.join(", ")));
@@ -2037,6 +2048,43 @@ mod tests {
         let plain = build(&parse(r#"{ "materials": [{ "id": "ply", "library": "Pine Plywood" }] }"#).unwrap()).unwrap();
         assert_eq!(plain.scene().materials().next().unwrap().1.standard, Standard::for_kind(MaterialKind::SheetGood));
         assert_eq!(plain.scene().cut_settings, Settings::default());
+    }
+
+    #[test]
+    fn two_material_ids_can_buy_the_same_preset_in_different_sizes() {
+        let mut recipe = parse(
+            r#"{
+            "units": "mm",
+            "materials": [
+                { "id": "thin", "library": "Plywood", "stock": { "thicknesses": [12] } },
+                { "id": "thick", "library": "Plywood", "stock": { "thicknesses": [18] } }
+            ],
+            "parts": [
+                { "name": "Back", "material": "thin", "size": [500, 400, 12] },
+                { "name": "Side", "material": "thick", "size": [500, 400, 18], "at": [0, 0, 30] }
+            ]
+        }"#,
+        )
+        .unwrap();
+        let sheets = StockSpec { sheets: Some(vec![[Length::Number(2440.0), Length::Number(1220.0)]]), ..Default::default() };
+        assert!(recipe.change_stock("Plywood", &sheets).unwrap_err().contains("thin"));
+        recipe.change_stock("thin", &sheets).unwrap();
+        let check = |doc: &Document| {
+            let scene = doc.scene();
+            let list = crate::cutlist::cut_list(scene);
+            assert_eq!(list.materials.len(), 2);
+            assert_eq!(list.materials[0].standard.thicknesses, [12.0 / 25.4]);
+            assert_eq!(list.materials[1].standard.thicknesses, [18.0 / 25.4]);
+            assert_eq!(list.materials[1].standard.sheets, [(96.0, 48.0)]);
+            let plans = crate::cutplan::plan_all(scene, &list);
+            assert!(plans.iter().all(|p| p.as_ref().unwrap().unplaced.is_empty()), "{plans:?}");
+        };
+        let doc = build(&recipe).unwrap();
+        check(&doc);
+        check(&build(&crate::recipe_of::from_document(&doc).0).unwrap());
+        let mut outer = Document::default();
+        outer.add_parametric(&recipe).unwrap();
+        check(&outer);
     }
 
     #[test]
