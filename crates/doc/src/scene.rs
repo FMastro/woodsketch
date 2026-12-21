@@ -123,6 +123,7 @@ impl MaterialKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "SavedMaterial")]
 pub struct Material {
     pub name: String,
     /// sRGB.
@@ -133,68 +134,61 @@ pub struct Material {
     pub grained: bool,
     /// The standard stock it comes in (thicknesses, sheet sizes, lumber sections, lengths); the
     /// cut list picks the right one for each part.
-    #[serde(default)]
     pub standard: crate::cutplan::Standard,
-    /// From older drawings, before materials listed their standard stock: one stock thickness
-    /// and size overrides. Read once to fill in `standard` ([`Scene::upgrade_materials`]).
-    #[serde(default, skip_serializing)]
-    pub(crate) thickness: Option<f64>,
-    #[serde(default, skip_serializing)]
-    pub(crate) stock: crate::cutplan::StockOverride,
     /// Solid wood: how much it moves with moisture (from its species); `None` for stable
     /// materials and woods we don't have data for.
-    #[serde(default)]
     pub movement: Option<crate::movement::Movement>,
 }
 
 impl Material {
     /// A material of `kind` with that type's standard stock (US defaults).
     pub fn new(name: impl Into<String>, color: [u8; 3], kind: MaterialKind, grained: bool) -> Self {
-        Self {
-            name: name.into(),
-            color,
-            kind,
-            grained,
-            standard: crate::cutplan::Standard::for_kind(kind),
-            thickness: None,
-            stock: Default::default(),
-            movement: None,
-        }
+        Self { name: name.into(), color, kind, grained, standard: crate::cutplan::Standard::for_kind(kind), movement: None }
     }
 }
 
-impl Scene {
-    /// Fill in the standard stock of materials from older drawings: the type's defaults, plus
-    /// the stock thickness and sizes they had set.
-    pub(crate) fn upgrade_materials(&mut self) {
-        for material in self.materials.iter_mut() {
-            // Older drawings: movement data from the species' name.
-            if material.movement.is_none() && matches!(material.kind, MaterialKind::SolidWood | MaterialKind::DimensionalLumber) {
-                material.movement = crate::movement::species(&material.name);
-            }
-            if !material.standard.is_empty() {
-                continue;
-            }
-            let mut standard = crate::cutplan::Standard::for_kind(material.kind);
-            if let Some(t) = material.thickness.take()
-                && matches!(material.kind, MaterialKind::SheetGood | MaterialKind::SolidWood)
+/// Only drawings without a `standard` field need the old thickness and size overrides.
+/// An empty standard is a choice to clear every size.
+#[derive(Deserialize)]
+struct SavedMaterial {
+    name: String,
+    color: [u8; 3],
+    kind: MaterialKind,
+    grained: bool,
+    standard: Option<crate::cutplan::Standard>,
+    movement: Option<crate::movement::Movement>,
+    thickness: Option<f64>,
+    #[serde(default)]
+    stock: crate::cutplan::StockOverride,
+}
+
+impl From<SavedMaterial> for Material {
+    fn from(saved: SavedMaterial) -> Self {
+        let SavedMaterial { name, color, kind, grained, standard, mut movement, thickness, stock } = saved;
+        if movement.is_none() && matches!(kind, MaterialKind::SolidWood | MaterialKind::DimensionalLumber) {
+            movement = crate::movement::species(&name);
+        }
+        let standard = standard.unwrap_or_else(|| {
+            let mut standard = crate::cutplan::Standard::for_kind(kind);
+            if let Some(t) = thickness
+                && matches!(kind, MaterialKind::SheetGood | MaterialKind::SolidWood)
                 && !standard.thicknesses.iter().any(|s| (s - t).abs() < 1e-9)
             {
                 standard.thicknesses.push(t);
                 standard.thicknesses.sort_by(f64::total_cmp);
             }
-            let old = std::mem::take(&mut material.stock);
-            if let Some(sheet) = old.sheet {
+            if let Some(sheet) = stock.sheet {
                 standard.sheets = vec![sheet];
             }
-            if let Some(lengths) = old.lengths {
+            if let Some(lengths) = stock.lengths {
                 standard.lengths = lengths;
             }
-            if let Some(widths) = old.widths {
+            if let Some(widths) = stock.widths {
                 standard.widths = widths;
             }
-            material.standard = standard;
-        }
+            standard
+        });
+        Self { name, color, kind, grained, standard, movement }
     }
 }
 

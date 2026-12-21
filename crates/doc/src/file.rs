@@ -35,7 +35,7 @@ const OLD_FORMAT: &str = "sketchcraft";
 const VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
-struct File {
+struct File<S = Scene> {
     format: String,
     version: u32,
     /// How the drawing shows and reads lengths; see the module docs. Unknown to a drawing from
@@ -56,7 +56,7 @@ struct File {
     /// was kept, and to one built from a recipe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     camera: Option<woodsketch_view::OrbitCamera>,
-    scene: Scene,
+    scene: S,
 }
 
 #[derive(Debug)]
@@ -112,7 +112,8 @@ pub fn to_string(scene: &Scene) -> String {
         Some(crate::units::Units::FeetInches) => (Some(crate::units::Units::Inches), true),
         units => (units, false),
     };
-    let file = File { format: FORMAT.into(), version: VERSION, units, feet, camera: scene.camera.clone(), scene: scene.clone() };
+    // Borrow the scene. Only embedded recipes need a private copy for their version 1 representation.
+    let file = File { format: FORMAT.into(), version: VERSION, units, feet, camera: scene.camera.clone(), scene };
     serde_json::to_string_pretty(&file).expect("scenes always serialize")
 }
 
@@ -131,7 +132,6 @@ pub fn from_str(text: &str) -> Result<Scene, FileError> {
         return Err(FileError::TooNew(header.version));
     }
     let mut file: File = serde_json::from_str(text).map_err(|e| FileError::Corrupt(e.to_string()))?;
-    file.scene.upgrade_materials();
     file.scene.units = match (file.units, file.feet) {
         (Some(crate::units::Units::Inches), true) => Some(crate::units::Units::FeetInches),
         (units, _) => units,
@@ -169,8 +169,16 @@ mod tests {
         doc.selection_mut().extend([Entity::Instance(component)]);
         doc.group_selection(DefinitionKind::Group);
         doc.set_tag_visible(hidden, false);
-        doc.edit_material(ply, |m| m.thickness = Some(0.5));
+        doc.edit_material(ply, |m| m.standard.thicknesses = vec![0.5]);
         doc
+    }
+
+    #[test]
+    fn cleared_stock_stays_empty_when_reopened() {
+        let recipe = crate::recipe::parse(r#"{"materials":[{"id":"ply","library":"Plywood","stock":{"thicknesses":[],"sheets":[]}}]}"#).unwrap();
+        let doc = crate::recipe::build(&recipe).unwrap();
+        let reopened = from_str(&to_string(doc.scene())).unwrap();
+        assert!(reopened.materials().next().unwrap().1.standard.is_empty());
     }
 
     /// A joint is part of the drawing: the holes it drilled and the record the Joinery panel

@@ -12,12 +12,13 @@ use std::collections::{HashMap, HashSet};
 
 use glam::{DAffine3, DMat3, DVec3};
 
+use crate::cutplan::{Settings, Standard};
 use crate::joinery::JointKind;
 use crate::part::Cut;
 use crate::profile::{Edges, Profile};
 use crate::recipe::{
-    CopySpec, GroupSpec, GuideSpec, JointSpec, Length, MaterialSpec, OutlinePoint, PartSpec, ProfileSpec, Recipe, Reference, Shape, ShapeFace, TagSpec,
-    TemplateSpec, Turn, Turns,
+    CopySpec, GroupSpec, GuideSpec, JointSpec, Length, MaterialSpec, OutlinePoint, PartSpec, ProfileSpec, Recipe, Reference, Shape, ShapeFace, StockSpec,
+    TagSpec, TemplateSpec, Turn, Turns,
 };
 use crate::{DefinitionId, DefinitionKind, Document, InstanceId, MaterialId, MaterialKind, Scene};
 
@@ -47,6 +48,49 @@ pub fn from_document(doc: &Document) -> (Recipe, Vec<String>) {
     let mut seen = HashSet::new();
     out.notes.retain(|n| seen.insert(n.clone()));
     (out.recipe, out.notes)
+}
+
+/// Make materials introduced by templates and components available to edit by name
+/// or id, as they are after reopening. A build adds one material per explicit id first.
+/// Keep those specs (and their expressions) exactly as written.
+pub fn include_built_materials(recipe: &mut Recipe, built: &Document) {
+    if recipe.templates.is_empty() && recipe.components.is_empty() {
+        return;
+    }
+    let scale = if built.scene().units == Some(crate::units::Units::Millimeters) { 25.4 } else { 1.0 };
+    let mut ids = recipe.materials.iter().map(|m| m.id.clone()).collect();
+    for (_, material) in built.scene().materials().skip(recipe.materials.len()) {
+        recipe.materials.push(material_spec(material, &mut ids, scale));
+    }
+}
+
+/// Match a drawing's material to the library and keep its own stock sizes.
+fn material_spec(m: &crate::Material, ids: &mut HashSet<String>, scale: f64) -> MaterialSpec {
+    let base: String = m.name.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+    let mut key = base.trim_matches('_').to_owned();
+    if key.is_empty() {
+        key = "material".into();
+    }
+    let mut n = 2;
+    let first = key.clone();
+    while !ids.insert(key.clone()) {
+        key = format!("{first}_{n}");
+        n += 1;
+    }
+    let library = crate::library::LIBRARY.iter().find(|p| p.name == m.name && p.kind == m.kind);
+    let usual = library.map_or_else(|| Standard::for_kind(m.kind), |p| p.standard());
+    let stock = StockSpec::between(&usual, &m.standard, scale);
+    let kind = match m.kind {
+        MaterialKind::SolidWood => "solid wood",
+        MaterialKind::DimensionalLumber => "lumber",
+        MaterialKind::SheetGood => "sheet",
+        MaterialKind::Hardware => "hardware",
+        MaterialKind::Other => "other",
+    };
+    match library {
+        Some(preset) => MaterialSpec { id: key, library: Some(preset.name.to_owned()), stock, ..Default::default() },
+        None => MaterialSpec { id: key, library: None, name: Some(m.name.clone()), kind: Some(kind.into()), color: Some(m.color), stock },
+    }
 }
 
 /// Parts that are the same thing standing somewhere else are written once, with the rest as
@@ -129,6 +173,41 @@ struct Placed {
     name: String,
 }
 
+/// Joints made inside a template or parametric component come back with it. Only
+/// count a joint when both parts belong to the same design. The round-trip check
+/// verifies that rebuilding that design really does make the same joints.
+pub(crate) fn built_in_joints(scene: &Scene) -> HashMap<usize, DefinitionId> {
+    if scene.joints.is_empty() {
+        return HashMap::new();
+    }
+    let mut owners = HashMap::new();
+    for (id, def) in scene.definitions() {
+        if def.template.is_none() && def.parametric.is_none() {
+            continue;
+        }
+        let mut pending = vec![&def.container];
+        while let Some(container) = pending.pop() {
+            for (_, child) in container.instances() {
+                if let std::collections::hash_map::Entry::Vacant(entry) = owners.entry(child.definition)
+                    && let Some(inner) = scene.definition(child.definition)
+                {
+                    entry.insert(id);
+                    pending.push(&inner.container);
+                }
+            }
+        }
+    }
+    scene
+        .joints
+        .iter()
+        .enumerate()
+        .filter_map(|(i, joint)| {
+            let owner = owners.get(&joint.cut)?;
+            (owners.get(&joint.into) == Some(owner)).then_some((i, *owner))
+        })
+        .collect()
+}
+
 struct Reader<'a> {
     scene: &'a Scene,
     recipe: Recipe,
@@ -154,36 +233,16 @@ impl Reader<'_> {
         name
     }
 
-    /// Every material, matched to the library by name where it is one.
+    /// Every material and the saw's kerf, in inches.
     fn materials(&mut self) {
         let mut ids = HashSet::new();
         for (id, m) in self.scene.materials() {
-            let base: String = m.name.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
-            let mut key = base.trim_matches('_').to_owned();
-            if key.is_empty() {
-                key = "material".into();
-            }
-            let mut n = 2;
-            let first = key.clone();
-            while !ids.insert(key.clone()) {
-                key = format!("{first}_{n}");
-                n += 1;
-            }
-            let library = crate::library::LIBRARY.iter().find(|p| p.name == m.name && p.kind == m.kind).map(|p| p.name.to_owned());
-            let kind = match m.kind {
-                MaterialKind::SolidWood => "solid wood",
-                MaterialKind::DimensionalLumber => "lumber",
-                MaterialKind::SheetGood => "sheet",
-                MaterialKind::Hardware => "hardware",
-                MaterialKind::Other => "other",
-            };
-            let spec = match library {
-                Some(name) => MaterialSpec { id: key.clone(), library: Some(name), ..Default::default() },
-                None => MaterialSpec { id: key.clone(), library: None, name: Some(m.name.clone()), kind: Some(kind.into()), color: Some(m.color) },
-            };
+            let spec = material_spec(m, &mut ids, 1.0);
+            self.materials.insert(id, spec.id.clone());
             self.recipe.materials.push(spec);
-            self.materials.insert(id, key);
         }
+        let kerf = self.scene.cut_settings.kerf;
+        self.recipe.kerf = (kerf != Settings::default().kerf).then_some(Length::Number(kerf));
     }
 
     /// The instances in a container (at `world`): templates, parts and groups, with copies of one
@@ -465,7 +524,8 @@ impl Reader<'_> {
             // false when the faces differ, so this and their own materials never both speak, and
             // false for a profiled part, whose geometry the recipe makes again.)
             paint: own.then(|| coats.iter().next().copied().flatten().and_then(|m| self.materials.get(&m).cloned())).flatten(),
-            size: size.map(|v| Length::Number(round(v))),
+            // A part as long as its stock must still fit it after a rebuild.
+            size: size.map(Length::Number),
             at: length3(at),
             length: ["x", "y", "z"][length_axis].into(),
             width: ["x", "y", "z"][width_axis].into(),
@@ -648,7 +708,11 @@ impl Reader<'_> {
     /// Joints, between parts written that meet, with the sizes they were made with.
     fn joints(&mut self) {
         let mut used: HashSet<(usize, usize, usize)> = HashSet::new();
+        let built_in = built_in_joints(self.scene);
         for (index, joint) in self.scene.joints.iter().enumerate() {
+            if built_in.contains_key(&index) {
+                continue;
+            }
             let boxes = |d: DefinitionId| -> Vec<(usize, (DVec3, DVec3))> {
                 self.parts
                     .iter()
@@ -1000,6 +1064,36 @@ mod tests {
         assert_eq!(made(&again), made(&doc), "the same drawing again:\n{}", serde_json::to_string_pretty(&recipe).unwrap());
         assert_eq!(doc.scene().bounds(), again.scene().bounds());
         (recipe, notes)
+    }
+
+    /// Sizes set in the Materials panel, on a library material and on one of somebody's own. To
+    /// the last bit, since 12 mm that came back as 11.999 would be shown as `~ 12 mm`.
+    #[test]
+    fn the_sizes_a_material_is_sold_in_and_the_kerf_read_back_exactly() {
+        let mm = |v: f64| v / 25.4;
+        let json = r#"{ "materials": [{ "id": "ply", "library": "Pine Plywood" }, { "id": "birch", "name": "Birch", "kind": "solid wood" }, { "id": "mdf", "library": "MDF" }] }"#;
+        let mut doc = build(&parse(json).unwrap()).unwrap();
+        let ids: Vec<MaterialId> = doc.scene().materials().map(|(id, _)| id).collect();
+        doc.edit_material(ids[0], |m| m.standard.thicknesses = vec![mm(6.0), mm(12.0), mm(18.0)]);
+        doc.edit_material(ids[1], |m| (m.standard.widths, m.standard.lengths) = (Vec::new(), vec![mm(2400.0)]));
+        doc.set_cut_settings(Settings { kerf: mm(2.8) });
+
+        let (recipe, notes) = from_document(&doc);
+        assert!(notes.is_empty(), "{notes:?}");
+        let ply = recipe.materials[0].stock.as_ref().expect("its own sizes");
+        assert!(ply.thicknesses.is_some() && ply.sheets.is_none(), "only what differs: {ply:?}");
+        assert_eq!(recipe.materials[1].stock.as_ref().unwrap().widths, Some(Vec::new()), "a list emptied on purpose stays empty");
+        assert_eq!(recipe.materials[2].stock, None, "nothing to say about a material nobody changed");
+
+        // Through the text of it, as the CLI and a saved recipe go.
+        let again = build(&parse(&serde_json::to_string(&recipe).unwrap()).unwrap()).unwrap_or_else(|e| panic!("{e:?}"));
+        let sold = |doc: &Document| doc.scene().materials().map(|(_, m)| m.standard.clone()).collect::<Vec<_>>();
+        assert_eq!(sold(&again), sold(&doc));
+        assert_eq!(again.scene().cut_settings, doc.scene().cut_settings);
+
+        // A drawing nobody has touched says nothing about either.
+        let plain = from_document(&build(&parse(json).unwrap()).unwrap()).0;
+        assert!(plain.kerf.is_none() && plain.materials.iter().all(|m| m.stock.is_none()));
     }
 
     #[test]

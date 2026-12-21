@@ -24,7 +24,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 2 | Joinery | 71 | Closes gaps in the core woodworking feature |
 | 3 | Templates | 134 | Fast wins on the built-in templates; the parametric ones are in |
 | 4 | Drawers, doors and hardware | 84 | Rounds out cabinets |
-| 5 | Agent-ready | 10 | Nothing is packaged for Claude; and an import's bare edges don't survive |
+| 5 | Agent-ready | 13 | Nothing is packaged for Claude; and an import's bare edges don't survive |
 | 6 | Release polish | 41 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
 | 8 | Importing | 231 | DXF is in, blocks and all; dimensions and text next, then more of what people already have |
@@ -38,7 +38,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1411** | |
+| | **All** | **1414** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -183,7 +183,9 @@ in one go and for the copy of a painted part that was left bare. On the imported
 setting-out survives: guides, dimensions and text are
 carried on the drawing, on a group and on a part (`Recipe::guides`, in the part's own frame and on
 its definition, so a copy is marked out the way a copy is cut), which on that imported deck is all
-40 of them where it was losing every one. Whether marks are put away is not in a recipe either,
+40 of them where it was losing every one. The sizes a material is sold in and the saw's kerf are
+carried too (`MaterialSpec::stock`, `Recipe::kerf`; `change_stock` over MCP), so a cut list set up
+for what somebody's own yard sells survives an edit. Whether marks are put away is not in a recipe either,
 so an edit carries that over as it carries the camera and the axes.
 
 1. [3] Recipes carry lines with no faces (setting-out lines, an imported wireframe), so a
@@ -209,6 +211,13 @@ so an edit carries that over as it carries the camera and the axes.
    settles the listing's icon for good. Two reviewer holds are expected and are what driving an
    installed program looks like. `docs/CLAUDE-DIRECTORY.md` has the whole submission written out
    to be read first, including the one unresolved question (a `.sh` launcher on Windows).
+5. [1] A millimeter drawing read back as a recipe is written in millimeters. `recipe_of` writes
+   inches whatever the drawing is in, so `woodsketch-cli recipe` and then `build` gives a drawing
+   in inches (an edit over MCP carries the units across itself), and an assistant reads 12 mm
+   as 0.4724.
+6. [2] Recipes carry the rest of a material: a library one's changed color, whether it has grain,
+   and the species it moves like. An edit puts those back to what the library or the name says,
+   as it did the stock sizes.
 
 A live connection to the running app (MCP acting on the drawing on screen
 rather than a copy on disk) was here and was dropped: the file-watching half already lands an

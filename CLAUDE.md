@@ -933,7 +933,8 @@ add it there; when you finish an item, remove it.
    last at belonged to the app rather than to any drawing and followed you from one into the next.
    A hand-edited view that would show nothing is dropped rather than obeyed
    (`OrbitCamera::is_usable`). An MCP edit rebuilds the drawing from its recipe, which says
-   nothing about cameras, so `mcp::call` carries the view across the rebuild: without that every
+   nothing about cameras, so `mcp::call` carries the view across the rebuild (as it does the
+   drawing's units, the read-back being in inches whatever the drawing is in): without that every
    assistant edit would write the person's own view out of their file, and because a reload keeps
    the camera on screen nobody would see it go until the next time they opened it.
 11. Cut list (done): `doc::cutlist` (parts = visible groups/components with faces, grouped by
@@ -1418,6 +1419,9 @@ OBJ (`doc::obj`, contributed in #26): File > Import OBJ Model reads one in besid
    `render::Sky`, viewport `gray`/`paper`).
    Recipes also take copies, turns, grain, cut, reference faces, `profiles`, angled joints and a
    `called` name; `Recipe::add_part / change_part / remove / remove_joint` edit one piece;
+   `MaterialSpec::stock` (a `StockSpec`: only the lists that differ from what the library or the
+   material's kind starts with, written unrounded so 12 mm doesn't come back as `~ 12 mm`) and
+   `Recipe::kerf` carry what the cut list plans with, and `change_stock` sets the first over MCP.
    `recipe::schema()` (schemars). `doc::recipe_of::from_document` reads any drawing back as a recipe
    (parts at their pre-joint size from `Scene::joint_bases`, copies as copies, notes for what it
    can't say). Every joint function records its sizes (`note_sizes_if_new`), which recipes read

@@ -9,7 +9,7 @@ use std::io::{BufRead, Write};
 use std::path::Path;
 
 use serde_json::{Value, json};
-use woodsketch_doc::recipe::{self, GroupSpec, JointSpec, PartSpec, ProfileSpec, Recipe};
+use woodsketch_doc::recipe::{self, GroupSpec, JointSpec, PartSpec, ProfileSpec, Recipe, StockSpec};
 use woodsketch_doc::{Document, cutlist};
 
 /// The protocol version answered when a client asks for one this doesn't know.
@@ -224,7 +224,7 @@ enum Changes {
 
 impl Changes {
     /// As MCP writes them. `readOnlyHint` and `destructiveHint` are what the directory's review
-    /// asks for; `openWorldHint` is false for all twenty because nothing here reaches a network.
+    /// asks for; `openWorldHint` is false for all twenty-one because nothing here reaches a network.
     fn hints(self) -> Value {
         json!({
             "readOnlyHint": self == Changes::Nothing,
@@ -254,8 +254,6 @@ fn tool(name: &str, title: &str, changes: Changes, description: &str, properties
 fn tools() -> Vec<Value> {
     let path = json!({ "type": "string", "description": "A file path" });
     let name = json!({ "type": "string", "description": "A part's name (or a copy's, template's or group's)" });
-    let schema = recipe::schema();
-    let def = |d: &str| schema["$defs"][d].clone();
     vec![
         tool("guide", "Recipe guide", Changes::Nothing, "How to write a WoodSketch project recipe, with an example. Read this before build.", json!({}), &[]),
         tool(
@@ -279,7 +277,7 @@ fn tools() -> Vec<Value> {
             "Add a part",
             Changes::Adds,
             "Add a part to the drawing (a board as a box, as in the recipe's parts) and rebuild.",
-            json!({ "part": def("PartSpec") }),
+            json!({ "part": recipe::item_schema::<PartSpec>() }),
             &["part"],
         ),
         tool(
@@ -289,6 +287,14 @@ fn tools() -> Vec<Value> {
             "Change some of a part's fields (like {\"at\": [0, 0, 12]} or {\"size\": [30, 10, 0.75]}; a new name is followed by its joints) and rebuild.",
             json!({ "name": name, "changes": { "type": "object" } }),
             &["name", "changes"],
+        ),
+        tool(
+            "change_stock",
+            "Change the sizes a material is sold in",
+            Changes::Takes,
+            "Say what sizes a material is sold in where the person buys it (like {\"thicknesses\": [\"12mm\", \"18mm\"], \"sheets\": [[\"2440mm\", \"1220mm\"]]}), for the cut list to pick from, and rebuild. Materials start with US sizes. Only the lists given change.",
+            json!({ "material": { "type": "string", "description": "A material's id or name" }, "stock": recipe::item_schema::<StockSpec>() }),
+            &["material", "stock"],
         ),
         tool(
             "remove",
@@ -303,7 +309,7 @@ fn tools() -> Vec<Value> {
             "Add a joint",
             Changes::Adds,
             "Add a joint between two parts (as in the recipe's joints) and rebuild.",
-            json!({ "joint": def("JointSpec") }),
+            json!({ "joint": recipe::item_schema::<JointSpec>() }),
             &["joint"],
         ),
         tool(
@@ -319,7 +325,7 @@ fn tools() -> Vec<Value> {
             "Add an edge profile",
             Changes::Adds,
             "Add an edge profile to a part (as in the recipe's profiles) and rebuild.",
-            json!({ "profile": def("ProfileSpec") }),
+            json!({ "profile": recipe::item_schema::<ProfileSpec>() }),
             &["profile"],
         ),
         tool(
@@ -327,7 +333,7 @@ fn tools() -> Vec<Value> {
             "Group parts",
             Changes::Adds,
             "Put parts already in the drawing into a group (or a component), so a drawer or a door is one thing to move, turn and count. Takes the parts' names; `remove` takes a group out again, leaving its parts.",
-            json!({ "group": def("GroupSpec") }),
+            json!({ "group": recipe::item_schema::<GroupSpec>() }),
             &["group"],
         ),
         tool(
@@ -485,6 +491,9 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
             // them is also why they are no part of `roundtrip::Facts`: an edit doesn't lose them,
             // so measuring them would refuse an edit that is fine.
             if let Some(theirs) = session.drawing.as_ref().map(Document::scene) {
+                // A read-back recipe is always in inches. Keep the drawing's own units
+                // without an undo snapshot or changing the units the session answers in.
+                doc.restore_units(theirs.units);
                 let (guides, dimensions, text) = (theirs.guides_hidden, theirs.dimensions_hidden, theirs.text_hidden);
                 doc.set_guides_hidden(guides);
                 doc.set_dimensions_hidden(dimensions);
@@ -513,6 +522,11 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
                 let who = args["name"].as_str().ok_or("Give the part's \"name\".")?.to_owned();
                 let changes = args["changes"].clone();
                 return edit(&|r| r.change_part(&who, &changes).map(|()| format!("Changed {who}.")));
+            }
+            "change_stock" => {
+                let material = args["material"].as_str().ok_or("Give the \"material\".")?.to_owned();
+                let stock: StockSpec = item(&args["stock"], "stock")?;
+                return edit(&|r| r.change_stock(&material, &stock).map(|()| format!("Changed the sizes {material} is sold in.")));
             }
             "remove" => {
                 let who = args["name"].as_str().ok_or("Give the \"name\" to take out.")?.to_owned();
@@ -556,7 +570,7 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
                     Value::Null => return Err("Give a \"recipe\".".into()),
                     other => other.to_string(),
                 };
-                let parsed = recipe::parse(&json)?;
+                let mut parsed = recipe::parse(&json)?;
                 let doc = recipe::build_reporting(&parsed, &mut *progress).map_err(|errors| {
                     format!(
                         "The recipe has {} problem(s):
@@ -569,6 +583,7 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
                     )
                 })?;
                 let summary = recipe::summary(&doc);
+                woodsketch_doc::recipe_of::include_built_materials(&mut parsed, &doc);
                 (session.drawing, session.recipe) = (Some(doc), Some(parsed));
                 // Built from a recipe, so the recipe is the drawing and rebuilding it loses
                 // nothing: whatever the drawing put away before, this one can be edited.
@@ -742,9 +757,9 @@ mod tests {
         // Written out rather than read off the tools, so that moving one between these lists is a
         // decision somebody makes on purpose and not a diff that passes itself.
         let answers_only = ["guide", "summary", "select", "cut_list", "movement", "render"];
-        let takes_away = ["build", "open", "change_part", "remove", "remove_joint"];
+        let takes_away = ["build", "open", "change_part", "change_stock", "remove", "remove_joint"];
         let tools = tools();
-        assert_eq!(tools.len(), 20, "the count is here so a new tool reaches this test");
+        assert_eq!(tools.len(), 21, "the count is here so a new tool reaches this test");
         for t in &tools {
             let name = t["name"].as_str().expect("a name");
             let hints = &t["annotations"];
@@ -946,6 +961,20 @@ mod tests {
         // Nothing matching says so rather than answering with an empty list.
         let none = said(&call_tool(&mut session, 6, "select", json!({ "material": "Teak" }))).to_owned();
         assert!(none.contains("Nothing matches"), "{none}");
+    }
+
+    #[test]
+    fn tool_schemas_include_their_field_types() {
+        let list = ask(&mut Session::default(), json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }));
+        let tools = list["result"]["tools"].as_array().unwrap();
+        for tool in tools {
+            assert!(!tool["inputSchema"].to_string().contains("\"$ref\""), "expected inline field types in {}", tool["name"]);
+        }
+        let change = tools.iter().find(|tool| tool["name"] == "change_stock").unwrap();
+        let stock = &change["inputSchema"]["properties"]["stock"];
+        assert_eq!(stock["additionalProperties"], false);
+        let thicknesses = stock["properties"]["thicknesses"].to_string();
+        assert!(thicknesses.contains("\"number\"") && thicknesses.contains("\"string\""), "{thicknesses}");
     }
 
     #[test]
@@ -1182,6 +1211,134 @@ mod tests {
         assert_eq!(call_tool(&mut session, 4, "add_part", json!({ "part": { "name": "C", "size": [5, 5, 1] } }))["isError"], false);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), first, "the first project's file is untouched");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A drawing is measured in what its maker chose (View > Units). Reading it back writes its
+    /// lengths in inches, so the rebuild is a drawing in inches, and every edit used to hand
+    /// somebody's millimeter drawing back to them that way.
+    #[test]
+    fn an_edit_leaves_the_drawing_in_its_own_units() {
+        use woodsketch_doc::units::Units;
+        let dir = std::env::temp_dir().join(format!("woodsketch-mcp-units-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let board = recipe::parse(r#"{ "parts": [{ "name": "Side", "size": [30, 12, 0.75] }] }"#).unwrap();
+        // `None` is a drawing from somewhere with no unit of its own, which follows the app.
+        for units in [Some(Units::Millimeters), Some(Units::FeetInches), Some(Units::Inches), None] {
+            let path = dir.join(format!("{units:?}.woodsketch"));
+            let mut doc = recipe::build(&board).unwrap();
+            doc.edit_scene(|scene, _| scene.units = units);
+            woodsketch_doc::file::save(doc.scene(), &path).unwrap();
+            let in_file = || crate::load(&path).unwrap().scene().units;
+            assert_eq!(in_file(), units, "the file says so to begin with");
+
+            let mut session = Session::default();
+            assert_eq!(call_tool(&mut session, 1, "open", json!({ "path": path.to_string_lossy() }))["isError"], false);
+            let shelf = json!({ "name": "Shelf", "size": [10, 5, 0.75], "at": [0, 0, 10] });
+            let added = call_tool(&mut session, 2, "add_part", json!({ "part": shelf }));
+            assert_eq!(added["isError"], false, "{added}");
+            assert_eq!(in_file(), units, "and after an edit");
+            assert!(!session.drawing.as_mut().unwrap().undo(), "restoring units shouldn't copy the drawing into undo history");
+            // The session goes on speaking inches, as the recipe it is editing does.
+            assert!(said(&added).contains('"') && !said(&added).contains(" mm"), "{added}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The sizes somebody can buy are theirs to say (the Materials panel), and so is their saw's
+    /// kerf. An edit rebuilds the drawing from its recipe, so while a recipe had nowhere for them
+    /// every edit put the US defaults back, and a cut list that had just worked in 12 mm plywood
+    /// went back to having no stock to cut it from.
+    #[test]
+    fn an_edit_keeps_the_stock_sizes_and_the_kerf() {
+        let dir = std::env::temp_dir().join(format!("woodsketch-mcp-stock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cabinet.woodsketch");
+        let recipe = r#"{
+            "units": "mm",
+            "materials": [{ "id": "ply", "library": "Pine Plywood" }],
+            "parts": [{ "name": "Side", "material": "ply", "size": [2440, 1220, 12] }]
+        }"#;
+        let mut doc = recipe::build(&recipe::parse(recipe).unwrap()).unwrap();
+        let ply = doc.scene().materials().next().expect("the plywood").0;
+        doc.edit_material(ply, |m| {
+            m.standard.thicknesses = [6.0, 12.0, 18.0].map(|t| t / 25.4).to_vec();
+            m.standard.sheets = vec![(2440.0 / 25.4, 1220.0 / 25.4)];
+        });
+        doc.set_cut_settings(woodsketch_doc::cutplan::Settings { kerf: 3.0 / 25.4 });
+        let standard = doc.scene().material(ply).unwrap().standard.clone();
+        woodsketch_doc::file::save(doc.scene(), &path).unwrap();
+
+        let mut session = Session::default();
+        assert_eq!(call_tool(&mut session, 1, "open", json!({ "path": path.to_string_lossy() }))["isError"], false);
+        let shelf = json!({ "name": "Shelf", "material": first_material(&session), "size": ["336mm", "313mm", "12mm"], "at": [0, 0, 10] });
+        let added = call_tool(&mut session, 2, "add_part", json!({ "part": shelf }));
+        assert_eq!(added["isError"], false, "{added}");
+
+        let after = crate::load(&path).unwrap();
+        let after = after.scene();
+        assert_eq!(after.materials().next().expect("the plywood").1.standard, standard, "the sizes it is sold in");
+        assert_eq!(after.cut_settings.kerf, 3.0 / 25.4, "and the saw's kerf");
+        // The original side fills its sheet exactly. Even rounding it to 96.063 inches
+        // on read-back would make it too long to cut.
+        let plans = woodsketch_doc::cutplan::plan_all(after, &woodsketch_doc::cutlist::cut_list(after));
+        let plan = plans[0].as_ref().unwrap();
+        assert!(plan.unplaced.is_empty(), "{plan:?}");
+        assert_eq!(plan.stocks.len(), 2);
+
+        // And an assistant can say them too, without forgetting the ones it doesn't mention.
+        let thicker = json!({ "material": "Pine Plywood", "stock": { "thicknesses": ["12mm", "21mm"] } });
+        let changed = call_tool(&mut session, 3, "change_stock", thicker);
+        assert_eq!(changed["isError"], false, "{changed}");
+        let after = crate::load(&path).unwrap();
+        let sold = &after.scene().materials().next().expect("the plywood").1.standard;
+        let thick: Vec<f64> = sold.thicknesses.iter().map(|t| (t * 25.4 * 1e6).round() / 1e6).collect();
+        assert_eq!(thick, [12.0, 21.0]);
+        assert_eq!(sold.sheets, standard.sheets);
+        let unknown = call_tool(&mut session, 4, "change_stock", json!({ "material": "Teak", "stock": { "thicknesses": [1] } }));
+        assert!(unknown["isError"] == true && said(&unknown).contains("pine_plywood"), "it names the ones there are: {unknown}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stock_can_change_for_materials_supplied_by_templates_and_components() {
+        let mut session = Session::default();
+        let recipe = json!({
+            "units": "mm",
+            "materials": [{ "id": "plywood", "library": "Cherry" }],
+            "templates": [{ "kind": "cabinet", "sizes": { "back": true } }],
+            "components": [{ "recipe": {
+                "materials": [{ "id": "panel", "name": "Veneer", "kind": "sheet", "stock": { "sheets": [[80, 40]] } }],
+                "parts": [{ "name": "Panel", "material": "panel", "size": [20, 10, 0.5] }]
+            }}]
+        });
+        let built = call_tool(&mut session, 1, "build", json!({ "recipe": recipe }));
+        assert_eq!(built["isError"], false, "{built}");
+        let ply = call_tool(&mut session, 2, "change_stock", json!({ "material": "Plywood", "stock": { "sheets": [[2440, 1220]] } }));
+        assert_eq!(ply["isError"], false, "{ply}");
+        let panel = call_tool(&mut session, 3, "change_stock", json!({ "material": "Veneer", "stock": { "thicknesses": [12] } }));
+        assert_eq!(panel["isError"], false, "{panel}");
+        let scene = session.drawing.as_ref().unwrap().scene();
+        let list = cutlist::cut_list(scene);
+        let sold = |name: &str| &list.materials.iter().find(|m| m.name == name).unwrap().standard;
+        assert_eq!(sold("Plywood").sheets, [(2440.0 / 25.4, 1220.0 / 25.4)]);
+        assert_eq!(sold("Veneer").thicknesses, [12.0 / 25.4]);
+        assert_eq!(sold("Veneer").sheets, [(80.0, 40.0)], "unchanged in the outer recipe's units");
+        let materials = &session.recipe.as_ref().unwrap().materials;
+        assert_eq!(materials[0].stock, None, "the original id still belongs to Cherry");
+        assert!(materials.iter().any(|m| m.id == "plywood_2"));
+
+        let path = std::env::temp_dir().join(format!("woodsketch-cabinet-stock-{}.woodsketch", std::process::id()));
+        assert_eq!(call_tool(&mut session, 4, "save", json!({ "path": path }))["isError"], false);
+        assert_eq!(call_tool(&mut session, 5, "open", json!({ "path": path }))["isError"], false);
+        let ply = call_tool(&mut session, 6, "change_stock", json!({ "material": "Plywood", "stock": { "thicknesses": [0.25] } }));
+        assert_eq!(ply["isError"], false, "{ply}");
+        let doc = crate::load(&path).unwrap();
+        let stock = &doc.scene().materials().find(|(_, m)| m.name == "Plywood").unwrap().1.standard;
+        assert_eq!(stock.thicknesses, [0.25]);
+        assert_eq!(stock.sheets, [(2440.0 / 25.4, 1220.0 / 25.4)]);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

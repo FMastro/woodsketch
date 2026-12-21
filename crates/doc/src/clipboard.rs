@@ -200,7 +200,13 @@ impl Import<'_> {
             return new;
         }
         let material = self.from.material(id).expect("copied things name their materials").clone();
-        let existing = scene.materials().find(|(_, m)| m.name == material.name).map(|(i, _)| i);
+        // A parametric component may use two stocks of the same name. Keep them
+        // separate on import, preferring the matching stock when rebuilding it.
+        let existing = scene
+            .materials()
+            .filter(|(i, m)| m.name == material.name && !self.materials.values().any(|used| used == i))
+            .min_by_key(|(_, m)| m.standard != material.standard)
+            .map(|(i, _)| i);
         let new = existing.unwrap_or_else(|| scene.add_material(material));
         self.materials.insert(id, new);
         new

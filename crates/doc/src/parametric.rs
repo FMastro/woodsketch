@@ -15,22 +15,85 @@
 //!   building it again throws that work away. Templates discard it; twenty minutes of hand-fitting
 //!   is worth more than a parameter change.
 
+use std::collections::BTreeMap;
+
 use glam::{DAffine3, DVec3};
 use serde::{Deserialize, Serialize};
 
 use crate::clipboard::Clip;
-use crate::recipe::Recipe;
+use crate::recipe::{Length, Recipe, StockSpec};
 use crate::scene::{DefinitionId, DefinitionKind, Scene};
 use crate::{Document, Entity, InstanceId};
 
 /// What a parametric component was built from, kept on its definition.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(from = "SavedParametric", into = "SavedParametric")]
 pub struct Parametric {
     /// The recipe, parameters and all: its `parameters` are the numbers on screen.
     pub recipe: Recipe,
     /// The geometry it had when it was built, so a rebuild can tell whether anyone has changed it
     /// since.
     pub as_built: u64,
+}
+
+/// Older readers reject unknown fields inside a recipe but ignore extra fields on
+/// its component. Keep cutting settings beside the embedded recipe in version 1
+/// drawings. Standalone recipes keep their usual stock and kerf fields.
+#[derive(Serialize, Deserialize)]
+struct SavedParametric {
+    recipe: Recipe,
+    as_built: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cutting: Option<RecipeCutting>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct RecipeCutting {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kerf: Option<Length>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    stock: BTreeMap<String, StockSpec>,
+    // Components have no required name or id. Follow their order in this recipe.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    components: Vec<(usize, RecipeCutting)>,
+}
+
+impl RecipeCutting {
+    fn take(recipe: &mut Recipe) -> Option<Self> {
+        let kerf = recipe.kerf.take();
+        let stock: BTreeMap<_, _> = recipe.materials.iter_mut().filter_map(|m| m.stock.take().map(|s| (m.id.clone(), s))).collect();
+        let components: Vec<_> =
+            recipe.components.iter_mut().enumerate().filter_map(|(i, c)| Self::take(&mut c.recipe).map(|settings| (i, settings))).collect();
+        (kerf.is_some() || !stock.is_empty() || !components.is_empty()).then_some(Self { kerf, stock, components })
+    }
+
+    fn restore(mut self, recipe: &mut Recipe) {
+        recipe.kerf = self.kerf;
+        for m in &mut recipe.materials {
+            m.stock = self.stock.remove(&m.id);
+        }
+        for (i, cutting) in self.components {
+            if let Some(c) = recipe.components.get_mut(i) {
+                cutting.restore(&mut c.recipe);
+            }
+        }
+    }
+}
+
+impl From<Parametric> for SavedParametric {
+    fn from(mut made: Parametric) -> Self {
+        let cutting = RecipeCutting::take(&mut made.recipe);
+        Self { recipe: made.recipe, as_built: made.as_built, cutting }
+    }
+}
+
+impl From<SavedParametric> for Parametric {
+    fn from(mut saved: SavedParametric) -> Self {
+        if let Some(cutting) = saved.cutting {
+            cutting.restore(&mut saved.recipe);
+        }
+        Self { recipe: saved.recipe, as_built: saved.as_built }
+    }
 }
 
 impl Document {
@@ -188,7 +251,7 @@ impl Document {
 /// Worked out here rather than with the standard library's hasher, whose numbers are allowed to
 /// change between Rust versions: this one is written into the drawing and has to mean the same
 /// thing next year, or every component would claim to have been edited by hand after an update.
-fn fingerprint(scene: &Scene, definition: DefinitionId) -> u64 {
+pub(crate) fn fingerprint(scene: &Scene, definition: DefinitionId) -> u64 {
     let mut numbers = Vec::new();
     gather(scene, definition, DAffine3::IDENTITY, &mut numbers, 0);
     numbers.sort_unstable();
@@ -319,6 +382,40 @@ mod tests {
         let group = doc.rebuild_parametric(group, &door(30.0), true).unwrap_or_else(|e| panic!("{e}"));
         assert!((width_of(&doc) - 30.0).abs() < 1e-9);
         assert!(!doc.parametric_changed_by_hand(group), "built afresh");
+    }
+
+    #[test]
+    fn embedded_recipes_keep_cutting_settings_out_of_the_older_readers_recipe() {
+        let recipe = parse(
+            r#"{
+            "kerf": "3mm",
+            "materials": [{ "id": "oak", "library": "White Oak", "stock": { "widths": [6, 8] } }],
+            "parts": [{ "name": "Stile", "material": "oak", "size": [24, 3, 0.75] }],
+            "components": [{ "recipe": {
+                "kerf": 0,
+                "materials": [{ "id": "ply", "library": "Plywood", "stock": { "thicknesses": ["12mm"] } }],
+                "parts": [{ "name": "Panel", "material": "ply", "size": [20, 12, "12mm"] }]
+            }}]
+        }"#,
+        )
+        .unwrap();
+        let mut doc = Document::default();
+        let group = doc.add_parametric(&recipe).unwrap();
+        let saved = crate::file::to_string(doc.scene());
+        let json: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        let mut checked = 0;
+        for definition in json["scene"]["definitions"].as_array().unwrap() {
+            if let Some(made) = definition.get("parametric") {
+                let embedded = made["recipe"].to_string();
+                assert!(!embedded.contains("\"kerf\"") && !embedded.contains("\"stock\""), "{embedded}");
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 2);
+        let reopened = Document::from_scene(crate::file::from_str(&saved).unwrap());
+        let kept = &reopened.parametric_of(group).unwrap().recipe;
+        assert_eq!(serde_json::to_value(kept).unwrap(), serde_json::to_value(&recipe).unwrap());
+        assert_eq!(crate::file::to_string(reopened.scene()), saved);
     }
 
     #[test]
