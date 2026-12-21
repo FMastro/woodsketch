@@ -13,6 +13,14 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.17
+
+- **A hidden edge stays hidden when a line splits it** - a line drawn across a hidden or softened
+  edge, such as the seam an imported SketchUp or OBJ model keeps out of sight, brought both halves
+  back as drawn lines.
+- **The Start page imports OBJ models too** - its Import card takes an .obj as well as a
+  SketchUp model, so it no longer means going through File > Import OBJ Model.
+
 ## 0.2.16
 
 - **An assistant's edit keeps your stock sizes and saw kerf** - sizes set in the Materials panel went back to the US ones each time an assistant changed the drawing, so a cut list in 12 mm plywood lost its stock. An assistant can set them for you now too, and a recipe can say them.

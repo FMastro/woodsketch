@@ -27,13 +27,13 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 5 | Agent-ready | 13 | Nothing is packaged for Claude; and an import's bare edges don't survive |
 | 6 | Release polish | 38 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
-| 8 | Importing | 234 | DXF is in, blocks and all; dimensions and text next, then more of what people already have |
+| 8 | Importing | 231 | DXF is in, blocks and all; dimensions and text next, then more of what people already have |
 | 9 | Cut list and materials | 181 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
 | 12 | Parts and boards | 11 | Small drawing conveniences |
 | 13 | Modeling tools | 119 | SketchUp parity for general modeling |
-| 14 | Groups, components and tags | 62 | Organizing bigger projects |
+| 14 | Groups, components and tags | 65 | Organizing bigger projects |
 | 15 | UI | 102 | Comfort and polish |
 | 16 | Rendering and performance | 79 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
@@ -375,20 +375,18 @@ check and the build sheets.
 15. [40] SketchUp 2020 and older (a different format; refused with a message now: open and save
     them in SketchUp 2021+ first, or use DAE).
 16. [100] Saving back to `.skp`.
-17. [1] A hidden (softened) edge split by a new line comes back as two drawn edges.
-18. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
+17. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
     back as a recipe part plus a group around it and its contents, so the cut list measures its
     faces alone instead of the whole group; recipe parts that hold other parts would keep it.
-19. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
+18. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
     come in as one level of groups, not nested ones.
-20. [2] The Start page's Import offers SketchUp models only; OBJ is File > Import OBJ Model.
-21. [2] A SketchUp object locked there comes in unlocked. Which flag bit it is isn't known from
+19. [2] A SketchUp object locked there comes in unlocked. Which flag bit it is isn't known from
     the files read so far, and the clean-room rule means it is worked out from files or not at
     all -- a guessed bit would lock things at random.
-22. [2] A DXF symbol written against a flipped axis (an insert's own 210/220/230) comes in the
+20. [2] A DXF symbol written against a flipped axis (an insert's own 210/220/230) comes in the
     right way round rather than mirrored. Doing it properly means DXF's arbitrary-axis algorithm,
     and every plan drawn the usual way up is unaffected, so it waits for a file that needs it.
-23. [2] Layers named inside a DXF block aren't kept: a block's contents are one group, tagged with
+21. [2] Layers named inside a DXF block aren't kept: a block's contents are one group, tagged with
     the layer the insert is on. That is AutoCAD's own rule for anything drawn on layer 0 in a
     block and wrong for anything drawn on a layer of its own, which would want a group per layer
     inside the component the way the top level already has one.
@@ -544,6 +542,17 @@ row of the Materials panel, as a tag's things do from the Tags panel.
 13. [2] Hide a loose face or edge, not only a whole group (SketchUp's Hide takes either, and its
     View > Hidden Geometry is the toggle for that kind, separate from Hidden Objects). Whole
     objects are what hiding is for here, so this waits until somebody wants it.
+14. [3] A group's tag says nothing about the tags of the parts inside it, so a copy whose outer
+    tag was changed is still put away by the original's (#45: a 2x6 wall copied, made unique and
+    retagged "left wall" went whenever "right wall" was switched off, because the studs inside
+    kept the tag they were copied with). The behaviour is right, and SketchUp's: `Scene::is_visible`
+    asks each instance about its own tag, which is the whole reason a tag reaches inside a group
+    at all, and `explode` keeps those tags on purpose (`..*nested`). What is missing is anywhere
+    to find it out. The drawing looks correct, the Outliner says nothing, and the only way through
+    it is to be told by somebody who has met it before, which is what happened here. Entity Info's
+    tag row saying when the parts inside carry tags of their own, with a way to clear them, is the
+    small version of the answer; "tag the group and leave its contents untagged" is the advice
+    every SketchUp user is handed eventually, and the app is in a position to simply say it.
 
 ## 15. UI
 Done: View > Theme (Light, Dark, Follow System), remembered; the viewport's sky and overlays follow it.
