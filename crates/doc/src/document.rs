@@ -1386,6 +1386,12 @@ impl Document {
         doc
     }
 
+    /// Carry the previous drawing's display units across a rebuild. Like `new_in`, this
+    /// sets the starting state without recording an edit or changing the session's units.
+    pub fn restore_units(&mut self, units: Option<crate::units::Units>) {
+        self.state.scene.units = units;
+    }
+
     /// Show lengths in `units` in this drawing (View > Units), saved with it and undoable. Also
     /// sets the units in use now, since the drawing on screen is this one.
     pub fn set_units(&mut self, units: crate::units::Units) {

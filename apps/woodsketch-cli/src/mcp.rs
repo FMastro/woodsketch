@@ -485,19 +485,15 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
             if let Some(axes) = session.drawing.as_ref().map(Document::axes) {
                 doc.set_axes(axes);
             }
-            // And the units it is measured in: a drawing read back is written in inches whatever
-            // it was drawn in, so the rebuild is in inches too. Put on the drawing alone, since
-            // `Document::set_units` would also change the units this session reads and answers in,
-            // which are the recipe's.
-            if let Some(units) = session.drawing.as_ref().map(|d| d.scene().units) {
-                doc.edit_scene(|scene, _| scene.units = units);
-            }
             // And whether guides, dimensions and text are put away (View > Guides and its two
             // neighbours). Those are saved with the drawing and a recipe says nothing about them
             // either, so a rebuild would show somebody every mark they had just hidden. Carrying
             // them is also why they are no part of `roundtrip::Facts`: an edit doesn't lose them,
             // so measuring them would refuse an edit that is fine.
             if let Some(theirs) = session.drawing.as_ref().map(Document::scene) {
+                // A read-back recipe is always in inches. Keep the drawing's own units
+                // without an undo snapshot or changing the units the session answers in.
+                doc.restore_units(theirs.units);
                 let (guides, dimensions, text) = (theirs.guides_hidden, theirs.dimensions_hidden, theirs.text_hidden);
                 doc.set_guides_hidden(guides);
                 doc.set_dimensions_hidden(dimensions);
@@ -1241,6 +1237,7 @@ mod tests {
             let added = call_tool(&mut session, 2, "add_part", json!({ "part": shelf }));
             assert_eq!(added["isError"], false, "{added}");
             assert_eq!(in_file(), units, "and after an edit");
+            assert!(!session.drawing.as_mut().unwrap().undo(), "restoring units shouldn't copy the drawing into undo history");
             // The session goes on speaking inches, as the recipe it is editing does.
             assert!(said(&added).contains('"') && !said(&added).contains(" mm"), "{added}");
         }
