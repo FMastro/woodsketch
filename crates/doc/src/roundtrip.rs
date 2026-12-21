@@ -140,13 +140,36 @@ pub fn compare(before: &Facts, after: &Facts) -> Vec<String> {
     said
 }
 
+/// A template or component describes its own joinery. Compare the joints and the
+/// geometry they cut, since a hand edit can change a joint without changing any
+/// of the drawing's counts. Definition ids are assigned afresh on rebuild.
+fn built_in_joinery(scene: &Scene) -> Vec<impl Ord + '_> {
+    let mut shapes = std::collections::HashMap::new();
+    let mut joints = Vec::new();
+    let name = |id| scene.definition(id).map(|d| d.name.as_str());
+    for (index, owner) in crate::recipe_of::built_in_joints(scene) {
+        let joint = &scene.joints[index];
+        let shape = *shapes.entry(owner).or_insert_with(|| crate::parametric::fingerprint(scene, owner));
+        let sizes = joint.sizes.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+        joints.push((shape, joint.kind.name(), name(joint.cut), name(joint.into), sizes));
+    }
+    joints.sort_unstable();
+    joints
+}
+
 /// Build `recipe` and say how the drawing that comes out differs from `doc` -- which is what an
 /// edit through a recipe would do to it. Empty means the round trip holds.
 ///
 /// This builds the whole drawing, so it costs about what one edit costs.
 pub fn differences(doc: &Document, recipe: &crate::recipe::Recipe) -> Vec<String> {
     match crate::recipe::build(recipe) {
-        Ok(rebuilt) => compare(&facts(doc), &facts(&rebuilt)),
+        Ok(rebuilt) => {
+            let mut differences = compare(&facts(doc), &facts(&rebuilt));
+            if built_in_joinery(doc.scene()) != built_in_joinery(rebuilt.scene()) {
+                differences.push("a template or component comes back with different joinery".to_owned());
+            }
+            differences
+        }
         // A recipe that won't build at all is the strongest answer there is: an edit would have
         // nothing to write back.
         Err(problems) => vec![format!("building its recipe again doesn't work ({})", problems.join("; "))],
@@ -162,6 +185,19 @@ mod tests {
     fn board_at(doc: &mut Document, x: f64, length: f64) -> crate::scene::InstanceId {
         let board = Board { origin: DVec3::new(x, 0.0, 0.0), length_dir: DVec3::X, width_dir: DVec3::Y, length, width: 3.5, thickness: 0.75 };
         doc.add_board(&board, None).expect("a board")
+    }
+
+    #[test]
+    fn a_templates_joints_are_verified_on_rebuild() {
+        let mut doc = Document::default();
+        doc.add_template(&crate::template::Template::Cabinet(Default::default()), None).unwrap();
+        let (recipe, notes) = crate::recipe_of::from_document(&doc);
+        assert!(notes.is_empty(), "{notes:?}");
+        assert!(differences(&doc, &recipe).is_empty());
+        // Even a change to the recorded depth alone should prevent an automatic edit.
+        doc.edit_scene(|scene, _| scene.joints[0].sizes = vec![0.1]);
+        let (recipe, _) = crate::recipe_of::from_document(&doc);
+        assert_eq!(differences(&doc, &recipe), ["a template or component comes back with different joinery"]);
     }
 
     #[test]

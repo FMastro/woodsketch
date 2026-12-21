@@ -1328,6 +1328,17 @@ mod tests {
         let materials = &session.recipe.as_ref().unwrap().materials;
         assert_eq!(materials[0].stock, None, "the original id still belongs to Cherry");
         assert!(materials.iter().any(|m| m.id == "plywood_2"));
+
+        let path = std::env::temp_dir().join(format!("woodsketch-cabinet-stock-{}.woodsketch", std::process::id()));
+        assert_eq!(call_tool(&mut session, 4, "save", json!({ "path": path }))["isError"], false);
+        assert_eq!(call_tool(&mut session, 5, "open", json!({ "path": path }))["isError"], false);
+        let ply = call_tool(&mut session, 6, "change_stock", json!({ "material": "Plywood", "stock": { "thicknesses": [0.25] } }));
+        assert_eq!(ply["isError"], false, "{ply}");
+        let doc = crate::load(&path).unwrap();
+        let stock = &doc.scene().materials().find(|(_, m)| m.name == "Plywood").unwrap().1.standard;
+        assert_eq!(stock.thicknesses, [0.25]);
+        assert_eq!(stock.sheets, [(2440.0 / 25.4, 1220.0 / 25.4)]);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

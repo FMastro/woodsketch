@@ -251,7 +251,7 @@ impl Document {
 /// Worked out here rather than with the standard library's hasher, whose numbers are allowed to
 /// change between Rust versions: this one is written into the drawing and has to mean the same
 /// thing next year, or every component would claim to have been edited by hand after an update.
-fn fingerprint(scene: &Scene, definition: DefinitionId) -> u64 {
+pub(crate) fn fingerprint(scene: &Scene, definition: DefinitionId) -> u64 {
     let mut numbers = Vec::new();
     gather(scene, definition, DAffine3::IDENTITY, &mut numbers, 0);
     numbers.sort_unstable();

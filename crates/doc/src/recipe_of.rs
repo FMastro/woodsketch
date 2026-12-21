@@ -173,6 +173,41 @@ struct Placed {
     name: String,
 }
 
+/// Joints made inside a template or parametric component come back with it. Only
+/// count a joint when both parts belong to the same design. The round-trip check
+/// verifies that rebuilding that design really does make the same joints.
+pub(crate) fn built_in_joints(scene: &Scene) -> HashMap<usize, DefinitionId> {
+    if scene.joints.is_empty() {
+        return HashMap::new();
+    }
+    let mut owners = HashMap::new();
+    for (id, def) in scene.definitions() {
+        if def.template.is_none() && def.parametric.is_none() {
+            continue;
+        }
+        let mut pending = vec![&def.container];
+        while let Some(container) = pending.pop() {
+            for (_, child) in container.instances() {
+                if let std::collections::hash_map::Entry::Vacant(entry) = owners.entry(child.definition)
+                    && let Some(inner) = scene.definition(child.definition)
+                {
+                    entry.insert(id);
+                    pending.push(&inner.container);
+                }
+            }
+        }
+    }
+    scene
+        .joints
+        .iter()
+        .enumerate()
+        .filter_map(|(i, joint)| {
+            let owner = owners.get(&joint.cut)?;
+            (owners.get(&joint.into) == Some(owner)).then_some((i, *owner))
+        })
+        .collect()
+}
+
 struct Reader<'a> {
     scene: &'a Scene,
     recipe: Recipe,
@@ -673,7 +708,11 @@ impl Reader<'_> {
     /// Joints, between parts written that meet, with the sizes they were made with.
     fn joints(&mut self) {
         let mut used: HashSet<(usize, usize, usize)> = HashSet::new();
+        let built_in = built_in_joints(self.scene);
         for (index, joint) in self.scene.joints.iter().enumerate() {
+            if built_in.contains_key(&index) {
+                continue;
+            }
             let boxes = |d: DefinitionId| -> Vec<(usize, (DVec3, DVec3))> {
                 self.parts
                     .iter()
