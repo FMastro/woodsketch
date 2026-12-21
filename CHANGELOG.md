@@ -13,6 +13,11 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.18
+
+- **An assistant's edit keeps your stock sizes and saw kerf** - you can set the sizes your yard sells in a recipe or ask your assistant to set them. A cut list set up for 12 mm plywood still uses it after an edit.
+- **An assistant's edit leaves your drawing in its own units** - a drawing in millimeters, or in feet and inches, came back in plain inches after an assistant changed it.
+
 ## 0.2.17
 
 - **A hidden edge stays hidden when a line splits it** - a line drawn across a hidden or softened
@@ -23,8 +28,6 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.16
 
-- **An assistant's edit keeps your stock sizes and saw kerf** - sizes set in the Materials panel went back to the US ones each time an assistant changed the drawing, so a cut list in 12 mm plywood lost its stock. An assistant can set them for you now too, and a recipe can say them.
-- **An assistant's edit leaves your drawing in its own units** - a drawing in millimeters, or in feet and inches, came back in plain inches after an assistant changed it.
 - **Joints can be made in a millimeter drawing again** - the Joinery panel would not take the sizes it had suggested itself, because a size it had to round to write, like a 3/8" dowel shown as ~ 9.5 mm, was not a size it would read back, which left the button greyed out; and a count of dowels or dovetails was read as a length, so two dowels were two millimeters and rounded away to none (#43).
 - **Lengths can read in feet and inches** - View > Units offers it beside inches and millimeters, so a drawing's lengths are written like 10' 3" instead of 123". A length under a foot stays plain inches, so a board is still 3/4" thick and not 0' 3/4", and where the Measurements box is showing a single length it says the inches too, as 10' 3" (123"), since a piece is read in feet and a fence is set in inches.
 - **A CAD plan's doors, windows and fixtures come in with it** - Import CAD Drawing reads the blocks a .dxf keeps its repeated symbols in: each block becomes a component and each place it was put becomes one of it, turned and sized the way the plan has it, so a plan that used to arrive as its walls and little else now arrives whole.
