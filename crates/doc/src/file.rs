@@ -35,7 +35,7 @@ const OLD_FORMAT: &str = "sketchcraft";
 const VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
-struct File {
+struct File<S = Scene> {
     format: String,
     version: u32,
     /// How the drawing shows and reads lengths; see the module docs. Unknown to a drawing from
@@ -56,7 +56,7 @@ struct File {
     /// was kept, and to one built from a recipe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     camera: Option<woodsketch_view::OrbitCamera>,
-    scene: Scene,
+    scene: S,
 }
 
 #[derive(Debug)]
@@ -112,7 +112,8 @@ pub fn to_string(scene: &Scene) -> String {
         Some(crate::units::Units::FeetInches) => (Some(crate::units::Units::Inches), true),
         units => (units, false),
     };
-    let file = File { format: FORMAT.into(), version: VERSION, units, feet, camera: scene.camera.clone(), scene: scene.clone() };
+    // Borrow the scene. Only embedded recipes need a private copy for their version 1 representation.
+    let file = File { format: FORMAT.into(), version: VERSION, units, feet, camera: scene.camera.clone(), scene };
     serde_json::to_string_pretty(&file).expect("scenes always serialize")
 }
 
