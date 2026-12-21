@@ -721,6 +721,13 @@ pub fn schema() -> serde_json::Value {
     serde_json::to_value(schemars::schema_for!(Recipe)).unwrap_or_default()
 }
 
+/// A single recipe item for an MCP tool. Inline its field types since the tool's
+/// input schema has no access to the recipe schema's definitions.
+pub fn item_schema<T: JsonSchema>() -> serde_json::Value {
+    let settings = schemars::generate::SchemaSettings::default().with(|s| s.inline_subschemas = true);
+    settings.into_generator().subschema_for::<T>().to_value()
+}
+
 /// Read a recipe from JSON, with a message saying where it's wrong.
 pub fn parse(json: &str) -> Result<Recipe, String> {
     serde_json::from_str(json).map_err(|e| format!("The recipe isn't valid JSON for WoodSketch: {e}"))

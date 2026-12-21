@@ -254,8 +254,6 @@ fn tool(name: &str, title: &str, changes: Changes, description: &str, properties
 fn tools() -> Vec<Value> {
     let path = json!({ "type": "string", "description": "A file path" });
     let name = json!({ "type": "string", "description": "A part's name (or a copy's, template's or group's)" });
-    let schema = recipe::schema();
-    let def = |d: &str| schema["$defs"][d].clone();
     vec![
         tool("guide", "Recipe guide", Changes::Nothing, "How to write a WoodSketch project recipe, with an example. Read this before build.", json!({}), &[]),
         tool(
@@ -279,7 +277,7 @@ fn tools() -> Vec<Value> {
             "Add a part",
             Changes::Adds,
             "Add a part to the drawing (a board as a box, as in the recipe's parts) and rebuild.",
-            json!({ "part": def("PartSpec") }),
+            json!({ "part": recipe::item_schema::<PartSpec>() }),
             &["part"],
         ),
         tool(
@@ -295,7 +293,7 @@ fn tools() -> Vec<Value> {
             "Change the sizes a material is sold in",
             Changes::Takes,
             "Say what sizes a material is sold in where the person buys it (like {\"thicknesses\": [\"12mm\", \"18mm\"], \"sheets\": [[\"2440mm\", \"1220mm\"]]}), for the cut list to pick from, and rebuild. Materials start with US sizes. Only the lists given change.",
-            json!({ "material": { "type": "string", "description": "A material's id or name" }, "stock": def("StockSpec") }),
+            json!({ "material": { "type": "string", "description": "A material's id or name" }, "stock": recipe::item_schema::<StockSpec>() }),
             &["material", "stock"],
         ),
         tool(
@@ -311,7 +309,7 @@ fn tools() -> Vec<Value> {
             "Add a joint",
             Changes::Adds,
             "Add a joint between two parts (as in the recipe's joints) and rebuild.",
-            json!({ "joint": def("JointSpec") }),
+            json!({ "joint": recipe::item_schema::<JointSpec>() }),
             &["joint"],
         ),
         tool(
@@ -327,7 +325,7 @@ fn tools() -> Vec<Value> {
             "Add an edge profile",
             Changes::Adds,
             "Add an edge profile to a part (as in the recipe's profiles) and rebuild.",
-            json!({ "profile": def("ProfileSpec") }),
+            json!({ "profile": recipe::item_schema::<ProfileSpec>() }),
             &["profile"],
         ),
         tool(
@@ -335,7 +333,7 @@ fn tools() -> Vec<Value> {
             "Group parts",
             Changes::Adds,
             "Put parts already in the drawing into a group (or a component), so a drawer or a door is one thing to move, turn and count. Takes the parts' names; `remove` takes a group out again, leaving its parts.",
-            json!({ "group": def("GroupSpec") }),
+            json!({ "group": recipe::item_schema::<GroupSpec>() }),
             &["group"],
         ),
         tool(
@@ -966,6 +964,20 @@ mod tests {
         // Nothing matching says so rather than answering with an empty list.
         let none = said(&call_tool(&mut session, 6, "select", json!({ "material": "Teak" }))).to_owned();
         assert!(none.contains("Nothing matches"), "{none}");
+    }
+
+    #[test]
+    fn tool_schemas_include_their_field_types() {
+        let list = ask(&mut Session::default(), json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }));
+        let tools = list["result"]["tools"].as_array().unwrap();
+        for tool in tools {
+            assert!(!tool["inputSchema"].to_string().contains("\"$ref\""), "expected inline field types in {}", tool["name"]);
+        }
+        let change = tools.iter().find(|tool| tool["name"] == "change_stock").unwrap();
+        let stock = &change["inputSchema"]["properties"]["stock"];
+        assert_eq!(stock["additionalProperties"], false);
+        let thicknesses = stock["properties"]["thicknesses"].to_string();
+        assert!(thicknesses.contains("\"number\"") && thicknesses.contains("\"string\""), "{thicknesses}");
     }
 
     #[test]
