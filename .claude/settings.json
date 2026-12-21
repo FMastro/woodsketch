@@ -10,7 +10,16 @@
       "Bash(gh issue list *)",
       "Bash(gh issue view *)",
       "Bash(gh issue edit *)",
-      "Bash(gh issue comment *)"
+      "Bash(gh issue comment *)",
+      "Bash(cargo test *)",
+      "Bash(cargo build *)",
+      "Bash(cargo clippy *)",
+      "Bash(cargo fmt *)",
+      "Bash(cargo update *)",
+      "Bash(git fetch *)",
+      "Bash(git checkout *)",
+      "Bash(git merge *)",
+      "Bash(git tag *)"
     ]
   }
 }
