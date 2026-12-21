@@ -570,7 +570,7 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
                     Value::Null => return Err("Give a \"recipe\".".into()),
                     other => other.to_string(),
                 };
-                let parsed = recipe::parse(&json)?;
+                let mut parsed = recipe::parse(&json)?;
                 let doc = recipe::build_reporting(&parsed, &mut *progress).map_err(|errors| {
                     format!(
                         "The recipe has {} problem(s):
@@ -583,6 +583,7 @@ fn call(name: &str, args: &Value, session: &mut Session, progress: &mut dyn FnMu
                     )
                 })?;
                 let summary = recipe::summary(&doc);
+                woodsketch_doc::recipe_of::include_built_materials(&mut parsed, &doc);
                 (session.drawing, session.recipe) = (Some(doc), Some(parsed));
                 // Built from a recipe, so the recipe is the drawing and rebuilding it loses
                 // nothing: whatever the drawing put away before, this one can be edited.
@@ -1298,6 +1299,35 @@ mod tests {
         let unknown = call_tool(&mut session, 4, "change_stock", json!({ "material": "Teak", "stock": { "thicknesses": [1] } }));
         assert!(unknown["isError"] == true && said(&unknown).contains("pine_plywood"), "it names the ones there are: {unknown}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stock_can_change_for_materials_supplied_by_templates_and_components() {
+        let mut session = Session::default();
+        let recipe = json!({
+            "units": "mm",
+            "materials": [{ "id": "plywood", "library": "Cherry" }],
+            "templates": [{ "kind": "cabinet", "sizes": { "back": true } }],
+            "components": [{ "recipe": {
+                "materials": [{ "id": "panel", "name": "Veneer", "kind": "sheet", "stock": { "sheets": [[80, 40]] } }],
+                "parts": [{ "name": "Panel", "material": "panel", "size": [20, 10, 0.5] }]
+            }}]
+        });
+        let built = call_tool(&mut session, 1, "build", json!({ "recipe": recipe }));
+        assert_eq!(built["isError"], false, "{built}");
+        let ply = call_tool(&mut session, 2, "change_stock", json!({ "material": "Plywood", "stock": { "sheets": [[2440, 1220]] } }));
+        assert_eq!(ply["isError"], false, "{ply}");
+        let panel = call_tool(&mut session, 3, "change_stock", json!({ "material": "Veneer", "stock": { "thicknesses": [12] } }));
+        assert_eq!(panel["isError"], false, "{panel}");
+        let scene = session.drawing.as_ref().unwrap().scene();
+        let list = cutlist::cut_list(scene);
+        let sold = |name: &str| &list.materials.iter().find(|m| m.name == name).unwrap().standard;
+        assert_eq!(sold("Plywood").sheets, [(2440.0 / 25.4, 1220.0 / 25.4)]);
+        assert_eq!(sold("Veneer").thicknesses, [12.0 / 25.4]);
+        assert_eq!(sold("Veneer").sheets, [(80.0, 40.0)], "unchanged in the outer recipe's units");
+        let materials = &session.recipe.as_ref().unwrap().materials;
+        assert_eq!(materials[0].stock, None, "the original id still belongs to Cherry");
+        assert!(materials.iter().any(|m| m.id == "plywood_2"));
     }
 
     #[test]

@@ -205,9 +205,10 @@ impl StockSpec {
     ///
     /// Written in full, like a part's dimensions. 12 mm rounded to a ten
     /// thousandth of an inch is no longer 12 mm, and the Materials panel would say so with a `~`.
-    pub(crate) fn between(usual: &Standard, standard: &Standard) -> Option<Self> {
-        let list = |was: &[f64], now: &[f64]| (was != now).then(|| now.iter().map(|&v| Length::Number(v)).collect());
-        let pairs = |was: &[(f64, f64)], now: &[(f64, f64)]| (was != now).then(|| now.iter().map(|&(a, b)| [Length::Number(a), Length::Number(b)]).collect());
+    pub(crate) fn between(usual: &Standard, standard: &Standard, scale: f64) -> Option<Self> {
+        let length = |v: f64| Length::Number(v * scale);
+        let list = |was: &[f64], now: &[f64]| (was != now).then(|| now.iter().copied().map(length).collect());
+        let pairs = |was: &[(f64, f64)], now: &[(f64, f64)]| (was != now).then(|| now.iter().map(|&(a, b)| [length(a), length(b)]).collect());
         let said = Self {
             thicknesses: list(&usual.thicknesses, &standard.thicknesses),
             sheets: pairs(&usual.sheets, &standard.sheets),

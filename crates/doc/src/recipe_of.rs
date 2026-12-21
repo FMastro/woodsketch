@@ -50,6 +50,49 @@ pub fn from_document(doc: &Document) -> (Recipe, Vec<String>) {
     (out.recipe, out.notes)
 }
 
+/// Make materials introduced by templates and components available to edit by name
+/// or id, as they are after reopening. A build adds one material per explicit id first.
+/// Keep those specs (and their expressions) exactly as written.
+pub fn include_built_materials(recipe: &mut Recipe, built: &Document) {
+    if recipe.templates.is_empty() && recipe.components.is_empty() {
+        return;
+    }
+    let scale = if built.scene().units == Some(crate::units::Units::Millimeters) { 25.4 } else { 1.0 };
+    let mut ids = recipe.materials.iter().map(|m| m.id.clone()).collect();
+    for (_, material) in built.scene().materials().skip(recipe.materials.len()) {
+        recipe.materials.push(material_spec(material, &mut ids, scale));
+    }
+}
+
+/// Match a drawing's material to the library and keep its own stock sizes.
+fn material_spec(m: &crate::Material, ids: &mut HashSet<String>, scale: f64) -> MaterialSpec {
+    let base: String = m.name.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+    let mut key = base.trim_matches('_').to_owned();
+    if key.is_empty() {
+        key = "material".into();
+    }
+    let mut n = 2;
+    let first = key.clone();
+    while !ids.insert(key.clone()) {
+        key = format!("{first}_{n}");
+        n += 1;
+    }
+    let library = crate::library::LIBRARY.iter().find(|p| p.name == m.name && p.kind == m.kind);
+    let usual = library.map_or_else(|| Standard::for_kind(m.kind), |p| p.standard());
+    let stock = StockSpec::between(&usual, &m.standard, scale);
+    let kind = match m.kind {
+        MaterialKind::SolidWood => "solid wood",
+        MaterialKind::DimensionalLumber => "lumber",
+        MaterialKind::SheetGood => "sheet",
+        MaterialKind::Hardware => "hardware",
+        MaterialKind::Other => "other",
+    };
+    match library {
+        Some(preset) => MaterialSpec { id: key, library: Some(preset.name.to_owned()), stock, ..Default::default() },
+        None => MaterialSpec { id: key, library: None, name: Some(m.name.clone()), kind: Some(kind.into()), color: Some(m.color), stock },
+    }
+}
+
 /// Parts that are the same thing standing somewhere else are written once, with the rest as
 /// copies of it.
 ///
@@ -155,38 +198,13 @@ impl Reader<'_> {
         name
     }
 
-    /// Every material, matched to the library by name where it is one, with the sizes it is sold
-    /// in where somebody has said their own; and the saw's kerf, which goes with them.
+    /// Every material and the saw's kerf, in inches.
     fn materials(&mut self) {
         let mut ids = HashSet::new();
         for (id, m) in self.scene.materials() {
-            let base: String = m.name.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
-            let mut key = base.trim_matches('_').to_owned();
-            if key.is_empty() {
-                key = "material".into();
-            }
-            let mut n = 2;
-            let first = key.clone();
-            while !ids.insert(key.clone()) {
-                key = format!("{first}_{n}");
-                n += 1;
-            }
-            let library = crate::library::LIBRARY.iter().find(|p| p.name == m.name && p.kind == m.kind);
-            let usual = library.map_or_else(|| Standard::for_kind(m.kind), |p| p.standard());
-            let stock = StockSpec::between(&usual, &m.standard);
-            let kind = match m.kind {
-                MaterialKind::SolidWood => "solid wood",
-                MaterialKind::DimensionalLumber => "lumber",
-                MaterialKind::SheetGood => "sheet",
-                MaterialKind::Hardware => "hardware",
-                MaterialKind::Other => "other",
-            };
-            let spec = match library {
-                Some(preset) => MaterialSpec { id: key.clone(), library: Some(preset.name.to_owned()), stock, ..Default::default() },
-                None => MaterialSpec { id: key.clone(), library: None, name: Some(m.name.clone()), kind: Some(kind.into()), color: Some(m.color), stock },
-            };
+            let spec = material_spec(m, &mut ids, 1.0);
+            self.materials.insert(id, spec.id.clone());
             self.recipe.materials.push(spec);
-            self.materials.insert(id, key);
         }
         let kerf = self.scene.cut_settings.kerf;
         self.recipe.kerf = (kerf != Settings::default().kerf).then_some(Length::Number(kerf));
