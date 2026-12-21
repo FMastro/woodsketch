@@ -13,10 +13,14 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
-## 0.2.18
+## 0.2.19
 
 - **An assistant's edit keeps your stock sizes and saw kerf** - you can set the sizes your yard sells in a recipe or ask your assistant to set them. A cut list set up for 12 mm plywood still uses it after an edit.
 - **An assistant's edit leaves your drawing in its own units** - a drawing in millimeters, or in feet and inches, came back in plain inches after an assistant changed it.
+
+## 0.2.18
+
+- **A crash report says whether the computer itself stayed on** - a run that stops without a word is told from somebody shutting down by asking the machine how long it has been up, so a quiet stop on a machine that never went off now moves the app onto another way of drawing (#44)
 
 ## 0.2.17
 

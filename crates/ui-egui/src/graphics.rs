@@ -135,7 +135,7 @@ fn asked_for() -> Option<String> {
 /// started.
 pub fn trying(dir: Option<&Path>, backend: Option<&str>, strikes: &[(String, u32)]) {
     if let (Some(dir), Some(backend)) = (dir, backend) {
-        let note = Tried { strikes: strikes.to_vec(), ..Tried::starting(backend, crate::updates::VERSION) };
+        let note = Tried { strikes: strikes.to_vec(), ..Tried::starting(backend, crate::updates::VERSION, rule::Awake::now()) };
         write(dir, &note);
     }
 }
@@ -196,6 +196,11 @@ pub fn stopped_quietly(dir: &Path, version: &str) {
         return;
     }
     note.stopped = true;
+    // The one moment both halves of this exist: the pair that run wrote as it started, and this
+    // run's own. Nothing later is in a position to ask -- `plan` chooses the backend from this
+    // note a few statements afterwards, and the run that died wrote nothing on its way out.
+    // `None` wherever either side can't say, which leaves the frame count to judge as before.
+    note.stayed_up = note.awake.zip(rule::Awake::now()).and_then(|(before, now)| before.still_up(now));
     write(dir, &note);
 }
 
@@ -257,7 +262,7 @@ impl Record {
         // losing it would leave every run's count at nothing -- a backend's second failure would
         // read as its first for ever, and nothing would ever be settled.
         let strikes = dir.and_then(left).map(|note| note.strikes).unwrap_or_default();
-        let tried = Tried { strikes, ..Tried::starting(backend.to_str(), crate::updates::VERSION) };
+        let tried = Tried { strikes, ..Tried::starting(backend.to_str(), crate::updates::VERSION, rule::Awake::now()) };
         let record =
             Self { dir: dir.filter(|_| asked_for().is_none()).map(Path::to_owned), backend: backend.to_str().to_owned(), tried: Arc::new(Mutex::new(tried)) };
         record.save();
@@ -448,7 +453,7 @@ mod tests {
         // A run that had been drawing for a quarter of an hour is left alone: that is what a
         // machine being switched off looks like, and it is not the backend's to answer for.
         let _ = std::fs::remove_dir_all(&dir);
-        write(&dir, &Tried { frames: 60_000, ..Tried::starting(rule::VULKAN, crate::updates::VERSION) });
+        write(&dir, &Tried { frames: 60_000, ..Tried::starting(rule::VULKAN, crate::updates::VERSION, None) });
         stopped_quietly(&dir, crate::updates::VERSION);
         let long = left(&dir).expect("the note");
         assert!(long.stopped, "what happened is still written down");
