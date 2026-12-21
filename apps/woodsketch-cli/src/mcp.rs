@@ -1248,7 +1248,7 @@ mod tests {
         let recipe = r#"{
             "units": "mm",
             "materials": [{ "id": "ply", "library": "Pine Plywood" }],
-            "parts": [{ "name": "Side", "material": "ply", "size": [371, 350, 12] }]
+            "parts": [{ "name": "Side", "material": "ply", "size": [2440, 1220, 12] }]
         }"#;
         let mut doc = recipe::build(&recipe::parse(recipe).unwrap()).unwrap();
         let ply = doc.scene().materials().next().expect("the plywood").0;
@@ -1270,6 +1270,12 @@ mod tests {
         let after = after.scene();
         assert_eq!(after.materials().next().expect("the plywood").1.standard, standard, "the sizes it is sold in");
         assert_eq!(after.cut_settings.kerf, 3.0 / 25.4, "and the saw's kerf");
+        // The original side fills its sheet exactly. Even rounding it to 96.063 inches
+        // on read-back would make it too long to cut.
+        let plans = woodsketch_doc::cutplan::plan_all(after, &woodsketch_doc::cutlist::cut_list(after));
+        let plan = plans[0].as_ref().unwrap();
+        assert!(plan.unplaced.is_empty(), "{plan:?}");
+        assert_eq!(plan.stocks.len(), 2);
 
         // And an assistant can say them too, without forgetting the ones it doesn't mention.
         let thicker = json!({ "material": "Pine Plywood", "stock": { "thicknesses": ["12mm", "21mm"] } });

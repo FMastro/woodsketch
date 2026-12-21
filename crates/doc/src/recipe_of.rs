@@ -471,7 +471,8 @@ impl Reader<'_> {
             // false when the faces differ, so this and their own materials never both speak, and
             // false for a profiled part, whose geometry the recipe makes again.)
             paint: own.then(|| coats.iter().next().copied().flatten().and_then(|m| self.materials.get(&m).cloned())).flatten(),
-            size: size.map(|v| Length::Number(round(v))),
+            // A part as long as its stock must still fit it after a rebuild.
+            size: size.map(Length::Number),
             at: length3(at),
             length: ["x", "y", "z"][length_axis].into(),
             width: ["x", "y", "z"][width_axis].into(),

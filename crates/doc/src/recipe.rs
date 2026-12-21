@@ -203,7 +203,7 @@ impl StockSpec {
     /// What has to be said for a material that starts out sold in `usual` to be sold in
     /// `standard`: the lists that differ, or `None` when none do.
     ///
-    /// Written in full rather than rounded as a part's sizes are. 12 mm rounded to a ten
+    /// Written in full, like a part's dimensions. 12 mm rounded to a ten
     /// thousandth of an inch is no longer 12 mm, and the Materials panel would say so with a `~`.
     pub(crate) fn between(usual: &Standard, standard: &Standard) -> Option<Self> {
         let list = |was: &[f64], now: &[f64]| (was != now).then(|| now.iter().map(|&v| Length::Number(v)).collect());
