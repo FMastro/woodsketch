@@ -247,14 +247,15 @@ pub fn glue_up(part: &Part, standard: &Standard) -> Option<u32> {
         crate::part::GlueUp::Boards(_) => None,
         crate::part::GlueUp::Auto => {
             let widest = standard.widths.iter().copied().reduce(f64::max)?;
-            if part.width <= widest + 1e-9 {
+            if part.width <= widest + 1e-9 || widest <= GLUE_JOINT {
                 return None;
             }
-            let mut n = ((part.width / GLUE_BOARD).ceil() as u32).max(2);
-            while part.width / f64::from(n) + GLUE_JOINT > widest + 1e-9 {
-                n += 1;
-            }
-            Some(n)
+            // Limit automatic glue-ups to the counts GlueUp::Boards can describe. Even a
+            // hair above the joint allowance could otherwise call for millions of pieces.
+            // Without a feasible glue-up the packer reports the whole part as unplaced.
+            let usable = (widest + 1e-9 - GLUE_JOINT).min(GLUE_BOARD);
+            let boards = (part.width / usable).ceil().max(2.0);
+            (boards <= f64::from(u8::MAX)).then_some(boards as u32)
         }
     }
 }
@@ -343,7 +344,7 @@ fn plan_boards(pieces: Vec<Piece>, stock: &StockMatch, standard: &Standard, kerf
     let mut plan = pack_2d(pieces, &sizes, false, kerf);
     for (label, reason) in &mut plan.unplaced {
         if wide.contains(label) {
-            *reason = "wider than the widest board: glue up a panel".into();
+            *reason = "wider than the widest board: use wider stock or glue up a panel".into();
         }
     }
     plan
@@ -624,6 +625,21 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    #[test]
+    fn stock_too_narrow_for_jointing_leaves_the_panel_unplaced() {
+        let mut top = material(MaterialKind::SolidWood, true, &[("A", 1, 36.0, 20.0, 0.75)]);
+        for width in [6.0 / 25.4, GLUE_JOINT, GLUE_JOINT + 1e-8] {
+            top.standard.widths = vec![width];
+            let result = plan(&top, 0.125).unwrap();
+            assert!(result.stocks.is_empty());
+            assert_eq!(result.unplaced.len(), 1);
+            assert_eq!(result.unplaced[0].0, "A");
+        }
+        top.standard.widths.push(4.0 + GLUE_JOINT);
+        assert_eq!(glue_up(&top.parts[0], &top.standard), Some(5));
+        assert!(plan(&top, 0.125).unwrap().unplaced.is_empty());
     }
 
     #[test]
