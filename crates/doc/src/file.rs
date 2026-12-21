@@ -131,7 +131,6 @@ pub fn from_str(text: &str) -> Result<Scene, FileError> {
         return Err(FileError::TooNew(header.version));
     }
     let mut file: File = serde_json::from_str(text).map_err(|e| FileError::Corrupt(e.to_string()))?;
-    file.scene.upgrade_materials();
     file.scene.units = match (file.units, file.feet) {
         (Some(crate::units::Units::Inches), true) => Some(crate::units::Units::FeetInches),
         (units, _) => units,
@@ -169,8 +168,16 @@ mod tests {
         doc.selection_mut().extend([Entity::Instance(component)]);
         doc.group_selection(DefinitionKind::Group);
         doc.set_tag_visible(hidden, false);
-        doc.edit_material(ply, |m| m.thickness = Some(0.5));
+        doc.edit_material(ply, |m| m.standard.thicknesses = vec![0.5]);
         doc
+    }
+
+    #[test]
+    fn cleared_stock_stays_empty_when_reopened() {
+        let recipe = crate::recipe::parse(r#"{"materials":[{"id":"ply","library":"Plywood","stock":{"thicknesses":[],"sheets":[]}}]}"#).unwrap();
+        let doc = crate::recipe::build(&recipe).unwrap();
+        let reopened = from_str(&to_string(doc.scene())).unwrap();
+        assert!(reopened.materials().next().unwrap().1.standard.is_empty());
     }
 
     /// A joint is part of the drawing: the holes it drilled and the record the Joinery panel
