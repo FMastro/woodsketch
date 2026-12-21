@@ -230,12 +230,14 @@ impl StockSpec {
             }
             v
         };
-        // In order and once each, as the Materials panel keeps them.
+        // A number and a length with units can differ in the last bit. Use the same
+        // tolerance as Document::add_stock.
+        let same = |a: f64, b: f64| (a - b).abs() < 1e-9;
         let mut list = |given: &Option<Vec<Length>>, of: &str, into: &mut Vec<f64>| {
             if let Some(given) = given {
                 *into = given.iter().map(|l| size(l, of)).collect();
                 into.sort_by(f64::total_cmp);
-                into.dedup();
+                into.dedup_by(|a, b| same(*a, *b));
             }
         };
         list(&self.thicknesses, "thicknesses", &mut standard.thicknesses);
@@ -243,7 +245,14 @@ impl StockSpec {
         list(&self.widths, "widths", &mut standard.widths);
         for (given, of, into) in [(&self.sheets, "sheets", &mut standard.sheets), (&self.sections, "sections", &mut standard.sections)] {
             if let Some(given) = given {
-                *into = given.iter().map(|[a, b]| (size(a, of), size(b, of))).collect();
+                // Keep the order of sheet sizes and sections, including which way the grain runs.
+                into.clear();
+                for [a, b] in given {
+                    let pair = (size(a, of), size(b, of));
+                    if !into.iter().any(|&(x, y)| same(x, pair.0) && same(y, pair.1)) {
+                        into.push(pair);
+                    }
+                }
             }
         }
     }
@@ -2028,6 +2037,33 @@ mod tests {
         let plain = build(&parse(r#"{ "materials": [{ "id": "ply", "library": "Pine Plywood" }] }"#).unwrap()).unwrap();
         assert_eq!(plain.scene().materials().next().unwrap().1.standard, Standard::for_kind(MaterialKind::SheetGood));
         assert_eq!(plain.scene().cut_settings, Settings::default());
+    }
+
+    #[test]
+    fn equivalent_stock_sizes_are_listed_once() {
+        let recipe = parse(
+            r#"{
+            "units": "mm",
+            "materials": [
+                { "id": "ply", "library": "Plywood", "stock": {
+                    "thicknesses": [12, "12mm", 12.1],
+                    "sheets": [[2400, 1200], [1200, 2400], ["2400mm", "1200mm"]]
+                }},
+                { "id": "pine", "library": "Pine Lumber", "stock": {
+                    "sections": [[12, 48], ["12mm", "48mm"]], "lengths": [2400, "2400mm"]
+                }}
+            ]
+        }"#,
+        )
+        .unwrap();
+        let doc = build(&recipe).unwrap();
+        let mut materials = doc.scene().materials();
+        let ply = &materials.next().unwrap().1.standard;
+        assert_eq!(ply.thicknesses.len(), 2);
+        assert_eq!(ply.sheets.len(), 2);
+        let pine = &materials.next().unwrap().1.standard;
+        assert_eq!(pine.sections.len(), 1);
+        assert_eq!(pine.lengths.len(), 1);
     }
 
     #[test]
