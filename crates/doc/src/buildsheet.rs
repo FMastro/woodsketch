@@ -9,6 +9,8 @@ use std::fmt::Write;
 
 use glam::{DMat3, DVec2, DVec3};
 
+use woodsketch_i18n::t;
+
 use crate::cutlist::{CutList, Part};
 use crate::cutplan::match_stock;
 use crate::joinery::JointKind;
@@ -80,7 +82,7 @@ pub fn to_html(scene: &Scene, list: &CutList, title: &str) -> String {
     let _ = write!(
         html,
         r#"<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>{title}</title>
+<html lang="{lang}"><head><meta charset="utf-8"><title>{title}</title>
 <style>
 body {{ font: 13px/1.45 system-ui, sans-serif; color: #222; margin: 24px; }}
 h1 {{ font-size: 20px; margin: 0 0 4px; }}
@@ -104,14 +106,17 @@ svg text {{ font: 11px system-ui, sans-serif; fill: #333; }}
 @media print {{ .sheet {{ page-break-after: always; }} .noprint {{ display: none; }} body {{ margin: 0; }} }}
 </style></head><body>
 <h1>{title}</h1>
-<p class="meta noprint"><button onclick="window.print()">Print</button> One part per page, then how it goes together (the letters are the cut list's). Sizes are finished sizes.</p>
+<p class="meta noprint"><button onclick="window.print()">{print}</button> {about}</p>
 "#,
-        title = esc(title)
+        lang = esc(&woodsketch_i18n::language()),
+        title = esc(title),
+        print = esc(&t!("sheet-print")),
+        about = esc(&t!("buildsheet-about"))
     );
 
     let sheets = sheets(scene, list);
     if sheets.is_empty() {
-        html.push_str("<p>No parts yet. Each group or component is a part.</p>");
+        let _ = write!(html, "<p>{}</p>", esc(&t!("sheet-no-parts")));
     }
     let mut anchored: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
     for (label, sheet, row) in &sheets {
@@ -120,7 +125,7 @@ svg text {{ font: 11px system-ui, sans-serif; fill: #333; }}
     }
     // Then putting it together: each assembly, sub-assemblies first.
     for assembly in crate::assembly::assemblies(scene, list) {
-        let _ = write!(html, "<section class=\"sheet assembly\"><h2>Assemble: {}</h2>", esc(&assembly.name));
+        let _ = write!(html, "<section class=\"sheet assembly\"><h2>{}</h2>", esc(&t!("buildsheet-assemble", "what" => assembly.name.as_str())));
         html.push_str(&assembly.svg);
         html.push_str("<ol>");
         for step in &assembly.steps {
@@ -152,7 +157,7 @@ fn write_joints(html: &mut String, joints: &[crate::assembly::JointAtStep], anch
     html.push_str("<table class=\"joints\">");
     for joint in joints {
         let sizes = if joint.detail.is_empty() { String::new() } else { format!(" <span class=\"meta\">({})</span>", esc(&joint.detail)) };
-        let _ = write!(html, "<tr><th colspan=\"3\">{}{sizes}</th></tr>", esc(joint.kind));
+        let _ = write!(html, "<tr><th colspan=\"3\">{}{sizes}</th></tr>", esc(&joint.kind));
         for part in &joint.parts {
             let letter = match &part.label {
                 Some(label) if anchored.contains(label.as_str()) => format!(r##"<a href="#sheet-{0}">{0}</a>"##, esc(label)),
@@ -297,16 +302,16 @@ fn write_sheet(html: &mut String, scene: &Scene, sheet: &Sheet, label: &str, row
     let _ = write!(
         html,
         r#"<section class="sheet"><h2><span class="label"{id}>{}</span>{}</h2>
-<div class="meta">Make {}</div>
+<div class="meta">{}</div>
 "#,
         esc(label),
         esc(&def.name),
-        match (sheet.count, sheet.mirrored) {
-            (1, _) => "1".to_owned(),
-            (n, 0) => format!("{n}, all the same"),
-            (2, 1) => "2, a mirrored pair (a left and a right)".to_owned(),
-            (n, m) => format!("{n}: {} one way, {m} mirrored", n - m),
-        }
+        esc(&match (sheet.count, sheet.mirrored) {
+            (1, _) => t!("buildsheet-make-one"),
+            (n, 0) => t!("buildsheet-make-alike", "count" => n),
+            (2, 1) => t!("buildsheet-make-a-pair"),
+            (n, m) => t!("buildsheet-make-some-mirrored", "count" => n, "one-way" => n - m, "mirrored" => m),
+        })
     );
     // Two designs of one part can be drawn their own way round, and only one of them is on the
     // page: say what reverses for the other, or a step about it reads as if it disagreed.
@@ -315,9 +320,15 @@ fn write_sheet(html: &mut String, scene: &Scene, sheet: &Sheet, label: &str, row
     }
     html.push_str("<table class=\"facts\">\n");
     let size = format!("{} x {} x {}", format_length(length), format_length(width), format_length(thickness));
-    let _ = writeln!(html, "<tr><td>Finished size</td><td>{} <span class=\"meta\">(length x width x thickness)</span></td></tr>", esc(&size));
+    let _ = writeln!(
+        html,
+        "<tr><td>{}</td><td>{} <span class=\"meta\">({})</span></td></tr>",
+        esc(&t!("buildsheet-finished-size")),
+        esc(&size),
+        esc(&t!("buildsheet-l-w-t"))
+    );
     let stock = material.map_or_else(
-        || "No material yet".to_owned(),
+        || t!("buildsheet-no-material"),
         |m| {
             let part = Part { count: 1, length, width, thickness, ..Part::default() };
             match match_stock(&part, m.kind, &m.standard) {
@@ -326,16 +337,21 @@ fn write_sheet(html: &mut String, scene: &Scene, sheet: &Sheet, label: &str, row
             }
         },
     );
-    let _ = writeln!(html, "<tr><td>Material</td><td>{}</td></tr>", esc(&stock));
-    let cut = match def.part.cut {
-        crate::part::Cut::Unknown => String::new(),
-        c => format!(", {}", c.name().to_lowercase()),
+    let _ = writeln!(html, "<tr><td>{}</td><td>{}</td></tr>", esc(&t!("buildsheet-material")), esc(&stock));
+    let grain = match def.part.cut {
+        crate::part::Cut::Unknown => t!("buildsheet-along-the-length"),
+        c => t!("buildsheet-along-the-length-cut", "cut" => c.said_lower()),
     };
-    let _ = writeln!(html, "<tr><td>Grain</td><td>Along the length{}</td></tr>", esc(&cut));
+    let _ = writeln!(html, "<tr><td>{}</td><td>{}</td></tr>", esc(&t!("buildsheet-grain")), esc(&grain));
     if let Some(row) = row
         && row.count > sheet.count
     {
-        let _ = writeln!(html, "<tr><td>Cut list</td><td>Row {}: {} parts this size in all</td></tr>", esc(&row.label), row.count);
+        let _ = writeln!(
+            html,
+            "<tr><td>{}</td><td>{}</td></tr>",
+            esc(&t!("buildsheet-cut-list")),
+            esc(&t!("buildsheet-row-count", "label" => row.label.as_str(), "count" => row.count))
+        );
     }
     html.push_str("</table>\n");
 
@@ -344,12 +360,13 @@ fn write_sheet(html: &mut String, scene: &Scene, sheet: &Sheet, label: &str, row
         let part = Part { count: 1, length, width, thickness, glue_up: def.part.glue_up, ..Part::default() };
         let n = crate::cutplan::glue_up(&part, &m.standard)?;
         let (l, w) = crate::cutplan::glue_up_board(&part, n);
-        let boards = format!("{n} boards {} x {} x {}", format_length(thickness), format_length(w), format_length(l));
+        let boards = t!("buildsheet-boards", "count" => n, "thickness" => format_length(thickness), "width" => format_length(w), "length" => format_length(l));
         // Reinforced seams: what goes in each.
-        let seams = def.part.edge_joint.seam(thickness, length).map(|(piece, per_seam)| {
-            let each = if per_seam == 1 { format!("a {piece}") } else { format!("{per_seam} {piece}s") };
-            format!("{each} along each of the {} seams", n - 1)
-        });
+        let seams = def
+            .part
+            .edge_joint
+            .seam(thickness, length)
+            .map(|(piece, per_seam)| t!("buildsheet-per-seam", "count" => per_seam, "piece" => piece, "seams" => n - 1));
         Some((n, boards, seams))
     });
     // Where each cut is: dimensioned on the views and listed, from the reference face and edge.
@@ -360,7 +377,7 @@ fn write_sheet(html: &mut String, scene: &Scene, sheet: &Sheet, label: &str, row
         .profiles
         .iter()
         .filter(|p| p.part == sheet.definition)
-        .map(|p| (format!("{} {}", format_length(p.size), p.profile.name().to_lowercase()), profile_edges(model, &p.edges)))
+        .map(|p| (format!("{} {}", format_length(p.size), p.profile.said_lower()), profile_edges(model, &p.edges)))
         .collect();
     let marks = Marks {
         face: def.part.reference_face,
@@ -372,15 +389,20 @@ fn write_sheet(html: &mut String, scene: &Scene, sheet: &Sheet, label: &str, row
     html.push_str(&views(model, sheet.scale, axes, [length, width, thickness], glue.as_ref().map(|(n, _, _)| (*n as usize, label)), &marks));
     if !placed.is_empty() {
         let from = match (marks.face, marks.edge, marks.end) {
-            (Some(_), Some(_), Some(_)) => "from the reference face, edge and end (marked in blue)",
-            (Some(_), Some(_), None) => "from the reference face and edge (marked in blue) and the left end as drawn",
-            _ => "from the bottom face and edge and the left end as drawn (pick the reference face and edge in Entity Info to measure from them)",
+            (Some(_), Some(_), Some(_)) => t!("buildsheet-from-marks-all"),
+            (Some(_), Some(_), None) => t!("buildsheet-from-marks"),
+            _ => t!("buildsheet-from-drawn"),
         };
-        let _ = writeln!(html, "<b>Where the cuts are</b> <span class=\"meta\">{}</span>", esc(from));
+        let _ = writeln!(html, "<b>{}</b> <span class=\"meta\">{}</span>", esc(&t!("buildsheet-where-the-cuts-are")), esc(&from));
         if cut_rows(&marks.cuts, axes[0], length).len() > MAX_ROWS {
             // Too many to dimension on the views: a table, by the numbers on the face view.
-            html.push_str(
-                "<table class=\"cuts\"><tr><th>#</th><th>Cut</th><th>Along the length</th><th>Across the width</th><th>Into the thickness</th></tr>\n",
+            let _ = writeln!(
+                html,
+                "<table class=\"cuts\"><tr><th>#</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr>",
+                esc(&t!("buildsheet-column-cut")),
+                esc(&t!("buildsheet-column-along")),
+                esc(&t!("buildsheet-column-across")),
+                esc(&t!("buildsheet-column-into"))
             );
             for (n, (what, b)) in placed.iter().enumerate() {
                 let place = where_is(*b, axes, [length, width, thickness], &def.part);
@@ -397,7 +419,7 @@ fn write_sheet(html: &mut String, scene: &Scene, sheet: &Sheet, label: &str, row
         }
     }
 
-    html.push_str("<b>Steps</b><ol>\n");
+    let _ = writeln!(html, "<b>{}</b><ol>", esc(&t!("buildsheet-steps")));
     for step in steps(scene, sheet.definition, &stock, &size, glue.as_ref().map(|(_, b, s)| (b.as_str(), s.as_deref()))) {
         let _ = writeln!(html, "<li>{}</li>", esc(&step));
     }
@@ -408,11 +430,11 @@ fn write_sheet(html: &mut String, scene: &Scene, sheet: &Sheet, label: &str, row
 fn steps(scene: &Scene, def: DefinitionId, stock: &str, size: &str, glue: Option<(&str, Option<&str>)>) -> Vec<String> {
     let mut steps = match glue {
         Some((boards, seams)) => vec![
-            format!("Mill {boards} from {stock}."),
-            seams.map_or_else(String::new, |s| format!("Cut for {s}.")),
-            format!("Glue them edge to edge, alternating the end grain (rings up, then down); when dry, flatten and cut to {size}, grain along the length."),
+            t!("buildsheet-mill-boards", "boards" => boards, "stock" => stock),
+            seams.map_or_else(String::new, |s| t!("buildsheet-cut-for-seams", "what" => s)),
+            t!("buildsheet-glue-up", "size" => size),
         ],
-        None => vec![format!("Mill to {size} from {stock}, grain along the length.")],
+        None => vec![t!("buildsheet-mill-to", "size" => size, "stock" => stock)],
     };
     steps.retain(|s| !s.is_empty());
     let mut said: Vec<(String, usize, bool)> = Vec::new(); // the step, how many, at a part's end
@@ -426,14 +448,14 @@ fn steps(scene: &Scene, def: DefinitionId, stock: &str, size: &str, glue: Option
         steps.push(match count {
             1 => step,
             // A tenon or tails at each end.
-            2 if at_end => format!("{step} At both ends."),
-            n => format!("{step} In {n} places."),
+            2 if at_end => format!("{step} {}", t!("buildsheet-at-both-ends")),
+            n => format!("{step} {}", t!("buildsheet-in-n-places", "count" => n)),
         });
     }
     for profile in scene.profiles.iter().filter(|p| p.part == def) {
-        steps.push(format!("Rout the edges: {}.", profile.describe()));
+        steps.push(t!("buildsheet-rout", "profile" => profile.describe()));
     }
-    steps.push("Sand.".to_owned());
+    steps.push(t!("buildsheet-sand"));
     steps
 }
 
@@ -493,24 +515,30 @@ fn other_hand(scene: &Scene, sheet: &Sheet) -> Option<String> {
             *reversed |= here[i] != (there[i] ^ (other.flips & (1 << i) != 0));
         }
     }
-    let readings = ["its length from the other end", "its width from the other edge", "its depth from the other face"];
-    let said: Vec<&str> = readings.iter().zip(reversed).filter_map(|(reading, reversed)| reversed.then_some(*reading)).collect();
-    let list = match said[..] {
+    // A key is a literal in `t!` or the i18n guard can't see it, so the three readings are a
+    // match rather than an array of keys.
+    let reading = |i: usize| match i {
+        0 => t!("buildsheet-reading-length"),
+        1 => t!("buildsheet-reading-width"),
+        _ => t!("buildsheet-reading-depth"),
+    };
+    let said: Vec<String> = reversed.iter().enumerate().filter(|(_, r)| **r).map(|(i, _)| reading(i)).collect();
+    let list = match &said[..] {
         [] => return None,
-        [one] => one.to_owned(),
-        [a, b] => format!("{a} and {b}"),
-        [a, b, c] => format!("{a}, {b} and {c}"),
+        [one] => one.clone(),
+        [a, b] => t!("buildsheet-two-readings", "first" => a.as_str(), "second" => b.as_str()),
+        [a, b, c] => t!("buildsheet-three-readings", "first" => a.as_str(), "second" => b.as_str(), "third" => c.as_str()),
         _ => unreachable!("three readings"),
     };
     let one = sheet.others.len() == 1;
     let other = match (one, mirrored) {
-        (true, true) => "The other is a mirror image of it",
-        (true, false) => "The other is drawn turned round",
-        (false, true) => "The others are mirror images of it",
-        (false, false) => "The others are drawn turned round",
+        (true, true) => t!("buildsheet-other-is-mirrored"),
+        (true, false) => t!("buildsheet-other-is-turned"),
+        (false, true) => t!("buildsheet-others-are-mirrored"),
+        (false, false) => t!("buildsheet-others-are-turned"),
     };
-    let step = if one { "a step about it measures" } else { "a step about one of them measures" };
-    Some(format!("Drawn as one of them. {other}, so {step} {list}."))
+    let step = if one { t!("buildsheet-a-step-about-it") } else { t!("buildsheet-a-step-about-one") };
+    Some(t!("buildsheet-drawn-as-one", "other" => other, "step" => step, "readings" => list))
 }
 
 /// Where a cut is, said from the reference face and edge (or, before they're picked, the bottom
@@ -523,49 +551,45 @@ fn where_is((lo, hi): (DVec3, DVec3), [l, w, t]: [usize; 3], [length, width, thi
     let [end_far, edge_far, face_far] = measured_from(part, [l, w, t]);
     let mut said = Vec::new();
     // Along the length, from the reference end (or the left end as drawn).
-    let (end_name, other_end) = match part.reference_end.filter(|s| s.axis.index() == l) {
-        Some(_) => ("the reference end", "the other end"),
-        None => ("the left end", "the right end"),
+    let marked = part.reference_end.filter(|s| s.axis.index() == l).is_some();
+    let (end_name, other_end) = if marked {
+        (t!("buildsheet-the-reference-end"), t!("buildsheet-the-other-end"))
+    } else {
+        (t!("buildsheet-the-left-end"), t!("buildsheet-the-right-end"))
     };
     let (from, to) = if end_far { (length - hi[l], length - lo[l]) } else { (lo[l], hi[l]) };
     if near(from, 0.0) && near(to, length) {
-        said.push("the full length".to_owned());
+        said.push(t!("buildsheet-the-full-length"));
     } else if near(from, 0.0) {
-        said.push(format!("at {end_name}, {} long", format_length(to - from)));
+        said.push(t!("buildsheet-at-end", "end" => end_name, "long" => format_length(to - from)));
     } else if near(to, length) {
-        said.push(format!("at {other_end}, {} long", format_length(to - from)));
+        said.push(t!("buildsheet-at-end", "end" => other_end, "long" => format_length(to - from)));
     } else {
-        said.push(format!("{} from {end_name}, {} long", format_length(from), format_length(to - from)));
+        said.push(t!("buildsheet-from-end", "at" => format_length(from), "end" => end_name, "long" => format_length(to - from)));
     }
     // Across the width, from the reference edge.
-    let edge_name = match edge.filter(|s| s.axis.index() == w) {
-        Some(_) => "the reference edge",
-        None => "the bottom edge",
-    };
+    let edge_name = if edge.filter(|s| s.axis.index() == w).is_some() { t!("buildsheet-the-reference-edge") } else { t!("buildsheet-the-bottom-edge") };
     let (from, to) = if edge_far { (width - hi[w], width - lo[w]) } else { (lo[w], hi[w]) };
     if near(from, 0.0) && near(to, width) {
-        said.push("across the full width".to_owned());
+        said.push(t!("buildsheet-across-the-full-width"));
     } else if near(from, 0.0) {
-        said.push(format!("{} in from {edge_name}", format_length(to)));
+        said.push(t!("buildsheet-in-from-edge", "in" => format_length(to), "edge" => edge_name));
     } else if near(to, width) {
-        said.push(format!("{} in from the other edge", format_length(to - from)));
+        said.push(t!("buildsheet-in-from-edge", "in" => format_length(to - from), "edge" => t!("buildsheet-the-other-edge")));
     } else {
-        said.push(format!("{} from {edge_name}, {} wide", format_length(from), format_length(to - from)));
+        said.push(t!("buildsheet-from-edge", "at" => format_length(from), "edge" => edge_name, "wide" => format_length(to - from)));
     }
     // Into the thickness, from the reference face.
-    let face_name = match face.filter(|s| s.axis.index() == t) {
-        Some(_) => "the reference face",
-        None => "the bottom face",
-    };
+    let face_name = if face.filter(|s| s.axis.index() == t).is_some() { t!("buildsheet-the-reference-face") } else { t!("buildsheet-the-bottom-face") };
     let (from, to) = if face_far { (thickness - hi[t], thickness - lo[t]) } else { (lo[t], hi[t]) };
     if near(from, 0.0) && near(to, thickness) {
-        said.push("through".to_owned());
+        said.push(t!("buildsheet-through"));
     } else if near(from, 0.0) {
-        said.push(format!("{} deep from {face_name}", format_length(to)));
+        said.push(t!("buildsheet-deep-from-face", "deep" => format_length(to), "face" => face_name));
     } else if near(to, thickness) {
-        said.push(format!("{} deep from the other face", format_length(to - from)));
+        said.push(t!("buildsheet-deep-from-face", "deep" => format_length(to - from), "face" => t!("buildsheet-the-other-face")));
     } else {
-        said.push(format!("{} to {} from {face_name}", format_length(from), format_length(to)));
+        said.push(t!("buildsheet-from-to-face", "from" => format_length(from), "to" => format_length(to), "face" => face_name));
     }
     said.join("; ")
 }
@@ -626,7 +650,7 @@ struct Cut {
 
 /// The cuts joints made on a part's design, one each.
 fn cuts(scene: &Scene, def: DefinitionId) -> Vec<Cut> {
-    let name = |d: DefinitionId| scene.definition(d).map_or_else(|| "another part".to_owned(), |d| d.name.clone());
+    let name = |d: DefinitionId| scene.definition(d).map_or_else(|| t!("buildsheet-another-part"), |d| d.name.clone());
     // Joints are kept per pair of parts placed, so a design made as copies (four legs from one
     // component, turned to each corner) has one for every copy's meeting. Each cut on this
     // design is one, whichever parts it takes (a leg's mortise holds the front apron on one
@@ -660,32 +684,43 @@ fn cuts(scene: &Scene, def: DefinitionId) -> Vec<Cut> {
                 None => others.push((other, 1)),
             }
         }
-        let other = others.iter().map(|(o, _)| o.as_str()).collect::<Vec<_>>().join(" or ");
+        let other = others.iter().map(|(o, _)| o.clone()).collect::<Vec<_>>().join(&t!("buildsheet-or"));
         // The list of where the cuts are says which copies take which.
         let counted = match others.as_slice() {
             [(one, _)] => one.clone(),
-            many => many.iter().map(|(o, n)| format!("{o} on {n}")).collect::<Vec<_>>().join(", "),
+            many => many.iter().map(|(o, n)| t!("buildsheet-on-n", "other" => o.as_str(), "count" => *n)).collect::<Vec<_>>().join(", "),
         };
-        let kind = joint.kind.name().to_lowercase();
+        let kind = joint.kind.said_lower();
+        // A part let into another (a shelf in a dado) has no cut of its own: its size includes it,
+        // so the step says that rather than a cut to make, and there is nothing to mark out.
+        let fits_in = joint.into != def && joint.kind.lets_in();
+        let say = |key: &str| {
+            woodsketch_i18n::text_with(
+                key,
+                &[
+                    ("other", woodsketch_i18n::Arg::from(other.as_str())),
+                    ("sizes", woodsketch_i18n::Arg::from(joint.detail.as_str())),
+                    ("kind", woodsketch_i18n::Arg::from(kind.as_str())),
+                ],
+            )
+        };
         let step = match (joint.kind, joint.into == def) {
-            (JointKind::MortiseAndTenon, true) => format!("Cut the mortise for {other} ({}).", joint.detail),
-            (JointKind::MortiseAndTenon, false) => format!("Cut the tenon that goes into {other} ({}).", joint.detail),
-            (JointKind::Dowels, _) => format!("Drill for dowels to join {other} ({}).", joint.detail),
-            (JointKind::Biscuits, _) => format!("Cut biscuit slots to join {other} ({}).", joint.detail),
-            (JointKind::Dovetails, true) => format!("Cut the pins for {other}'s dovetails ({}).", joint.detail),
-            (JointKind::Dovetails, false) => format!("Cut the dovetails that go into {other} ({}); its length includes them.", joint.detail),
-            (JointKind::Splines, _) => format!("Cut the spline groove to join {other} ({}).", joint.detail),
-            (JointKind::LooseTenons, _) => format!("Cut loose tenon mortises to join {other} ({}).", joint.detail),
-            (JointKind::PocketScrews, false) => format!("Drill pocket holes to screw into {other} ({}).", joint.detail),
-            (JointKind::PocketScrews, true) => format!("{other} is pocket-screwed to it ({}).", joint.detail),
-            (JointKind::BoxJoint | JointKind::HalfLap, _) => format!("Cut the {kind} with {other} ({}).", joint.detail),
-            (_, true) => format!("Cut the {kind} for {other} ({}).", joint.detail),
-            // The part that fits into another's dado or rabbet: already sized for it.
-            (_, false) => format!("Fits into the {kind} in {other} ({}); its size includes that.", joint.detail),
+            (JointKind::MortiseAndTenon, true) => say("buildsheet-cut-mortise"),
+            (JointKind::MortiseAndTenon, false) => say("buildsheet-cut-tenon"),
+            (JointKind::Dowels, _) => say("buildsheet-drill-dowels"),
+            (JointKind::Biscuits, _) => say("buildsheet-cut-biscuits"),
+            (JointKind::Dovetails, true) => say("buildsheet-cut-pins"),
+            (JointKind::Dovetails, false) => say("buildsheet-cut-tails"),
+            (JointKind::Splines, _) => say("buildsheet-cut-spline"),
+            (JointKind::LooseTenons, _) => say("buildsheet-cut-loose-tenons"),
+            (JointKind::PocketScrews, false) => say("buildsheet-drill-pockets"),
+            (JointKind::PocketScrews, true) => say("buildsheet-pocket-screwed-to-it"),
+            (JointKind::BoxJoint | JointKind::HalfLap, _) => say("buildsheet-cut-with"),
+            (_, true) => say("buildsheet-cut-for"),
+            (_, false) => say("buildsheet-fits-into"),
         };
-        let what = format!("{}, {counted}", joint.kind.name());
-        // A part let into another (a shelf in a dado) has no cut of its own: its size includes it.
-        let ops = if step.starts_with("Fits into") { Vec::new() } else { ops };
+        let what = t!("buildsheet-what-cut", "kind" => joint.kind.said(), "counted" => counted);
+        let ops = if fits_in { Vec::new() } else { ops };
         out.push(Cut { step, what, ops, at_end: joint.cut == def && matches!(joint.kind, JointKind::MortiseAndTenon | JointKind::Dovetails) });
     }
     out

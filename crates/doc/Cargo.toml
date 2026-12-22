@@ -9,6 +9,11 @@ rust-version.workspace = true
 [dependencies]
 glam.workspace = true
 woodsketch-view.workspace = true
+# What the shop sheets say. `doc` writes pages a woodworker reads and prints, so its headings and
+# step wording are interface and belong in a catalog like the window's. Nothing here depends on
+# `doc`, so there is no cycle; and a program that never picks a language stays at English, which
+# is what keeps `woodsketch-cli` and the MCP server English without a word of special casing.
+woodsketch-i18n.workspace = true
 earcut.workspace = true
 serde.workspace = true
 serde_json.workspace = true

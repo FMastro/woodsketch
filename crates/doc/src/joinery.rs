@@ -62,6 +62,50 @@ impl JointKind {
         }
     }
 
+    /// What the joint is called on a sheet or in the window, in the language it is set to. `name`
+    /// stays English because it is data: the glue-up order asks whether a joint is a "Groove" to
+    /// know a panel floats, the read-back's facts are compared by it, and a note to a program is
+    /// written in it. Capitals belong to the translator, so the lower-case form is its own key
+    /// rather than this one put through `to_lowercase` (German capitalises its nouns).
+    pub fn said(self) -> String {
+        match self {
+            Self::Dado => woodsketch_i18n::t!("joint-dado"),
+            Self::Groove => woodsketch_i18n::t!("joint-groove"),
+            Self::Rabbet => woodsketch_i18n::t!("joint-rabbet"),
+            Self::Notch => woodsketch_i18n::t!("joint-notch"),
+            Self::Mortise => woodsketch_i18n::t!("joint-mortise"),
+            Self::HalfLap => woodsketch_i18n::t!("joint-half-lap"),
+            Self::MortiseAndTenon => woodsketch_i18n::t!("joint-mortise-and-tenon"),
+            Self::Dowels => woodsketch_i18n::t!("joint-dowels"),
+            Self::BoxJoint => woodsketch_i18n::t!("joint-box-joint"),
+            Self::Biscuits => woodsketch_i18n::t!("joint-biscuits"),
+            Self::LooseTenons => woodsketch_i18n::t!("joint-loose-tenons"),
+            Self::PocketScrews => woodsketch_i18n::t!("joint-pocket-screws"),
+            Self::Dovetails => woodsketch_i18n::t!("joint-dovetails"),
+            Self::Splines => woodsketch_i18n::t!("joint-spline"),
+        }
+    }
+
+    /// The same, to stand inside a sentence: `Glue A to B (mortise and tenon)`.
+    pub fn said_lower(self) -> String {
+        match self {
+            Self::Dado => woodsketch_i18n::t!("joint-dado-lower"),
+            Self::Groove => woodsketch_i18n::t!("joint-groove-lower"),
+            Self::Rabbet => woodsketch_i18n::t!("joint-rabbet-lower"),
+            Self::Notch => woodsketch_i18n::t!("joint-notch-lower"),
+            Self::Mortise => woodsketch_i18n::t!("joint-mortise-lower"),
+            Self::HalfLap => woodsketch_i18n::t!("joint-half-lap-lower"),
+            Self::MortiseAndTenon => woodsketch_i18n::t!("joint-mortise-and-tenon-lower"),
+            Self::Dowels => woodsketch_i18n::t!("joint-dowels-lower"),
+            Self::BoxJoint => woodsketch_i18n::t!("joint-box-joint-lower"),
+            Self::Biscuits => woodsketch_i18n::t!("joint-biscuits-lower"),
+            Self::LooseTenons => woodsketch_i18n::t!("joint-loose-tenons-lower"),
+            Self::PocketScrews => woodsketch_i18n::t!("joint-pocket-screws-lower"),
+            Self::Dovetails => woodsketch_i18n::t!("joint-dovetails-lower"),
+            Self::Splines => woodsketch_i18n::t!("joint-spline-lower"),
+        }
+    }
+
     /// Whether the joint is a recess cut in one part that the other is simply made to fit: a shelf
     /// let into a dado grows to fill it rather than being cut for it, so it has no cut of its own
     /// to mark out. The rest cut both parts (a mortise and its tenon, pins and tails).

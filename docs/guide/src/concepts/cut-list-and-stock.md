@@ -102,6 +102,12 @@ before cutting anything rather than after.
   [reference face and edge](reference-face-and-edge.md), then the assemblies in glue-up order.
 - **Export** the geometry as OBJ or STL, or each part flattened as DXF or SVG for a CNC.
 
+Both printed sheets are written in the language the app is set to (**View > Language**), since
+they are the pages you carry to the bench. The sizes written on a joint are the exception: they
+are recorded when the joint is cut rather than when the sheet is printed, so they stay in
+English. From a script, `woodsketch-cli cutsheet drawing.woodsketch --language pt-PT -o
+sheet.html` asks for a language directly.
+
 ## Two habits worth having
 
 **Check the cut list early.** It is the fastest way to find out that a part isn't grouped, a

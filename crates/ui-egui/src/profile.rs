@@ -84,9 +84,9 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, part: InstanceId) {
 
     egui::Grid::new(("profile_grid", part)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
         ui.label(t!("profile-shape"));
-        egui::ComboBox::from_id_salt(("profile_shape", part)).selected_text(c.profile.name()).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt(("profile_shape", part)).selected_text(c.profile.said()).show_ui(ui, |ui| {
             for p in Profile::ALL {
-                ui.selectable_value(&mut c.profile, p, p.name());
+                ui.selectable_value(&mut c.profile, p, p.said());
             }
         });
         ui.end_row();
@@ -132,11 +132,11 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, part: InstanceId) {
     let edges =
         if c.along { Edges::Along { axis: longest, corners: c.corners } } else { Edges::AroundFace { axis: c.face.0, positive: c.face.1, sides: c.sides } };
     let message_id = egui::Id::new(("profile_message", part));
-    if ui.add_enabled(size.is_some(), egui::Button::new(t!("profile-rout", "profile" => c.profile.name().to_lowercase()))).clicked()
+    if ui.add_enabled(size.is_some(), egui::Button::new(t!("profile-rout", "profile" => c.profile.said_lower()))).clicked()
         && let Some(size) = size
     {
         let message = match doc.profile_edges(part, c.profile, size, edges) {
-            Ok(()) => t!("profile-routed", "size" => format_length(size), "profile" => c.profile.name().to_lowercase()),
+            Ok(()) => t!("profile-routed", "size" => format_length(size), "profile" => c.profile.said_lower()),
             Err(e) => e.to_string(),
         };
         ui.data_mut(|d| d.insert_temp(message_id, message));

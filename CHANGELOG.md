@@ -13,6 +13,12 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.22
+
+- **The shop sheets speak your language** - the cut sheet, the build sheets, the assembly pages and the wood movement check are written in the language the app is set to, so the pages you print and take to the bench read like the rest of the app
+- **Print the sheets in a language from the command line** - `woodsketch-cli cutsheet drawing.woodsketch --language pt-PT -o sheet.html`, for anyone writing shop paperwork from a script
+- **Joints, materials, profiles and how a board was sawn read in your language in the panels too** - the Joinery, Materials, Edge Profile and Entity Info panels were still naming these in English
+
 ## 0.2.21
 - **A build sheet says which way round it is drawn** - two sides drawn as their own parts share one page, and it now says which readings reverse for the other, so an assembly step about it no longer looks like it disagrees
 - **A reference image arrives the size it really is** - put a photo or a plan down by its two corners, or click one corner and type the width, instead of taking what you are given and scaling it afterwards

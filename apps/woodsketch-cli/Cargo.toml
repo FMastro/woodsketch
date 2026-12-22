@@ -8,6 +8,10 @@ rust-version.workspace = true
 
 [dependencies]
 woodsketch-doc.workspace = true
+# For `--language`: the shop sheets are the one thing here a person reads rather than a program,
+# so they can be written in one. Everything else stays English, which is what never calling
+# `set_language` leaves it at.
+woodsketch-i18n.workspace = true
 woodsketch-render.workspace = true
 woodsketch-view.workspace = true
 wgpu.workspace = true

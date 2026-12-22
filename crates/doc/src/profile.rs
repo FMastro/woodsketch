@@ -29,12 +29,33 @@ pub enum Profile {
 impl Profile {
     pub const ALL: [Self; 4] = [Self::Roundover, Self::Chamfer, Self::Cove, Self::Ogee];
 
+    /// What the profile is called where it is read as data rather than as words (the guide's
+    /// reference pages, a note to a program); `said` is it in the language the app is set to.
     pub fn name(self) -> &'static str {
         match self {
             Self::Roundover => "Roundover",
             Self::Chamfer => "Chamfer",
             Self::Cove => "Cove",
             Self::Ogee => "Ogee",
+        }
+    }
+
+    pub fn said(self) -> String {
+        match self {
+            Self::Roundover => woodsketch_i18n::t!("profile-roundover"),
+            Self::Chamfer => woodsketch_i18n::t!("profile-chamfer"),
+            Self::Cove => woodsketch_i18n::t!("profile-cove"),
+            Self::Ogee => woodsketch_i18n::t!("profile-ogee"),
+        }
+    }
+
+    /// The same, to stand inside a sentence: `Rout the edges: 1/4" roundover`.
+    pub fn said_lower(self) -> String {
+        match self {
+            Self::Roundover => woodsketch_i18n::t!("profile-roundover-lower"),
+            Self::Chamfer => woodsketch_i18n::t!("profile-chamfer-lower"),
+            Self::Cove => woodsketch_i18n::t!("profile-cove-lower"),
+            Self::Ogee => woodsketch_i18n::t!("profile-ogee-lower"),
         }
     }
 
@@ -98,7 +119,7 @@ impl ProfileRecord {
             Edges::AroundFace { sides, .. } => sides.iter().filter(|s| **s).count(),
             Edges::Along { corners, .. } => corners.iter().filter(|s| **s).count(),
         };
-        format!("{} {}, {count} edge{}", format_length(self.size), self.profile.name(), if count == 1 { "" } else { "s" })
+        woodsketch_i18n::t!("profile-describe", "size" => format_length(self.size), "profile" => self.profile.said(), "edges" => count)
     }
 }
 

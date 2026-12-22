@@ -111,6 +111,8 @@ pub enum MaterialKind {
 impl MaterialKind {
     pub const ALL: [Self; 5] = [Self::SolidWood, Self::SheetGood, Self::DimensionalLumber, Self::Hardware, Self::Other];
 
+    /// What the kind is called where it is read as data rather than as words: an export's header,
+    /// a note to a program, a test. `said` is the same list for anybody reading it.
     pub fn name(self) -> &'static str {
         match self {
             Self::SolidWood => "Solid wood",
@@ -118,6 +120,19 @@ impl MaterialKind {
             Self::DimensionalLumber => "Dimensional lumber",
             Self::Hardware => "Hardware",
             Self::Other => "Other",
+        }
+    }
+
+    /// What the kind is called on a sheet or in the window, in the language it is set to. The
+    /// kind is not the material's own name, which is data and stays as it was written; it is one
+    /// of five words this program chose, so there is a translation for it.
+    pub fn said(self) -> String {
+        match self {
+            Self::SolidWood => woodsketch_i18n::t!("material-kind-solid-wood"),
+            Self::SheetGood => woodsketch_i18n::t!("material-kind-sheet-good"),
+            Self::DimensionalLumber => woodsketch_i18n::t!("material-kind-lumber"),
+            Self::Hardware => woodsketch_i18n::t!("material-kind-hardware"),
+            Self::Other => woodsketch_i18n::t!("material-kind-other"),
         }
     }
 }

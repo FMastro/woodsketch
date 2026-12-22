@@ -33,11 +33,11 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 12 | Parts and boards | 11 | Small drawing conveniences |
 | 13 | Modeling tools | 119 | SketchUp parity for general modeling |
 | 14 | Groups, components and tags | 65 | Organizing bigger projects |
-| 15 | UI | 102 | Comfort and polish |
+| 15 | UI | 104 | Comfort and polish |
 | 16 | Rendering and performance | 66 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1390** | |
+| | **All** | **1392** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -575,30 +575,27 @@ Done: the rest of SketchUp's Camera menu -- Zoom Window, Previous and Next view,
    there is somewhere to put a translation that isn't the name itself: they are written into the
    drawing, matched to the library by name and named by recipes, so translating the stored name
    would be a file-format change. A display name beside the stored one is the shape of the work.
-2. [3] The printable cut sheet and build sheets (`doc::cutsheet`, `doc::buildsheet`) are still
-   English: their headings and step wording live in `doc`, which has no catalog yet. The pages
-   open in a browser, so they are the most shareable thing WoodSketch makes.
-3. [2] Eraser: erase a face by itself (select it and press Delete now).
-4. [3] Standard views: Back, Left, Bottom; a Parallel Projection toggle.
-5. [3] Units: centimeters, decimal inches, feet and inches.
-6. [2] Joint descriptions follow the units (they keep the ones they were made in). Units saved
+2. [2] Eraser: erase a face by itself (select it and press Delete now).
+3. [3] Standard views: Back, Left, Bottom; a Parallel Projection toggle.
+4. [3] Units: centimeters and decimal inches (inches, feet and inches, and millimeters now).
+5. [2] Joint descriptions follow the units (they keep the ones they were made in). Units saved
    with the drawing is 7.1.
-7. [3] Sky and ground colors of your own (light and dark presets now).
-8. [5] Eraser: Shift hides, Ctrl softens/smooths.
-9. [5] Right-click menu: Hide, Entity Info, Intersect Faces and per-tool menus.
-10. [5] Per-tool cursors (the system arrow now).
-11. [5] File dialogs that don't block the window (rfd's synchronous API).
-12. [8] Tab moves between widgets (focus never stays on buttons now, so shortcuts and
+6. [3] Sky and ground colors of your own (light and dark presets now).
+7. [5] Eraser: Shift hides, Ctrl softens/smooths.
+8. [5] Right-click menu: Hide, Entity Info, Intersect Faces and per-tool menus.
+9. [5] Per-tool cursors (the system arrow now).
+10. [5] File dialogs that don't block the window (rfd's synchronous API).
+11. [8] Tab moves between widgets (focus never stays on buttons now, so shortcuts and
     Space/Enter aren't swallowed).
-13. [21] Components, Styles and Scenes panels.
-14. [21] Movable, customizable toolbars; tray panels reordered and undocked.
-15. [3] Updating reopens the drawing only if it has a file: a never-saved drawing (or a `.skp`
+12. [21] Components, Styles and Scenes panels.
+13. [21] Movable, customizable toolbars; tray panels reordered and undocked.
+14. [3] Updating reopens the drawing only if it has a file: a never-saved drawing (or a `.skp`
     opened and not saved) isn't brought back after the restart (carry it over through autosave).
-16. [8] Our own toolbar icons, drawn for WoodSketch with the second color only where it matters
+15. [8] Our own toolbar icons, drawn for WoodSketch with the second color only where it matters
     (Move's arrows, a line's end points, as SketchUp's are): Phosphor's are two-toned by
     filling the whole shape now. Panel buttons and menus are still one color.
 
-17. [2] The Sizes panel writes a parametric component's numbers with `format_length`, and a
+16. [2] The Sizes panel writes a parametric component's numbers with `format_length`, and a
     parameter that is used as a count comes out as a length: three shelves read as `3"`, or
     `76.2 mm` in a millimeter drawing, and typing `3` back there is three millimeters. A recipe
     already knows the difference where the number is *used* (`recipe.rs`'s `joint` evaluates a
@@ -606,6 +603,11 @@ Done: the rest of SketchUp's Camera menu -- Zoom Window, Previous and Next view,
     which it is. Found while fixing the same fault in the Joinery panel (#43), where the fields
     are named and the kinds could simply be listed; this one needs the parameter to carry its
     kind, or the panel to read it from where the recipe spends it.
+17. [5] The sizes written on a joint (`Joint::detail`, the `1/4" deep` after a dado on a
+    build sheet) are still English wherever the sheets are read. They are written into the drawing
+    when the joint is cut rather than when the sheet is printed, so there is nothing to translate
+    at the point they are read: the work is to store what was cut and write the words at printing,
+    with a fall-back for every drawing that already holds a sentence.
 ## 16. Rendering and performance
 At 1500 boards (12,900 faces): hover 1-3 ms, click 9 ms, selection highlight 2 ms, an edit 14-17
 ms. A 729,000-face SketchUp deck: opens in 0.3 s, first frame 0.06 s, a frame after an edit 0.03 s.

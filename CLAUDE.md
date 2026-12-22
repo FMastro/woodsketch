@@ -273,9 +273,29 @@ that isn't built in, for tests and for a translator previewing their own file.
 - Sentences are whole messages, never built from fragments — no `format!("Hide {what}")`, no
   `" (copying)"` dropped into the middle, no `+ "s"` for a plural. Fluent plurals where the
   number changes the wording (`cutlist-needs-material`, `entity-loose`).
-- Left in English on purpose: `woodsketch-cli` and the MCP server (read by programs and agents),
-  and the names of materials, species and templates, which are data (written into the drawing,
-  matched to the library by name, named by recipes) and reach the catalog as placeables.
+- **`doc` speaks too, and only for the shop sheets.** The cut sheet, the build sheets, the
+  assembly pages and the movement check are printed and carried to the bench, so they are the one
+  thing WoodSketch makes that a person reads rather than a program; everything else `doc` writes
+  (an OBJ header, a CNC file's title, a note to an MCP client, a `MoveError`) is still English. A
+  program that never calls `set_language` stays at `BASE`, which is what keeps `woodsketch-cli`
+  and the MCP server English without a flag -- and `woodsketch-cli --language <tag>` is how you
+  ask for the sheets in one. **Where a name is both data and words, the data form keeps `name()`
+  and the words become `said()`**: `JointKind`, `MaterialKind`, `Profile` and `part::Cut` all
+  answer twice, because the glue-up order asks whether a joint is the `"Groove"` one, roundtrip
+  facts compare by those names and the guide's reference pages are generated from them, while the
+  same enum is printed on a page somebody reads. `said_lower()` is the second form where the word
+  stands inside a sentence, written as its own key rather than `.to_lowercase()`, since German
+  capitalises nouns. What is still English on a sheet is `Joint::detail` (`docs/BACKLOG.md`
+  15.2): the sizes are written into the drawing when the joint is cut, so translating them would
+  change the file.
+  `crates/doc/tests/the_sheets_speak.rs` is the guard, and it is `doc`'s half of
+  `nothing_on_screen_is_written_into_the_code`: it speaks a catalog where every key says its own
+  name, renders every sheet, and fails naming the lines that still carry English words. It is an
+  integration test because the language is global and `doc`'s unit tests run in parallel threads
+  asserting English.
+- Left in English on purpose: the rest of `woodsketch-cli` and the MCP server (read by programs
+  and agents), and the names of materials, species and templates, which are data (written into the
+  drawing, matched to the library by name, named by recipes) and reach the catalog as placeables.
   **Tool names are translated** (`tool-name-*`, asked for by `ToolId::name`, which returns a
   `String`): `ToolId` has no serde and never leaves the window, so they are text and nothing
   else. `docs/TRANSLATING.md` is the contributor-facing guide and says why for each.

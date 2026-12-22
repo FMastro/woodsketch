@@ -32,6 +32,10 @@ const USAGE: &str = "woodsketch-cli: WoodSketch from the command line.
   mcp                                           serve these as MCP tools on stdin/stdout
   guide                                         how to write a recipe (for agents)
 
+--language <tag>  write the sheets in a language: en-US (the default), pt-PT, ja-JP.
+                  The sheets are printed and taken to the bench, so they are the one thing here
+                  that is read by a person; everything else stays English for the program reading it.
+
 A <drawing> is a .woodsketch file, a recipe (.json), or a SketchUp 2021+ model (.skp).";
 
 fn main() {
@@ -63,6 +67,9 @@ struct Args<'a> {
     material: Option<&'a str>,
     /// `select`: everything that *doesn't* match, which is Invert Selection.
     invert: bool,
+    /// What language to write the shop sheets in. Unset is English, which is what a program
+    /// reading this output wants and what the MCP server is left at.
+    language: Option<&'a str>,
 }
 
 fn options(rest: &[String]) -> Result<Args<'_>, String> {
@@ -81,6 +88,7 @@ fn options(rest: &[String]) -> Result<Args<'_>, String> {
         tag: None,
         material: None,
         invert: false,
+        language: None,
     };
     let mut i = 0;
     while i < rest.len() {
@@ -123,6 +131,15 @@ fn options(rest: &[String]) -> Result<Args<'_>, String> {
             }
             "--material" => {
                 args.material = Some(value()?);
+                i += 1;
+            }
+            "--language" => {
+                let tag = value()?;
+                if !woodsketch_i18n::set_language(tag) {
+                    let known: Vec<&str> = woodsketch_i18n::languages().map(|(tag, _)| tag).collect();
+                    return Err(format!("--language: no catalog for {tag}. There is one for {}.", known.join(", ")));
+                }
+                args.language = Some(tag);
                 i += 1;
             }
             "--invert" => args.invert = true,

@@ -26,6 +26,8 @@ use std::fmt::Write;
 
 use glam::{DAffine3, DVec3};
 
+use woodsketch_i18n::t;
+
 use crate::cutlist::CutList;
 use crate::joinery::{Joint, JointKind, JointOp};
 use crate::{Container, DefinitionId, MaterialId, Scene};
@@ -54,7 +56,7 @@ pub struct Step {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JointAtStep {
     /// `Mortise and tenon`.
-    pub kind: &'static str,
+    pub kind: String,
     /// The sizes it was made with, as the drawing kept them: `1/4" deep`.
     pub detail: String,
     /// The part shaped to fit first, then the one it goes into.
@@ -124,7 +126,7 @@ impl Member {
 pub fn assemblies(scene: &Scene, list: &CutList) -> Vec<Assembly> {
     let mut out = Vec::new();
     let mut paged = BTreeSet::new();
-    walk(scene, list, &scene.root, "The whole piece", DAffine3::IDENTITY, None, (&mut out, &mut paged), 0);
+    walk(scene, list, &scene.root, &t!("assembly-whole-piece"), DAffine3::IDENTITY, None, (&mut out, &mut paged), 0);
     out
 }
 
@@ -471,12 +473,20 @@ fn joints_between(scene: &Scene, a: &Member, b: &Member) -> Vec<usize> {
         .collect()
 }
 
-/// The kinds of joint between two members, each once, for a step's wording.
-fn kinds_between(scene: &Scene, a: &Member, b: &Member) -> Vec<&'static str> {
-    let mut kinds: Vec<&'static str> = joints_between(scene, a, b).iter().filter_map(|&n| scene.joints.get(n)).map(|j| j.kind.name()).collect();
-    kinds.sort_unstable();
+/// The kinds of joint between two members, each once, for a step's wording. `None` is a butt
+/// joint, which is no `JointKind` because nobody made one: it is what two parts that merely touch
+/// are taken as. Kept as the joint rather than as its words, so the order can still ask whether
+/// one is a groove after the words have been translated.
+fn kinds_between(scene: &Scene, a: &Member, b: &Member) -> Vec<Option<JointKind>> {
+    let mut kinds: Vec<Option<JointKind>> = joints_between(scene, a, b).iter().filter_map(|&n| scene.joints.get(n)).map(|j| Some(j.kind)).collect();
+    kinds.sort_unstable_by_key(|k| k.map_or("", JointKind::name));
     kinds.dedup();
     kinds
+}
+
+/// The kinds of joint at a step, said inside its sentence: `(dado, groove)`.
+fn kinds_said(kinds: &[Option<JointKind>]) -> String {
+    kinds.iter().map(|k| k.map_or_else(|| t!("assembly-butt-joint"), JointKind::said_lower)).collect::<Vec<_>>().join(", ")
 }
 
 /// The joints a step makes: between what it puts in (`put`) and whatever that lands against,
@@ -509,9 +519,9 @@ fn joints_at(scene: &Scene, members: &[Member], done: &[bool], put: &[usize]) ->
 fn joint_at_step(scene: &Scene, members: &[Member], joint: &Joint) -> JointAtStep {
     let [shaped, recess] = cut_names(joint.kind);
     JointAtStep {
-        kind: joint.kind.name(),
+        kind: joint.kind.said(),
         detail: joint.detail.clone(),
-        parts: vec![cut_on(scene, members, joint, joint.cut, shaped, joint.kind.lets_in()), cut_on(scene, members, joint, joint.into, recess, false)],
+        parts: vec![cut_on(scene, members, joint, joint.cut, &shaped, joint.kind.lets_in()), cut_on(scene, members, joint, joint.into, &recess, false)],
     }
 }
 
@@ -519,7 +529,7 @@ fn joint_at_step(scene: &Scene, members: &[Member], joint: &Joint) -> JointAtSte
 /// where, read from the part's own sheet so the two say the same thing. `to_fit` is the part that
 /// is only made to size for the other's recess, which has nothing of its own to place.
 fn cut_on(scene: &Scene, members: &[Member], joint: &Joint, part: DefinitionId, cut: &str, to_fit: bool) -> CutOnPart {
-    let name = scene.definition(part).map_or_else(|| "another part".to_owned(), |d| d.name.clone());
+    let name = scene.definition(part).map_or_else(|| t!("assembly-another-part"), |d| d.name.clone());
     let (scale, label) = placed(members, part);
     let ops: Vec<JointOp> = joint.ops.iter().filter(|op| op.part == part).cloned().collect();
     let place = if to_fit { None } else { crate::buildsheet::cut_place(scene, part, scale, &ops) };
@@ -540,29 +550,30 @@ fn placed(members: &[Member], part: DefinitionId) -> (DVec3, Option<String>) {
 /// What a joint leaves in each of its two parts: in the one shaped to fit, then in the one it goes
 /// into. Where the first has nothing cut in it ([`JointKind::lets_in`]), the words say how it is
 /// made to fit instead, which is what its sheet says too.
-fn cut_names(kind: JointKind) -> [&'static str; 2] {
+fn cut_names(kind: JointKind) -> [String; 2] {
+    let fit = |what: &str| t!("cut-made-to-size", "recess" => what.to_owned());
     match kind {
-        JointKind::Dado => ["made to size for the dado", "dado"],
-        JointKind::Groove => ["made to size for the groove", "groove"],
-        JointKind::Rabbet => ["made to size for the rabbet", "rabbet"],
-        JointKind::Notch => ["made to size for the notch", "notch"],
-        JointKind::Mortise => ["made to size for the mortise", "mortise"],
-        JointKind::MortiseAndTenon => ["tenon", "mortise"],
-        JointKind::Dovetails => ["tails", "pins"],
-        JointKind::Dowels => ["dowel holes", "dowel holes"],
-        JointKind::Biscuits => ["biscuit slots", "biscuit slots"],
-        JointKind::LooseTenons => ["loose tenon mortise", "loose tenon mortise"],
-        JointKind::Splines => ["spline groove", "spline groove"],
-        JointKind::PocketScrews => ["pocket holes", "where the screws land"],
-        JointKind::BoxJoint => ["fingers", "fingers"],
-        JointKind::HalfLap => ["half lap", "half lap"],
+        JointKind::Dado => [fit(&t!("joint-dado-lower")), t!("joint-dado-lower")],
+        JointKind::Groove => [fit(&t!("joint-groove-lower")), t!("joint-groove-lower")],
+        JointKind::Rabbet => [fit(&t!("joint-rabbet-lower")), t!("joint-rabbet-lower")],
+        JointKind::Notch => [fit(&t!("joint-notch-lower")), t!("joint-notch-lower")],
+        JointKind::Mortise => [fit(&t!("joint-mortise-lower")), t!("joint-mortise-lower")],
+        JointKind::MortiseAndTenon => [t!("cut-tenon"), t!("joint-mortise-lower")],
+        JointKind::Dovetails => [t!("cut-tails"), t!("cut-pins")],
+        JointKind::Dowels => [t!("cut-dowel-holes"), t!("cut-dowel-holes")],
+        JointKind::Biscuits => [t!("cut-biscuit-slots"), t!("cut-biscuit-slots")],
+        JointKind::LooseTenons => [t!("cut-loose-tenon-mortise"), t!("cut-loose-tenon-mortise")],
+        JointKind::Splines => [t!("cut-spline-groove"), t!("cut-spline-groove")],
+        JointKind::PocketScrews => [t!("cut-pocket-holes"), t!("cut-where-screws-land")],
+        JointKind::BoxJoint => [t!("cut-fingers"), t!("cut-fingers")],
+        JointKind::HalfLap => [t!("joint-half-lap-lower"), t!("joint-half-lap-lower")],
     }
 }
 
 /// The steps, each with the members it puts in (none for a note or for hardware).
 fn steps(scene: &Scene, members: &[Member], loose: &BTreeMap<String, u32>) -> Vec<(String, Vec<usize>)> {
     let n = members.len();
-    let joined: Vec<Vec<(usize, Vec<&'static str>)>> = (0..n)
+    let joined: Vec<Joined> = (0..n)
         .map(|i| {
             (0..n)
                 .filter(|&j| j != i && !members[i].moves && !members[j].moves && touching(&members[i], &members[j]))
@@ -577,7 +588,7 @@ fn steps(scene: &Scene, members: &[Member], loose: &BTreeMap<String, u32>) -> Ve
     // still an order to put them together in (a wide solid top resting on them is still fastened
     // so it can move, below).
     let unjoined = joined.iter().all(|j| j.is_empty());
-    let joined: Vec<Vec<(usize, Vec<&'static str>)>> = if unjoined {
+    let joined: Vec<Joined> = if unjoined {
         // A top: wide, lying flat (thin up and down), on the other.
         let rests = |a: &Member, b: &Member| {
             let size = a.hi - a.lo;
@@ -588,7 +599,7 @@ fn steps(scene: &Scene, members: &[Member], loose: &BTreeMap<String, u32>) -> Ve
                 (0..n)
                     .filter(|&j| j != i && !members[i].moves && !members[j].moves && touching(&members[i], &members[j]))
                     .filter(|&j| contact(&members[i], &members[j]) > 1e-6 && !rests(&members[i], &members[j]) && !rests(&members[j], &members[i]))
-                    .map(|j| (j, vec!["butt joint"]))
+                    .map(|j| (j, vec![None]))
                     .collect()
             })
             .collect()
@@ -597,17 +608,13 @@ fn steps(scene: &Scene, members: &[Member], loose: &BTreeMap<String, u32>) -> Ve
     };
     // Panels held in grooves (a drawer bottom, a door panel): slid in without glue as the last part
     // around them goes on, not glued up.
-    let panel = |i: usize| joined[i].len() >= 2 && joined[i].iter().all(|(_, kinds)| kinds.iter().all(|k| *k == "Groove"));
+    let panel = |i: usize| joined[i].len() >= 2 && joined[i].iter().all(|(_, kinds)| kinds.iter().all(|k| *k == Some(JointKind::Groove)));
     let panels: Vec<(usize, Vec<usize>)> = (0..n).filter(|&i| panel(i)).map(|i| (i, joined[i].iter().map(|(j, _)| *j).collect())).collect();
-    let joined: Vec<Vec<(usize, Vec<&'static str>)>> =
-        (0..n).map(|i| if panel(i) { Vec::new() } else { joined[i].iter().filter(|(j, _)| !panel(*j)).cloned().collect() }).collect();
+    let joined: Vec<Joined> = (0..n).map(|i| if panel(i) { Vec::new() } else { joined[i].iter().filter(|(j, _)| !panel(*j)).cloned().collect() }).collect();
     let mut steps = Vec::new();
     let mut done = vec![false; n];
     if unjoined && joined.iter().any(|j| !j.is_empty()) {
-        steps.push((
-            "No joints are made here yet, so this takes the parts as butt-joined: make joints in the Joinery panel for a better order.".to_owned(),
-            Vec::new(),
-        ));
+        steps.push((t!("assembly-no-joints-yet"), Vec::new()));
     }
     // Frames first, as a table is glued up: rails that each join two posts (not joined to each
     // other), every post once; the longest such rails, each glued up with its two posts.
@@ -619,12 +626,12 @@ fn steps(scene: &Scene, members: &[Member], loose: &BTreeMap<String, u32>) -> Ve
             if same && k > 0 {
                 break;
             }
-            let posts: Vec<String> = joined[r].iter().map(|(p, kinds)| format!("{} ({})", members[*p].name, kinds.join(", ").to_lowercase())).collect();
-            let make = if same && rails.len() > 1 { format!(" Make {}.", rails.len()) } else { String::new() };
+            let posts: Vec<String> = joined[r].iter().map(|(p, kinds)| format!("{} ({})", members[*p].name, kinds_said(kinds))).collect();
+            let make = if same && rails.len() > 1 { format!(" {}", t!("assembly-make-n", "count" => rails.len())) } else { String::new() };
             // "Make 2": every frame goes in at this step.
             let frames: Vec<usize> = if same { rails.clone() } else { vec![r] };
             let put: Vec<usize> = frames.iter().flat_map(|&r| std::iter::once(r).chain(joined[r].iter().map(|(p, _)| *p))).collect();
-            steps.push((format!("Glue up a frame: {} between {}.{make}", members[r].name, both(&posts)), put));
+            steps.push((format!("{}{make}", t!("assembly-glue-frame", "rail" => members[r].name.as_str(), "posts" => both(&posts))), put));
         }
         for &r in &rails {
             done[r] = true;
@@ -633,7 +640,7 @@ fn steps(scene: &Scene, members: &[Member], loose: &BTreeMap<String, u32>) -> Ve
             }
         }
         if (0..n).any(|i| !done[i] && joined[i].iter().any(|(j, _)| done[*j])) {
-            steps.push(("Join the frames:".to_owned(), Vec::new()));
+            steps.push((t!("assembly-join-frames"), Vec::new()));
         }
     }
     // Then grow from the most-joined part, adding the part joined most to what's together.
@@ -641,8 +648,8 @@ fn steps(scene: &Scene, members: &[Member], loose: &BTreeMap<String, u32>) -> Ve
         if !done.iter().any(|d| *d) || !(0..n).any(|i| !done[i] && joined[i].iter().any(|(j, _)| done[*j])) {
             let Some(start) = (0..n).filter(|&i| !done[i] && !joined[i].is_empty()).max_by_key(|&i| joined[i].len()) else { break };
             done[start] = true;
-            let word = if done.iter().filter(|d| **d).count() == 1 { "Start with" } else { "Separately, start with" };
-            steps.push((format!("{word} {}.", members[start].name), vec![start]));
+            let key = if done.iter().filter(|d| **d).count() == 1 { "assembly-start-with" } else { "assembly-separately-start-with" };
+            steps.push((woodsketch_i18n::text_with(key, &[("part", woodsketch_i18n::Arg::from(members[start].name.as_str()))]), vec![start]));
         }
         loop {
             // Next, a part joined to what's together: the simplest first (fewest joins in all: shelves
@@ -661,20 +668,17 @@ fn steps(scene: &Scene, members: &[Member], loose: &BTreeMap<String, u32>) -> Ve
             for (p, around) in &panels {
                 if !done[*p] && around.contains(&i) && around.iter().filter(|j| !done[**j]).count() == 1 {
                     done[*p] = true;
-                    steps.push((format!("Slide {} into its grooves, without glue (it floats).", members[*p].name), vec![*p]));
+                    steps.push((t!("assembly-slide-panel", "part" => members[*p].name.as_str()), vec![*p]));
                 }
             }
             done[i] = true;
-            let to: Vec<String> = joined[i]
-                .iter()
-                .filter(|(j, _)| done[*j] && *j != i)
-                .map(|(j, kinds)| format!("{} ({})", members[*j].name, kinds.join(", ").to_lowercase()))
-                .collect();
+            let to: Vec<String> =
+                joined[i].iter().filter(|(j, _)| done[*j] && *j != i).map(|(j, kinds)| format!("{} ({})", members[*j].name, kinds_said(kinds))).collect();
             // Butt joints: where the screws go.
             let screws: Vec<String> =
-                joined[i].iter().filter(|(j, kinds)| done[*j] && kinds.contains(&"butt joint")).map(|(j, _)| butt(&members[i], &members[*j])).collect();
+                joined[i].iter().filter(|(j, kinds)| done[*j] && kinds.contains(&None)).map(|(j, _)| butt(&members[i], &members[*j])).collect();
             let screws = if screws.is_empty() { String::new() } else { format!(" {}", screws.join(" ")) };
-            steps.push((format!("Glue {} to {}.{screws}", members[i].name, both(&to)), vec![i]));
+            steps.push((format!("{}{screws}", t!("assembly-glue-to", "part" => members[i].name.as_str(), "to" => both(&to))), vec![i]));
         }
         if !(0..n).any(|i| !done[i] && !joined[i].is_empty()) {
             break;
@@ -683,7 +687,7 @@ fn steps(scene: &Scene, members: &[Member], loose: &BTreeMap<String, u32>) -> Ve
     // The same step twice in a row (both side aprons): once, said twice.
     steps = merge(std::mem::take(&mut steps));
     if steps.is_empty() && n > 0 {
-        steps.push(("Nothing here is joined yet: make its joints in the Joinery panel to get a glue-up order.".to_owned(), Vec::new()));
+        steps.push((t!("assembly-nothing-joined"), Vec::new()));
     }
     // Once the glue's dry: hardware on the glued-up parts (slides on a drawer box's sides).
     for (i, m) in members.iter().enumerate() {
@@ -707,27 +711,26 @@ fn steps(scene: &Scene, members: &[Member], loose: &BTreeMap<String, u32>) -> Ve
             continue;
         }
         done[i] = true;
-        let how = if m.wide_solid && on_top {
-            " with fasteners that let it move across its grain (tabletop buttons or figure-8s, or screws in slotted holes)"
-        } else {
-            ""
-        };
-        steps.push((format!("Fasten {} to {}{how}.", m.name, list(&against)), vec![i]));
+        let key = if m.wide_solid && on_top { "assembly-fasten-to-move" } else { "assembly-fasten" };
+        let step =
+            woodsketch_i18n::text_with(key, &[("part", woodsketch_i18n::Arg::from(m.name.as_str())), ("to", woodsketch_i18n::Arg::from(list(&against)))]);
+        steps.push((step, vec![i]));
         if !m.hardware.is_empty() {
             steps.push((mount(m), Vec::new()));
         }
     }
     for (i, m) in members.iter().enumerate().filter(|(_, m)| m.moves) {
-        let verb = if m.name.to_lowercase().contains("door") { "Hang" } else { "Fit" };
-        let on = if verb == "Hang" { "its hinges" } else { "its slides" };
+        let door = m.name.to_lowercase().contains("door");
+        let key = if door { "assembly-hang-door" } else { "assembly-fit-drawer" };
         let with = if m.hardware.is_empty() { String::new() } else { format!(": {}", pieces(&m.hardware)) };
-        steps.push((format!("{verb} {} on {on}{with}.", m.name), vec![i]));
+        let step = woodsketch_i18n::text_with(key, &[("part", woodsketch_i18n::Arg::from(m.name.as_str())), ("with", woodsketch_i18n::Arg::from(with))]);
+        steps.push((step, vec![i]));
     }
     // The same step twice in a row (both doors hung): once, said twice.
     steps = merge(std::mem::take(&mut steps));
     for (i, m) in members.iter().enumerate() {
         if !done[i] && !m.moves {
-            steps.push((format!("Place {} (it doesn't touch the rest).", m.name), vec![i]));
+            steps.push((t!("assembly-place-loose", "part" => m.name.as_str()), vec![i]));
             if !m.hardware.is_empty() {
                 steps.push((mount(m), Vec::new()));
             }
@@ -735,7 +738,7 @@ fn steps(scene: &Scene, members: &[Member], loose: &BTreeMap<String, u32>) -> Ve
     }
     // Hardware that touches nothing here.
     if !loose.is_empty() {
-        steps.push((format!("Install the hardware: {}.", pieces(loose)), Vec::new()));
+        steps.push((t!("assembly-install-hardware", "pieces" => pieces(loose)), Vec::new()));
     }
     steps
 }
@@ -750,12 +753,12 @@ fn butt(a: &Member, b: &Member) -> String {
     let size = |m: &Member| m.hi - m.lo;
     let thinnest = |m: &Member| (0..3).min_by(|&x, &y| size(m)[x].total_cmp(&size(m)[y])).unwrap_or(2);
     let longest = |m: &Member| (0..3).max_by(|&x, &y| size(m)[x].total_cmp(&size(m)[y])).unwrap_or(0);
-    let grain = |m: &Member| if longest(m) == axis { "end" } else { "edge" };
+    let grain = |m: &Member| if longest(m) == axis { t!("assembly-its-end") } else { t!("assembly-its-edge") };
     match (thinnest(a) == axis, thinnest(b) == axis) {
-        (true, true) => "Clamp them face to face while the glue sets.".to_owned(),
-        (true, false) => format!("Screw through {} into {}'s {} (or nail it).", a.name, b.name, grain(b)),
-        (false, true) => format!("Screw through {} into {}'s {} (or nail it).", b.name, a.name, grain(a)),
-        (false, false) => format!("Pocket-screw {} to {} from the hidden side.", a.name, b.name),
+        (true, true) => t!("assembly-clamp-faces"),
+        (true, false) => t!("assembly-screw-through", "through" => a.name.as_str(), "into" => b.name.as_str(), "side" => grain(b)),
+        (false, true) => t!("assembly-screw-through", "through" => b.name.as_str(), "into" => a.name.as_str(), "side" => grain(a)),
+        (false, false) => t!("assembly-pocket-screw", "part" => a.name.as_str(), "to" => b.name.as_str()),
     }
 }
 
@@ -771,7 +774,10 @@ fn merge(steps: Vec<(String, Vec<usize>)>) -> Vec<(String, Vec<usize>)> {
             _ => merged.push((step, 1, put)),
         }
     }
-    merged.into_iter().map(|(step, count, put)| (if count > 1 { format!("{step} Do this {count} times.") } else { step }, put)).collect()
+    merged
+        .into_iter()
+        .map(|(step, count, put)| (if count > 1 { format!("{step} {}", t!("assembly-do-n-times", "count" => count)) } else { step }, put))
+        .collect()
 }
 
 /// `Mount 2 × Bar pull, 5" on E (Drawer front).`; hardware on several parts names them all: `Mount
@@ -789,7 +795,7 @@ fn mount(m: &Member) -> String {
             None => by_place.push((on, BTreeMap::from([(piece.clone(), *count)]))),
         }
     }
-    by_place.iter().map(|(on, hardware)| format!("Mount {} on {on}.", pieces(hardware))).collect::<Vec<_>>().join(" ")
+    by_place.iter().map(|(on, hardware)| t!("assembly-mount", "pieces" => pieces(hardware), "on" => on.as_str())).collect::<Vec<_>>().join(" ")
 }
 
 /// `2 × Concealed hinge (35 mm cup) and 1 × Knob`.
@@ -799,7 +805,11 @@ fn pieces(hardware: &BTreeMap<String, u32>) -> String {
 
 /// Rails for frames: members joined to exactly two others that aren't joined to each other, all
 /// alike (one name), between them using every post once, at least two posts; the longest such.
-fn frames(members: &[Member], joined: &[Vec<(usize, Vec<&'static str>)>]) -> Option<Vec<usize>> {
+/// Which other members a member is joined to, and with what: `None` for a butt joint, there
+/// being no joint in the drawing to name.
+type Joined = Vec<(usize, Vec<Option<JointKind>>)>;
+
+fn frames(members: &[Member], joined: &[Joined]) -> Option<Vec<usize>> {
     let n = members.len();
     let length = |i: usize| (members[i].hi - members[i].lo).max_element();
     let is_rail = |i: usize| {
@@ -840,7 +850,7 @@ fn counted(names: &[String]) -> Vec<String> {
 /// Like [`list`], with two of the same said as `both`: `both A (Leg) (mortise and tenon)`.
 fn both(items: &[String]) -> String {
     match items {
-        [a, b] if a == b => format!("both {a}"),
+        [a, b] if a == b => t!("assembly-both", "what" => a.as_str()),
         _ => list(&counted(items)),
     }
 }
@@ -850,7 +860,7 @@ fn list(items: &[String]) -> String {
     match items {
         [] => String::new(),
         [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [rest @ .., last] => t!("assembly-and", "rest" => rest.join(", "), "last" => last.as_str()),
     }
 }
 
@@ -1313,7 +1323,7 @@ mod tests {
         let joints = at_steps(all.last().expect("the case"));
         assert_eq!(joints.len(), 1, "one joint, at the step that makes it: {joints:#?}");
         let joint = joints[0];
-        assert_eq!((joint.kind, joint.detail.as_str()), ("Dado", "1/4\" deep"));
+        assert_eq!((joint.kind.as_str(), joint.detail.as_str()), ("Dado", "1/4\" deep"));
         // The shelf is sized for the dado, so it has nothing of its own to mark out.
         let [fits, cut] = [&joint.parts[0], &joint.parts[1]];
         assert_eq!((fits.part.as_str(), fits.cut.as_str(), &fits.place), ("Shelf", "made to size for the dado", &None));
@@ -1427,7 +1437,7 @@ mod tests {
         c.fills[2] = Fill::Drawer;
         doc.add_template(&Template::Cabinet(c), Some(cherry)).unwrap();
         let list = crate::cutlist::cut_list(doc.scene());
-        let mut kinds: Vec<&str> = Vec::new();
+        let mut kinds: Vec<String> = Vec::new();
         for assembly in assemblies(doc.scene(), &list) {
             for joint in assembly.steps.iter().flat_map(|s| &s.joints) {
                 assert_eq!(joint.parts.len(), 2, "both sides of {}: {joint:#?}", joint.kind);
@@ -1438,11 +1448,12 @@ mod tests {
                     assert!(part.place.is_some() || part.cut.starts_with("made to size for"), "{}: {part:#?}", joint.kind);
                     assert!(!part.part.is_empty() && !part.cut.is_empty(), "{part:#?}");
                 }
-                kinds.push(joint.kind);
+                kinds.push(joint.kind.clone());
             }
         }
         kinds.sort_unstable();
         kinds.dedup();
+        let kinds: Vec<&str> = kinds.iter().map(String::as_str).collect();
         assert!(kinds.contains(&"Dado") && kinds.contains(&"Rabbet") && kinds.contains(&"Dovetails"), "{kinds:?}");
         // A shelf's dado, measured off the model: a third of the way up a 34" side, 3/4" long for
         // the shelf's thickness, across the full width, 1/4" deep. Which face it is cut in is the

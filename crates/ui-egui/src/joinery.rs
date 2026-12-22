@@ -124,12 +124,8 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, Instance
     let joints = doc.joints_here(a, b);
     if joints.is_empty() {
         let other = doc.container().instance(b).map(|i| i.definition);
-        let elsewhere: Vec<String> = doc
-            .joint_list(a)
-            .into_iter()
-            .filter(|(_, j, _)| Some(j.cut) == other || Some(j.into) == other)
-            .map(|(_, j, _)| j.kind.name().to_lowercase())
-            .collect();
+        let elsewhere: Vec<String> =
+            doc.joint_list(a).into_iter().filter(|(_, j, _)| Some(j.cut) == other || Some(j.into) == other).map(|(_, j, _)| j.kind.said_lower()).collect();
         if !elsewhere.is_empty() {
             ui.weak(t!("joinery-elsewhere", "joints" => elsewhere.join(", ")));
         }
@@ -140,7 +136,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, Instance
         let mut remove = None;
         for (index, joint, _) in &joints {
             ui.horizontal_wrapped(|ui| {
-                ui.label(format!("{} {}, {}", egui_phosphor::regular::CHECK, joint.kind.name(), joint.detail));
+                ui.label(format!("{} {}, {}", egui_phosphor::regular::CHECK, joint.kind.said(), joint.detail));
                 if ui.small_button(t!("joinery-change")).on_hover_text(t!("joinery-change-hint")).clicked() {
                     change = Some((*index, joint.kind, joint.sizes.clone()));
                 }
@@ -520,7 +516,7 @@ pub fn part_joints(ui: &mut egui::Ui, doc: &mut Document, part: InstanceId) {
         ui.horizontal_wrapped(|ui| {
             ui.weak(format!(
                 "  {}",
-                t!("joinery-row", "kind" => joint.kind.name(), "other" => other.as_str(), "at" => at.as_str(), "detail" => joint.detail.as_str())
+                t!("joinery-row", "kind" => joint.kind.said(), "other" => other.as_str(), "at" => at.as_str(), "detail" => joint.detail.as_str())
             ));
             if ui.small_button(t!("joinery-remove")).on_hover_text(t!("joinery-remove-hint")).clicked() {
                 remove = Some(index);
@@ -557,7 +553,7 @@ fn angled(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, InstanceId
     let mut change = None;
     for (index, joint, _) in &joints {
         ui.horizontal_wrapped(|ui| {
-            ui.label(format!("{} {}, {}", egui_phosphor::regular::CHECK, joint.kind.name(), joint.detail));
+            ui.label(format!("{} {}, {}", egui_phosphor::regular::CHECK, joint.kind.said(), joint.detail));
             if ui.small_button(t!("joinery-change")).on_hover_text(t!("joinery-change-hint")).clicked() {
                 change = Some((*index, joint.sizes.clone()));
             }

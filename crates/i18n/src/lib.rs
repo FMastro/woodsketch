@@ -410,6 +410,27 @@ mod tests {
         assert!(!keys_in(english.source).is_empty(), "the English catalog says nothing");
     }
 
+    /// A key written twice in one catalog is not an error anywhere: Fluent keeps the first and
+    /// drops the second without a word, so the new line simply never speaks and whatever asks for
+    /// it gets the old one's text. That happened the day `doc` started asking for keys of its
+    /// own, and a sentence about wood movement came out as a panel heading.
+    #[test]
+    fn no_catalog_says_the_same_key_twice() {
+        for catalog in CATALOGS {
+            let resource = match FluentResource::try_new(catalog.source.to_owned()) {
+                Ok(resource) | Err((resource, _)) => resource,
+            };
+            let mut seen: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+            for entry in resource.entries() {
+                if let fluent_syntax::ast::Entry::Message(message) = entry {
+                    *seen.entry(message.id.name).or_default() += 1;
+                }
+            }
+            let twice: Vec<&str> = seen.into_iter().filter(|(_, n)| *n > 1).map(|(key, _)| key).collect();
+            assert!(twice.is_empty(), "{} defines {} twice, so only the first is ever said", catalog.tag, twice.join(", "));
+        }
+    }
+
     #[test]
     fn every_catalog_parses_and_is_named_in_itself() {
         for catalog in CATALOGS {

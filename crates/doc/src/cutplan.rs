@@ -17,6 +17,7 @@
 //! using the least stock wins. These are good heuristics, not guaranteed optima.
 
 use serde::{Deserialize, Serialize};
+use woodsketch_i18n::t;
 
 use crate::cutlist::{MaterialParts, Part};
 use crate::units::format_length;
@@ -110,8 +111,8 @@ pub fn match_stock(part: &Part, kind: MaterialKind, standard: &Standard) -> Resu
             .iter()
             .copied()
             .find(|t| (t - part.thickness).abs() <= THICKNESS_MATCH)
-            .map(|t| StockMatch { name: format!("{} sheet", format_length(t)), thickness: t, width: None })
-            .ok_or_else(|| format!("{} thick isn't a standard thickness ({})", format_length(part.thickness), list(&standard.thicknesses))),
+            .map(|t| StockMatch { name: t!("stock-sheet", "size" => format_length(t)), thickness: t, width: None })
+            .ok_or_else(|| t!("stock-not-a-thickness", "thickness" => format_length(part.thickness), "list" => list(&standard.thicknesses))),
         // Planed down from the thinnest stock at least as thick.
         MaterialKind::SolidWood => standard
             .thicknesses
@@ -119,8 +120,8 @@ pub fn match_stock(part: &Part, kind: MaterialKind, standard: &Standard) -> Resu
             .copied()
             .filter(|t| *t >= part.thickness - THICKNESS_MATCH)
             .reduce(f64::min)
-            .map(|t| StockMatch { name: format!("{} board", format_length(t)), thickness: t, width: None })
-            .ok_or_else(|| format!("{} thick: thicker than any standard stock", format_length(part.thickness))),
+            .map(|t| StockMatch { name: t!("stock-board", "size" => format_length(t)), thickness: t, width: None })
+            .ok_or_else(|| t!("stock-too-thick", "thickness" => format_length(part.thickness))),
         // The smallest section the part's cross-section fits in, either way round.
         MaterialKind::DimensionalLumber => standard
             .sections
@@ -132,8 +133,8 @@ pub fn match_stock(part: &Part, kind: MaterialKind, standard: &Standard) -> Resu
             })
             .min_by(|a, b| (a.0 * a.1).total_cmp(&(b.0 * b.1)))
             .map(|(t, w)| StockMatch { name: section_name(t, w), thickness: t, width: Some(w) })
-            .ok_or_else(|| format!("{} x {} is bigger than any standard section", format_length(part.thickness), format_length(part.width))),
-        MaterialKind::Hardware | MaterialKind::Other => Err("not cut from stock".into()),
+            .ok_or_else(|| t!("stock-no-section", "thickness" => format_length(part.thickness), "width" => format_length(part.width))),
+        MaterialKind::Hardware | MaterialKind::Other => Err(t!("stock-not-cut")),
     }
 }
 
@@ -318,12 +319,12 @@ fn plan_sheets(pieces: Vec<Piece>, stock: &StockMatch, standard: &Standard, grai
         .sheets
         .iter()
         .map(|&(length, width)| {
-            let name = format!("Sheet {} x {} x {thickness}", format_length(length), format_length(width));
+            let name = t!("stock-a-sheet", "length" => format_length(length), "width" => format_length(width), "thickness" => thickness.as_str());
             pack_2d(pieces.clone(), &[(length, width, name)], !grained, kerf)
         })
         // Everything placed first, then the least stock.
         .min_by(|a, b| a.unplaced.len().cmp(&b.unplaced.len()).then(area(a).total_cmp(&area(b))))
-        .unwrap_or_else(|| Plan { unplaced: pieces.into_iter().map(|p| (p.label, "the material lists no sheet sizes".into())).collect(), ..Plan::default() })
+        .unwrap_or_else(|| Plan { unplaced: pieces.into_iter().map(|p| (p.label, t!("stock-no-sheet-sizes"))).collect(), ..Plan::default() })
 }
 
 /// Solid wood of one thickness: boards wide and long enough for the biggest part.
@@ -332,9 +333,9 @@ fn plan_boards(pieces: Vec<Piece>, stock: &StockMatch, standard: &Standard, kerf
     let widest = pieces.iter().map(|p| p.width).fold(0.0, f64::max);
     let longest = pieces.iter().map(|p| p.length).fold(0.0, f64::max);
     let Some(width) = smallest_at_least(&standard.widths, widest).or_else(|| standard.widths.iter().copied().reduce(f64::max)) else {
-        return Plan { unplaced: pieces.into_iter().map(|p| (p.label, "the material lists no board widths".into())).collect(), ..Plan::default() };
+        return Plan { unplaced: pieces.into_iter().map(|p| (p.label, t!("stock-no-board-widths"))).collect(), ..Plan::default() };
     };
-    let name = |l: f64| format!("Board {thickness} x {} x {}", format_length(width), format_length(l));
+    let name = |l: f64| t!("stock-a-board", "thickness" => thickness.as_str(), "width" => format_length(width), "length" => format_length(l));
     let mut sizes: Vec<(f64, f64, String)> = standard.lengths.iter().filter(|&&l| l >= longest).map(|&l| (l, width, name(l))).collect();
     if sizes.is_empty() {
         let l = standard.lengths.iter().copied().fold(0.0, f64::max);
@@ -344,7 +345,7 @@ fn plan_boards(pieces: Vec<Piece>, stock: &StockMatch, standard: &Standard, kerf
     let mut plan = pack_2d(pieces, &sizes, false, kerf);
     for (label, reason) in &mut plan.unplaced {
         if wide.contains(label) {
-            *reason = "wider than the widest board: use wider stock or glue up a panel".into();
+            *reason = t!("stock-too-wide");
         }
     }
     plan
@@ -387,7 +388,7 @@ fn pack_1d(pieces: Vec<Piece>, lengths: &[f64], width: f64, section: &str, kerf:
             .collect();
         plan.stocks.push(Stock { description: format!("{section} x {}", format_length(length)), length, width, placements });
     }
-    plan.unplaced.extend(too_long.into_iter().map(|p| (p.label, "longer than the longest stock".to_owned())));
+    plan.unplaced.extend(too_long.into_iter().map(|p| (p.label, t!("stock-too-long"))));
     plan
 }
 
@@ -518,7 +519,7 @@ fn pack_2d(pieces: Vec<Piece>, sizes: &[(f64, f64, String)], can_rotate: bool, k
         let (length, width, description) = sizes[bin.size].clone();
         plan.stocks.push(Stock { description, length, width, placements: bin.placements });
     }
-    plan.unplaced = too_big.into_iter().map(|p| (p.label, "bigger than the stock".to_owned())).collect();
+    plan.unplaced = too_big.into_iter().map(|p| (p.label, t!("stock-too-big"))).collect();
     plan
 }
 

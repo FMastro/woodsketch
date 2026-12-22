@@ -4,6 +4,8 @@
 
 use std::fmt::Write;
 
+use woodsketch_i18n::t;
+
 use crate::cutlist::CutList;
 use crate::cutplan::Plan;
 use crate::units::format_length;
@@ -20,7 +22,7 @@ pub fn to_html(scene: &Scene, list: &CutList, plans: &[Option<Plan>], title: &st
     let _ = write!(
         html,
         r#"<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>{title}</title>
+<html lang="{lang}"><head><meta charset="utf-8"><title>{title}</title>
 <style>
 body {{ font: 13px/1.4 system-ui, sans-serif; color: #222; margin: 24px; }}
 h1 {{ font-size: 20px; margin: 0 0 4px; }}
@@ -38,28 +40,36 @@ svg text {{ font: 11px system-ui, sans-serif; }}
 @media print {{ .material {{ page-break-after: always; }} .noprint {{ display: none; }} body {{ margin: 0; }} }}
 </style></head><body>
 <h1>{title}</h1>
-<p class="meta noprint"><button onclick="window.print()">Print</button> Each material prints on its own page. Lengths in inches.</p>
+<p class="meta noprint"><button onclick="window.print()">{print}</button> {each_page}</p>
 "#,
-        title = esc(title)
+        lang = esc(&woodsketch_i18n::language()),
+        title = esc(title),
+        print = esc(&t!("sheet-print")),
+        each_page = esc(&t!("cutsheet-each-material-a-page"))
     );
     if list.materials.is_empty() {
-        html.push_str("<p>No parts yet. Each group or component is a part.</p>");
+        let _ = write!(html, "<p>{}</p>", esc(&t!("sheet-no-parts")));
     }
     for (material, plan) in list.materials.iter().zip(plans) {
         let color = material.material.and_then(|m| scene.material(m)).map_or([230, 230, 225], |m| m.color);
-        let kind = material.kind.map_or("no material", MaterialKind::name);
+        let kind = material.kind.map_or_else(|| t!("cutsheet-no-material"), MaterialKind::said);
         let _ = write!(
             html,
             r#"<section class="material"><h2><span class="swatch" style="background:rgb({},{},{})"></span>{}</h2>
-<div class="meta">{} · {} parts</div>
-<table><tr><th></th><th>Name</th><th>Qty</th><th>Length</th><th>Width</th><th>Thickness</th></tr>
+<div class="meta">{} · {}</div>
+<table><tr><th></th><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr>
 "#,
             color[0],
             color[1],
             color[2],
             esc(&material.name),
-            kind,
-            material.part_count()
+            esc(&kind),
+            esc(&t!("cutsheet-part-count", "count" => material.part_count())),
+            esc(&t!("sheet-name")),
+            esc(&t!("sheet-qty")),
+            esc(&t!("sheet-length")),
+            esc(&t!("sheet-width")),
+            esc(&t!("sheet-thickness"))
         );
         for part in &material.parts {
             let _ = writeln!(
@@ -76,17 +86,18 @@ svg text {{ font: 11px system-ui, sans-serif; }}
         html.push_str("</table>\n");
         if let Some(plan) = plan {
             let buy: Vec<String> = plan.shopping_list().into_iter().map(|(what, n)| format!("{n} × {}", esc(&what))).collect();
-            let _ = writeln!(html, "<p><b>Buy:</b> {} <span class=\"meta\">({:.0}% used)</span></p>", buy.join(", "), plan.yield_fraction() * 100.0);
+            let used = t!("cutsheet-used", "percent" => format!("{:.0}", plan.yield_fraction() * 100.0));
+            let _ = writeln!(html, "<p><b>{}</b> {} <span class=\"meta\">({})</span></p>", esc(&t!("cutsheet-buy")), buy.join(", "), esc(&used));
             for (label, reason) in &plan.unplaced {
-                let _ = writeln!(html, "<p class=\"warn\">Part {}: {}</p>", esc(label), esc(reason));
+                let _ = writeln!(html, "<p class=\"warn\">{}</p>", esc(&t!("cutsheet-unplaced", "label" => label.as_str(), "why" => reason.as_str())));
             }
             for (i, stock) in plan.stocks.iter().enumerate() {
                 let _ = writeln!(
                     html,
-                    "<div class=\"stock\">{}. {} · {:.0}% used<br>{}</div>",
+                    "<div class=\"stock\">{}. {} · {}<br>{}</div>",
                     i + 1,
                     esc(&stock.description),
-                    stock.used() * 100.0,
+                    esc(&t!("cutsheet-used", "percent" => format!("{:.0}", stock.used() * 100.0))),
                     stock_svg(stock, color)
                 );
             }
@@ -96,7 +107,13 @@ svg text {{ font: 11px system-ui, sans-serif; }}
     // Everything besides wood.
     let hardware = list.hardware(scene);
     if !hardware.is_empty() {
-        html.push_str("<section class=\"material\"><h2>Hardware</h2><table><tr><th>Piece</th><th>Qty</th></tr>\n");
+        let _ = write!(
+            html,
+            "<section class=\"material\"><h2>{}</h2><table><tr><th>{}</th><th>{}</th></tr>",
+            esc(&t!("cutsheet-hardware")),
+            esc(&t!("cutsheet-piece")),
+            esc(&t!("sheet-qty"))
+        );
         for (piece, count) in hardware {
             let _ = writeln!(html, "<tr><td>{}</td><td class=\"num\">{count}</td></tr>", esc(&piece));
         }

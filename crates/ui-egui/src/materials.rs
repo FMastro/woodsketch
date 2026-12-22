@@ -133,7 +133,7 @@ impl MaterialsPanel {
             let active = tools.active_material == Some(id);
             let response = ui
                 .selectable_label(active, &material.name)
-                .on_hover_text(t!("materials-paint-hint", "kind" => material.kind.name(), "pencil" => ph::PENCIL_SIMPLE));
+                .on_hover_text(t!("materials-paint-hint", "kind" => material.kind.said(), "pencil" => ph::PENCIL_SIMPLE));
             // SketchUp's own Materials panel selects from this same right-click, and the Tags
             // panel beside this one selects a tag's things from its row, so this is where a hand
             // already goes. Shift gathers, exactly as it does there.
@@ -187,7 +187,7 @@ fn add_menu(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) -> Option<
     ui.separator();
     ui.menu_button(t!("materials-new-blank"), |ui| {
         for kind in MaterialKind::ALL {
-            if ui.button(kind.name()).clicked() {
+            if ui.button(kind.said()).clicked() {
                 added = Some(doc.add_material(kind));
             }
         }
@@ -265,9 +265,9 @@ fn editor(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools, id: Material
             ui.end_row();
 
             ui.label(t!("materials-type"));
-            egui::ComboBox::from_id_salt(("material_kind", id)).selected_text(material.kind.name()).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt(("material_kind", id)).selected_text(material.kind.said()).show_ui(ui, |ui| {
                 for kind in MaterialKind::ALL {
-                    if ui.selectable_label(material.kind == kind, kind.name()).clicked() && kind != material.kind {
+                    if ui.selectable_label(material.kind == kind, kind.said()).clicked() && kind != material.kind {
                         // A different type comes in different stock: start from its standards.
                         doc.edit_material(id, |m| {
                             m.kind = kind;

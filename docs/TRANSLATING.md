@@ -119,6 +119,15 @@ If you don't have Rust, open the pull request anyway and CI will run both for yo
 
 - **The command line tool and the MCP server** (`woodsketch-cli`) stay in English. They are read
   by programs and by people working with AI assistants, and English is the lingua franca there.
+
+  **The shop sheets are** translated, wherever they are printed from. The cut sheet, the build
+  sheets, the assembly pages and the wood movement check are carried to the bench and read by a
+  person, so `woodsketch-cli cutsheet drawing.woodsketch --language pt-PT -o sheet.html` writes
+  them in yours.
+- **The sizes written on a joint** -- the `1/4" deep` in brackets after a dado -- are still in
+  English on a sheet. They are written into the drawing when the joint is cut rather than when the
+  sheet is printed, so there is nothing to translate at the point you read them. It is a known
+  gap, not a decision.
 - **Material and species names** — Cherry, Baltic Birch Ply, 2x4 — are not translated. Some are
   closer to product names than words, and getting them right needs someone who buys timber in
   that language, not just someone who speaks it. Where one appears inside a sentence you are

@@ -105,11 +105,30 @@ impl Cut {
         if self == Self::Unknown { Self::FlatSawn } else { self }
     }
 
+    /// What the cut is called where it is read as data rather than as words; `said` is it in the
+    /// language the app is set to.
     pub fn name(self) -> &'static str {
         match self {
             Self::Unknown => "Not sure",
             Self::FlatSawn => "Flat-sawn",
             Self::QuarterSawn => "Quartersawn",
+        }
+    }
+
+    pub fn said(self) -> String {
+        match self {
+            Self::Unknown => woodsketch_i18n::t!("cut-not-sure"),
+            Self::FlatSawn => woodsketch_i18n::t!("cut-flat-sawn"),
+            Self::QuarterSawn => woodsketch_i18n::t!("cut-quartersawn"),
+        }
+    }
+
+    /// The same, to stand inside a sentence: `Along the length, flat-sawn`.
+    pub fn said_lower(self) -> String {
+        match self {
+            Self::Unknown => woodsketch_i18n::t!("cut-not-sure-lower"),
+            Self::FlatSawn => woodsketch_i18n::t!("cut-flat-sawn-lower"),
+            Self::QuarterSawn => woodsketch_i18n::t!("cut-quartersawn-lower"),
         }
     }
 }

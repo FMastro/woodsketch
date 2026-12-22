@@ -219,14 +219,14 @@ pub(crate) fn reference_value(ui: &mut egui::Ui, doc: &mut Document, tools: &mut
 pub(crate) fn cut_row(ui: &mut egui::Ui, doc: &mut Document, instance: InstanceId, facts: &Facts) {
     ui.label(t!("part-cut"));
     let mut picked = None;
-    egui::ComboBox::from_id_salt(("part_cut", instance)).selected_text(facts.info.cut.name()).show_ui(ui, |ui| {
+    egui::ComboBox::from_id_salt(("part_cut", instance)).selected_text(facts.info.cut.said()).show_ui(ui, |ui| {
         for cut in Cut::ALL {
             let hint = match cut {
                 Cut::Unknown => t!("part-cut-unknown-hint"),
                 Cut::FlatSawn => t!("part-cut-flat-hint"),
                 Cut::QuarterSawn => t!("part-cut-quarter-hint"),
             };
-            if ui.selectable_label(facts.info.cut == cut, cut.name()).on_hover_text(hint).clicked() {
+            if ui.selectable_label(facts.info.cut == cut, cut.said()).on_hover_text(hint).clicked() {
                 picked = Some(cut);
             }
         }

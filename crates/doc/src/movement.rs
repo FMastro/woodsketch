@@ -12,6 +12,7 @@
 
 use glam::{DAffine3, DVec3};
 use serde::{Deserialize, Serialize};
+use woodsketch_i18n::t;
 
 use crate::units::format_length;
 use crate::{Container, MaterialId, MaterialKind, Scene};
@@ -98,29 +99,61 @@ pub struct Conflict {
     pub span: f64,
     /// How much the moving part moves over that stretch, inches.
     pub movement: f64,
-    pub why: &'static str,
+    pub why: Why,
     /// How many parts hold it (named together in `fixed`).
     pub holders: usize,
 }
 
-/// A reason said of several parts.
-fn plural(why: &str) -> &str {
-    match why {
-        "is a stable sheet or other material that won't move with it" => "are stable sheets or other material that won't move with it",
-        "runs the other way and won't move with it" => "run the other way and won't move with it",
-        other => other,
+/// Why the part it meets won't move with it. A reason rather than a sentence, because how many
+/// parts hold it changes the wording, and in another language it can change more than the verb.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// Plywood, metal, glass: it doesn't move at all.
+    Stable,
+    /// Wood, with its grain running across this part's.
+    OtherWay,
+    /// Wood that simply doesn't move the way this part needs it to.
+    WontMove,
+}
+
+impl Why {
+    /// Said of the `holders` parts holding it.
+    pub fn said(self, holders: usize) -> String {
+        match self {
+            Self::Stable => t!("movement-why-stable", "holders" => holders),
+            Self::OtherWay => t!("movement-why-other-way", "holders" => holders),
+            Self::WontMove => t!("movement-why-wont-move", "holders" => holders),
+        }
+    }
+}
+
+/// How a part that would otherwise be held is left free to move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Freedom {
+    /// Let into a groove and not glued in it: a panel in a frame, a drawer bottom.
+    Floats,
+    /// Slotted holes, buttons, figure-8s: fastened so it can still move.
+    Fastened,
+}
+
+impl Freedom {
+    pub fn said(self) -> String {
+        match self {
+            Self::Floats => t!("movement-floats"),
+            Self::Fastened => t!("movement-fastened"),
+        }
     }
 }
 
 impl Conflict {
     pub fn describe(&self) -> String {
-        format!(
-            "{} moves about {} across its grain over the {} where it meets {}, which {}. Don't glue or screw that whole stretch: glue only the middle, or use slotted holes, buttons or a floating fit.",
-            self.moving,
-            format_length(self.movement),
-            format_length(self.span),
-            self.fixed,
-            if self.holders > 1 { plural(self.why) } else { self.why }
+        t!(
+            "movement-conflict",
+            "moving" => self.moving.as_str(),
+            "movement" => format_length(self.movement),
+            "span" => format_length(self.span),
+            "fixed" => self.fixed.as_str(),
+            "why" => self.why.said(self.holders),
         )
     }
 }
@@ -132,13 +165,19 @@ pub struct Allowed {
     pub moving: String,
     pub held_by: String,
     pub movement: f64,
-    /// How it's free: `floats in its groove`.
-    pub how: &'static str,
+    /// How it's free to move.
+    pub how: Freedom,
 }
 
 impl Allowed {
     pub fn describe(&self) -> String {
-        format!("{} moves about {} where it meets {}; it {}.", self.moving, format_length(self.movement), self.held_by, self.how)
+        t!(
+            "movement-free",
+            "moving" => self.moving.as_str(),
+            "movement" => format_length(self.movement),
+            "held" => self.held_by.as_str(),
+            "how" => self.how.said(),
+        )
     }
 }
 
@@ -323,9 +362,9 @@ pub fn check(scene: &Scene, swing: f64) -> Report {
             let why = if coefficient(scene, b.material, b.cut).is_some()
                 || b.material.and_then(|m| scene.material(m)).is_some_and(|m| m.kind == MaterialKind::DimensionalLumber || m.kind == MaterialKind::SolidWood)
             {
-                if b.grain == d { "runs the other way and won't move with it" } else { "won't move with it" }
+                if b.grain == d { Why::OtherWay } else { Why::WontMove }
             } else {
-                "is a stable sheet or other material that won't move with it"
+                Why::Stable
             };
             let movement = span * c * swing;
             if movement < NEGLIGIBLE {
@@ -333,9 +372,9 @@ pub fn check(scene: &Scene, swing: f64) -> Report {
             }
             // Free to move here: fastened that way, or floating in a groove in `b`.
             let how = if floats(scene, a, b, (lo, hi)) {
-                Some("floats in its groove there, so it's free to move")
+                Some(Freedom::Floats)
             } else if a.free {
-                Some("is fastened so it can move")
+                Some(Freedom::Fastened)
             } else {
                 None
             };
@@ -370,7 +409,7 @@ pub fn check(scene: &Scene, swing: f64) -> Report {
         let mut middle = (p.lo + p.hi) / 2.0;
         middle[thick] = p.hi[thick];
         let half = DVec3::AXES[p.across] * width * 0.4;
-        report.arrows.push(Arrow { from: middle - half, to: middle + half, label: format!("moves {}", format_length(movement)), held });
+        report.arrows.push(Arrow { from: middle - half, to: middle + half, label: t!("movement-arrow", "amount" => format_length(movement)), held });
     }
     report
 }
@@ -541,7 +580,7 @@ mod tests {
         doc.edit_part(top, |p| p.free_to_move = true);
         let report = check(doc.scene(), 4.0);
         assert!(!report.conflicts.iter().any(|c| c.moving == "Top"));
-        assert!(report.allowed.iter().any(|a| a.moving == "Top" && a.how.contains("fastened so it can move")));
+        assert!(report.allowed.iter().any(|a| a.moving == "Top" && a.how == Freedom::Fastened));
         // The top's arrow: across its 16" width (along Y), on its top face, labeled with its
         // movement (0.159", shown to the nearest 1/16").
         let arrow = report.arrows.iter().find(|a| (a.to - a.from).y.abs() > 10.0).expect("the top's arrow");

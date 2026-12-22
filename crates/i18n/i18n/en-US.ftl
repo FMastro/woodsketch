@@ -1392,3 +1392,255 @@ tools-axes-reset-hint = Back to the drawing's own red, green and blue.
 ## Entity Info's groups
 entity-group-part = Part
 entity-group-marks = Marks and movement
+
+## The shop sheets (`doc`): the cut sheet, the cutting diagrams and the build sheets. These are
+## printed and taken to the bench, so they are read in the language the app is set to. A program
+## that never picks one stays at English, which is what keeps the MCP server and the command line
+## English without a special case.
+
+# What a part is cut from, and why nothing standard holds it.
+stock-sheet = { $size } sheet
+stock-board = { $size } board
+stock-a-sheet = Sheet { $length } x { $width } x { $thickness }
+stock-a-board = Board { $thickness } x { $width } x { $length }
+stock-not-a-thickness = { $thickness } thick isn't a standard thickness ({ $list })
+stock-too-thick = { $thickness } thick: thicker than any standard stock
+stock-no-section = { $thickness } x { $width } is bigger than any standard section
+stock-not-cut = not cut from stock
+stock-no-sheet-sizes = the material lists no sheet sizes
+stock-no-board-widths = the material lists no board widths
+stock-too-wide = wider than the widest board: use wider stock or glue up a panel
+stock-too-long = longer than the longest stock
+stock-too-big = bigger than the stock
+
+# The five kinds of material. The material's own name (Red Oak, Baltic Birch) is data: it is
+# written into the drawing and matched to the library by it, so it stays as it was written.
+material-kind-solid-wood = Solid wood
+material-kind-sheet-good = Sheet good
+material-kind-lumber = Dimensional lumber
+material-kind-hardware = Hardware
+material-kind-other = Other
+
+# The cut sheet: parts, what to buy, and the cutting diagrams.
+sheet-print = Print
+sheet-no-parts = No parts yet. Each group or component is a part.
+sheet-name = Name
+sheet-qty = Qty
+sheet-length = Length
+sheet-width = Width
+sheet-thickness = Thickness
+cutsheet-each-material-a-page = Each material prints on its own page.
+cutsheet-no-material = no material
+cutsheet-part-count = { $count ->
+    [one] 1 part
+   *[other] { $count } parts
+  }
+cutsheet-buy = Buy:
+cutsheet-used = { $percent }% used
+cutsheet-unplaced = Part { $label }: { $why }
+cutsheet-hardware = Hardware
+cutsheet-piece = Piece
+
+# Wood movement: what fights what as the seasons change, on the Cut List window's own tab and in
+# the shop sheets. How many parts hold a board changes the verb, so the reason is selected on it.
+movement-why-stable = { $holders ->
+    [one] is a stable sheet or other material that won't move with it
+   *[other] are stable sheets or other material that won't move with it
+  }
+movement-why-other-way = { $holders ->
+    [one] runs the other way and won't move with it
+   *[other] run the other way and won't move with it
+  }
+movement-why-wont-move = { $holders ->
+    [one] won't move with it
+   *[other] won't move with it
+  }
+movement-floats = floats in its groove there, so it's free to move
+movement-fastened = is fastened so it can move
+movement-conflict = { $moving } moves about { $movement } across its grain over the { $span } where it meets { $fixed }, which { $why }. Don't glue or screw that whole stretch: glue only the middle, or use slotted holes, buttons or a floating fit.
+movement-free = { $moving } moves about { $movement } where it meets { $held }; it { $how }.
+movement-arrow = moves { $amount }
+
+# The joints, as a sheet or a panel names them. `JointKind::name` stays English beside these:
+# the glue-up order and the read-back's own measurements are written in it.
+joint-dado = Dado
+joint-dado-lower = dado
+joint-groove = Groove
+joint-groove-lower = groove
+joint-rabbet = Rabbet
+joint-rabbet-lower = rabbet
+joint-notch = Notch
+joint-notch-lower = notch
+joint-mortise = Mortise
+joint-mortise-lower = mortise
+joint-half-lap = Half-lap
+joint-half-lap-lower = half-lap
+joint-mortise-and-tenon = Mortise and tenon
+joint-mortise-and-tenon-lower = mortise and tenon
+joint-dowels = Dowels
+joint-dowels-lower = dowels
+joint-box-joint = Box joint
+joint-box-joint-lower = box joint
+joint-biscuits = Biscuits
+joint-biscuits-lower = biscuits
+joint-loose-tenons = Loose tenons
+joint-loose-tenons-lower = loose tenons
+joint-pocket-screws = Pocket screws
+joint-pocket-screws-lower = pocket screws
+joint-dovetails = Dovetails
+joint-dovetails-lower = dovetails
+joint-spline = Spline
+joint-spline-lower = spline
+
+# The assembly pages: what a step says, and what a joint leaves in each part.
+assembly-whole-piece = The whole piece
+assembly-another-part = another part
+assembly-butt-joint = butt joint
+assembly-no-joints-yet = No joints are made here yet, so this takes the parts as butt-joined: make joints in the Joinery panel for a better order.
+assembly-nothing-joined = Nothing here is joined yet: make its joints in the Joinery panel to get a glue-up order.
+assembly-glue-frame = Glue up a frame: { $rail } between { $posts }.
+assembly-make-n = Make { $count }.
+assembly-join-frames = Join the frames:
+assembly-start-with = Start with { $part }.
+assembly-separately-start-with = Separately, start with { $part }.
+assembly-slide-panel = Slide { $part } into its grooves, without glue (it floats).
+assembly-glue-to = Glue { $part } to { $to }.
+assembly-fasten = Fasten { $part } to { $to }.
+assembly-fasten-to-move = Fasten { $part } to { $to } with fasteners that let it move across its grain (tabletop buttons or figure-8s, or screws in slotted holes).
+assembly-hang-door = Hang { $part } on its hinges{ $with }.
+assembly-fit-drawer = Fit { $part } on its slides{ $with }.
+assembly-place-loose = Place { $part } (it doesn't touch the rest).
+assembly-install-hardware = Install the hardware: { $pieces }.
+assembly-mount = Mount { $pieces } on { $on }.
+assembly-clamp-faces = Clamp them face to face while the glue sets.
+assembly-screw-through = Screw through { $through } into { $into }'s { $side } (or nail it).
+assembly-pocket-screw = Pocket-screw { $part } to { $to } from the hidden side.
+assembly-its-end = end
+assembly-its-edge = edge
+assembly-do-n-times = Do this { $count } times.
+assembly-both = both { $what }
+assembly-and = { $rest } and { $last }
+
+# What a joint leaves in a part, where the joint's own name isn't the word for it.
+cut-made-to-size = made to size for the { $recess }
+cut-tenon = tenon
+cut-tails = tails
+cut-pins = pins
+cut-dowel-holes = dowel holes
+cut-biscuit-slots = biscuit slots
+cut-loose-tenon-mortise = loose tenon mortise
+cut-spline-groove = spline groove
+cut-pocket-holes = pocket holes
+cut-where-screws-land = where the screws land
+cut-fingers = fingers
+
+# How a board was sawn from the log, and the edge profiles run on it.
+cut-not-sure = Not sure
+cut-not-sure-lower = not sure
+cut-flat-sawn = Flat-sawn
+cut-flat-sawn-lower = flat-sawn
+cut-quartersawn = Quartersawn
+cut-quartersawn-lower = quartersawn
+profile-roundover = Roundover
+profile-roundover-lower = roundover
+profile-chamfer = Chamfer
+profile-chamfer-lower = chamfer
+profile-cove = Cove
+profile-cove-lower = cove
+profile-ogee = Ogee
+profile-ogee-lower = ogee
+profile-describe = { $size } { $profile }, { $edges ->
+    [one] 1 edge
+   *[other] { $edges } edges
+  }
+
+# The build sheets: a page per part, then how it all goes together.
+buildsheet-about = One part per page, then how it goes together (the letters are the cut list's). Sizes are finished sizes.
+buildsheet-assemble = Assemble: { $what }
+buildsheet-make-alike = Make { $count }, all the same
+buildsheet-make-a-pair = Make 2, a mirrored pair (a left and a right)
+buildsheet-make-some-mirrored = Make { $count }: { $one-way } one way, { $mirrored } mirrored
+buildsheet-finished-size = Finished size
+buildsheet-l-w-t = length x width x thickness
+buildsheet-material = Material
+buildsheet-no-material = No material yet
+buildsheet-grain = Grain
+buildsheet-along-the-length = Along the length
+buildsheet-along-the-length-cut = Along the length, { $cut }
+buildsheet-cut-list = Cut list
+buildsheet-row-count = Row { $label }: { $count } parts this size in all
+buildsheet-boards = { $count } boards { $thickness } x { $width } x { $length }
+buildsheet-per-seam = { $count ->
+    [one] a { $piece }
+   *[other] { $count } { $piece }s
+  } along each of the { $seams } seams
+buildsheet-where-the-cuts-are = Where the cuts are
+buildsheet-from-marks-all = from the reference face, edge and end (marked in blue)
+buildsheet-from-marks = from the reference face and edge (marked in blue) and the left end as drawn
+buildsheet-from-drawn = from the bottom face and edge and the left end as drawn (pick the reference face and edge in Entity Info to measure from them)
+buildsheet-column-cut = Cut
+buildsheet-column-along = Along the length
+buildsheet-column-across = Across the width
+buildsheet-column-into = Into the thickness
+buildsheet-steps = Steps
+buildsheet-mill-boards = Mill { $boards } from { $stock }.
+buildsheet-cut-for-seams = Cut for { $what }.
+buildsheet-glue-up = Glue them edge to edge, alternating the end grain (rings up, then down); when dry, flatten and cut to { $size }, grain along the length.
+buildsheet-mill-to = Mill to { $size } from { $stock }, grain along the length.
+buildsheet-at-both-ends = At both ends.
+buildsheet-in-n-places = In { $count } places.
+buildsheet-rout = Rout the edges: { $profile }.
+buildsheet-sand = Sand.
+buildsheet-another-part = another part
+buildsheet-or = { " or " }
+buildsheet-on-n = { $other } on { $count }
+buildsheet-what-cut = { $kind }, { $counted }
+buildsheet-cut-mortise = Cut the mortise for { $other } ({ $sizes }).
+buildsheet-cut-tenon = Cut the tenon that goes into { $other } ({ $sizes }).
+buildsheet-drill-dowels = Drill for dowels to join { $other } ({ $sizes }).
+buildsheet-cut-biscuits = Cut biscuit slots to join { $other } ({ $sizes }).
+buildsheet-cut-pins = Cut the pins for { $other }'s dovetails ({ $sizes }).
+buildsheet-cut-tails = Cut the dovetails that go into { $other } ({ $sizes }); its length includes them.
+buildsheet-cut-spline = Cut the spline groove to join { $other } ({ $sizes }).
+buildsheet-cut-loose-tenons = Cut loose tenon mortises to join { $other } ({ $sizes }).
+buildsheet-drill-pockets = Drill pocket holes to screw into { $other } ({ $sizes }).
+buildsheet-pocket-screwed-to-it = { $other } is pocket-screwed to it ({ $sizes }).
+buildsheet-cut-with = Cut the { $kind } with { $other } ({ $sizes }).
+buildsheet-cut-for = Cut the { $kind } for { $other } ({ $sizes }).
+buildsheet-fits-into = Fits into the { $kind } in { $other } ({ $sizes }); its size includes that.
+
+# Where a cut is on a part, measured from its reference face, edge and end.
+buildsheet-make-one = Make 1
+buildsheet-the-reference-end = the reference end
+buildsheet-the-other-end = the other end
+buildsheet-the-left-end = the left end
+buildsheet-the-right-end = the right end
+buildsheet-the-full-length = the full length
+buildsheet-at-end = at { $end }, { $long } long
+buildsheet-from-end = { $at } from { $end }, { $long } long
+buildsheet-the-reference-edge = the reference edge
+buildsheet-the-bottom-edge = the bottom edge
+buildsheet-the-other-edge = the other edge
+buildsheet-across-the-full-width = across the full width
+buildsheet-in-from-edge = { $in } in from { $edge }
+buildsheet-from-edge = { $at } from { $edge }, { $wide } wide
+buildsheet-the-reference-face = the reference face
+buildsheet-the-bottom-face = the bottom face
+buildsheet-the-other-face = the other face
+buildsheet-through = through
+buildsheet-deep-from-face = { $deep } deep from { $face }
+buildsheet-from-to-face = { $from } to { $to } from { $face }
+
+# A sheet shared by two designs drawn their own way round.
+buildsheet-reading-length = its length from the other end
+buildsheet-reading-width = its width from the other edge
+buildsheet-reading-depth = its depth from the other face
+buildsheet-two-readings = { $first } and { $second }
+buildsheet-three-readings = { $first }, { $second } and { $third }
+buildsheet-other-is-mirrored = The other is a mirror image of it
+buildsheet-other-is-turned = The other is drawn turned round
+buildsheet-others-are-mirrored = The others are mirror images of it
+buildsheet-others-are-turned = The others are drawn turned round
+buildsheet-a-step-about-it = a step about it measures
+buildsheet-a-step-about-one = a step about one of them measures
+buildsheet-drawn-as-one = Drawn as one of them. { $other }, so { $step } { $readings }.
