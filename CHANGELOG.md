@@ -17,7 +17,7 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 - **The shop sheets speak your language** - the cut sheet, the build sheets, the assembly pages and the wood movement check are written in the language the app is set to, so the pages you print and take to the bench read like the rest of the app
 - **Print the sheets in a language from the command line** - `woodsketch-cli cutsheet drawing.woodsketch --language pt-PT -o sheet.html`, for anyone writing shop paperwork from a script
-- **Joints, materials, profiles and how a board was sawn read in your language in the panels too** - the Joinery, Materials, Edge Profile and Entity Info panels were still naming these in English
+- **The panels name joints and materials in your language too** - Joinery, Materials, Edge Profile and Entity Info were still naming joints, material types, edge profiles and how a board was sawn in English
 
 ## 0.2.21
 - **A build sheet says which way round it is drawn** - two sides drawn as their own parts share one page, and it now says which readings reverse for the other, so an assembly step about it no longer looks like it disagrees
