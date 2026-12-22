@@ -86,6 +86,14 @@ that joint. Both come from the same calculation, so they cannot disagree — whi
 point. The feature exists because a hand-drawn joinery layout and a model disagreed, and the
 hand-drawn one was trusted.
 
+One case still needs a word, and the sheet gives it. Two sides drawn as components of their own
+share a sheet, and a page can only be drawn as one of them. Each is measured from its own
+reference surfaces, so a step about the other may measure the same cut from the other face or
+the other end. Both are right about the part in hand, and the step is the more useful of the
+two, so the sheet says what changes under the count: *Drawn as one of them. The other is a
+mirror image of it, so a step about it measures its depth from the other face.* Pick the
+matching surfaces on both and the two read the same, and the line goes away.
+
 ## Next
 
 - [Choosing a joint](choosing-a-joint.md)

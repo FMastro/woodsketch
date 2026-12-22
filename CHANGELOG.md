@@ -14,6 +14,7 @@ and it is short enough to take in at a glance (70 characters is the limit a test
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.21
+- **A build sheet says which way round it is drawn** - two sides drawn as their own parts share one page, and it now says which readings reverse for the other, so an assembly step about it no longer looks like it disagrees
 - **A reference image arrives the size it really is** - put a photo or a plan down by its two corners, or click one corner and type the width, instead of taking what you are given and scaling it afterwards
 - **A line drawn through a board is no part of its thickness** - the cut list measures a part by its faces, so setting-out lines and an imported wireframe no longer have you buying thicker stock than the wood
 - **An assistant's edit keeps the lines that aren't wood** - setting-out lines and an imported model's wireframe are carried through a rebuild, on the part or the group they are in

@@ -30,6 +30,19 @@ pub(crate) struct Sheet {
     pub(crate) material: Option<crate::MaterialId>,
     /// How much each of its own axes is stretched (copies' scale).
     pub(crate) scale: DVec3,
+    /// Other designs of the same part sharing this sheet, drawn as this one.
+    pub(crate) others: Vec<Shared>,
+}
+
+/// Another design sharing a sheet: the same part modelled its own way round.
+pub(crate) struct Shared {
+    pub(crate) definition: DefinitionId,
+    /// Its own copies' stretch, as `Sheet::scale` is: it has to be measured in its own right,
+    /// since the two are the same size only once each is measured along its own axes.
+    pub(crate) scale: DVec3,
+    /// Which of the drawn part's own axes (0 length, 1 width, 2 thickness) it runs the other way
+    /// along. An odd number of them makes it the mirror image rather than the same part turned.
+    pub(crate) flips: u32,
 }
 
 fn collect(scene: &Scene, container: &Container, inherited: Option<crate::MaterialId>, linear: DMat3, found: &mut BTreeMap<DefinitionId, Sheet>) {
@@ -43,7 +56,14 @@ fn collect(scene: &Scene, container: &Container, inherited: Option<crate::Materi
         if def.container.model.faces().next().is_some() {
             let material = material.or_else(|| def.container.model.faces().find_map(|(_, f)| f.material));
             let scale = DVec3::from_array([0, 1, 2].map(|i| (linear * DVec3::AXES[i]).length()));
-            let sheet = found.entry(instance.definition).or_insert(Sheet { definition: instance.definition, count: 0, mirrored: 0, material, scale });
+            let sheet = found.entry(instance.definition).or_insert(Sheet {
+                definition: instance.definition,
+                count: 0,
+                mirrored: 0,
+                material,
+                scale,
+                others: Vec::new(),
+            });
             sheet.count += 1;
             // A copy placed mirrored (scaled by -1) is the other hand.
             if linear.determinant() < 0.0 {
@@ -67,6 +87,7 @@ h1 {{ font-size: 20px; margin: 0 0 4px; }}
 h2 {{ font-size: 18px; margin: 0 0 2px; }}
 .label {{ display: inline-block; min-width: 22px; padding: 0 6px; margin-right: 6px; border: 2px solid #222; border-radius: 4px; text-align: center; }}
 .meta {{ color: #555; margin-bottom: 10px; }}
+.hand {{ margin-top: -6px; }}
 .sheet {{ margin-bottom: 36px; }}
 .facts td {{ padding: 1px 12px 1px 0; vertical-align: top; }}
 .facts td:first-child {{ color: #666; }}
@@ -169,12 +190,14 @@ pub(crate) fn sheets<'a>(scene: &Scene, list: &'a CutList) -> Vec<(String, Sheet
             if *label != row.label || scene.definition(kept.definition).map(|d| d.name.as_str()) != name {
                 return None;
             }
-            same_shape(scene, kept, &sheet).map(|mirrored| (kept, mirrored))
+            same_shape(scene, kept, &sheet).map(|flips| (kept, flips))
         });
         match same {
-            Some((kept, mirrored)) => {
+            Some((kept, flips)) => {
+                let mirrored = flips.count_ones() % 2 == 1;
                 kept.count += sheet.count;
                 kept.mirrored += if mirrored { sheet.count - sheet.mirrored } else { sheet.mirrored };
+                kept.others.push(Shared { definition: sheet.definition, scale: sheet.scale, flips });
             }
             None => sheets.push((row.label.clone(), sheet, Some(row))),
         }
@@ -184,10 +207,12 @@ pub(crate) fn sheets<'a>(scene: &Scene, list: &'a CutList) -> Vec<(String, Sheet
     sheets
 }
 
-/// Whether two parts are the same shape: `Some(false)` alike, turned any way; `Some(true)` mirror
-/// images (a left and a right); `None` different. Compared along each one's length, width and
-/// thickness from its corner, every way it can be turned end for end or flipped.
-fn same_shape(scene: &Scene, a: &Sheet, b: &Sheet) -> Option<bool> {
+/// Whether two parts are the same shape, and how the second lies on the first: `Some(flips)`, a
+/// bit per axis of the first's own length, width and thickness that the second runs the other way
+/// along, or `None` where they are different parts. An even number of flips is the same part
+/// turned, an odd number its mirror image (a left and a right). Compared along each one's length,
+/// width and thickness from its corner, every way it can be turned end for end or flipped.
+fn same_shape(scene: &Scene, a: &Sheet, b: &Sheet) -> Option<u32> {
     // Each part's faces as triangles in its own axes (length, width, thickness) from its corner,
     // and its size.
     let triangles = |sheet: &Sheet| -> Option<(Vec<[DVec3; 3]>, DVec3)> {
@@ -217,11 +242,11 @@ fn same_shape(scene: &Scene, a: &Sheet, b: &Sheet) -> Option<bool> {
         let have = surface(&tb.iter().map(|t| t.map(flip)).collect::<Vec<_>>());
         let alike = have.len() == want.len() && have.iter().all(|(k, area)| want.get(k).is_some_and(|w| (w - area).abs() < 1e-3 * w.max(1.0)));
         if alike {
-            let mirrored = flips.count_ones() % 2 == 1;
-            if !mirrored {
-                return Some(false);
+            if flips.count_ones() % 2 == 0 {
+                // The same part turned: nothing reverses, so prefer it over a mirror match.
+                return Some(flips);
             }
-            found = Some(true);
+            found = Some(flips);
         }
     }
     found
@@ -273,7 +298,6 @@ fn write_sheet(html: &mut String, scene: &Scene, sheet: &Sheet, label: &str, row
         html,
         r#"<section class="sheet"><h2><span class="label"{id}>{}</span>{}</h2>
 <div class="meta">Make {}</div>
-<table class="facts">
 "#,
         esc(label),
         esc(&def.name),
@@ -284,6 +308,12 @@ fn write_sheet(html: &mut String, scene: &Scene, sheet: &Sheet, label: &str, row
             (n, m) => format!("{n}: {} one way, {m} mirrored", n - m),
         }
     );
+    // Two designs of one part can be drawn their own way round, and only one of them is on the
+    // page: say what reverses for the other, or a step about it reads as if it disagreed.
+    if let Some(note) = other_hand(scene, sheet) {
+        let _ = writeln!(html, r#"<div class="meta hand">{}</div>"#, esc(&note));
+    }
+    html.push_str("<table class=\"facts\">\n");
     let size = format!("{} x {} x {}", format_length(length), format_length(width), format_length(thickness));
     let _ = writeln!(html, "<tr><td>Finished size</td><td>{} <span class=\"meta\">(length x width x thickness)</span></td></tr>", esc(&size));
     let stock = material.map_or_else(
@@ -432,6 +462,57 @@ pub(crate) fn cut_place(scene: &Scene, part: DefinitionId, scale: DVec3, ops: &[
     Some(where_is(placed, axes, axes.map(|i| extents[i]), &def.part))
 }
 
+/// Which end, edge and face of a part everything about it is measured from: its reference marks
+/// where they are picked and lie along that axis, otherwise the near side of it (the left end,
+/// bottom edge and bottom face as the views draw them). `true` is the axis's far side.
+///
+/// `where_is` reads it, and so does `other_hand`, so what the page says and what it says about the
+/// design sharing it are worked out from one rule rather than two that could drift.
+fn measured_from(part: &crate::part::PartInfo, [l, w, t]: [usize; 3]) -> [bool; 3] {
+    let far = |side: Option<crate::part::Side>, axis: usize| side.filter(|s| s.axis.index() == axis).is_some_and(|s| s.positive);
+    [far(part.reference_end, l), far(part.reference_edge, w), far(part.reference_face, t)]
+}
+
+/// What a sheet drawn as one design has to say about the others sharing it: which of the three
+/// readings run the other way for them, so a step about one can't read as if it disagreed with the
+/// page. `None` where they are all read the same way, which is what matching reference marks on
+/// each of them gets you.
+///
+/// Every design is measured from its own marks and the page is drawn as one of them, so a reading
+/// reverses only where the two disagree once the turn between them is taken into account.
+fn other_hand(scene: &Scene, sheet: &Sheet) -> Option<String> {
+    let drawn = scene.definition(sheet.definition)?;
+    let here = measured_from(&drawn.part, crate::part::axes(crate::part::extents(drawn, DMat3::from_diagonal(sheet.scale))?, &drawn.part));
+    let (mut mirrored, mut reversed) = (false, [false; 3]);
+    for other in &sheet.others {
+        let Some(def) = scene.definition(other.definition) else { continue };
+        let Some(extents) = crate::part::extents(def, DMat3::from_diagonal(other.scale)) else { continue };
+        let there = measured_from(&def.part, crate::part::axes(extents, &def.part));
+        mirrored |= other.flips.count_ones() % 2 == 1;
+        for (i, reversed) in reversed.iter_mut().enumerate() {
+            *reversed |= here[i] != (there[i] ^ (other.flips & (1 << i) != 0));
+        }
+    }
+    let readings = ["its length from the other end", "its width from the other edge", "its depth from the other face"];
+    let said: Vec<&str> = readings.iter().zip(reversed).filter_map(|(reading, reversed)| reversed.then_some(*reading)).collect();
+    let list = match said[..] {
+        [] => return None,
+        [one] => one.to_owned(),
+        [a, b] => format!("{a} and {b}"),
+        [a, b, c] => format!("{a}, {b} and {c}"),
+        _ => unreachable!("three readings"),
+    };
+    let one = sheet.others.len() == 1;
+    let other = match (one, mirrored) {
+        (true, true) => "The other is a mirror image of it",
+        (true, false) => "The other is drawn turned round",
+        (false, true) => "The others are mirror images of it",
+        (false, false) => "The others are drawn turned round",
+    };
+    let step = if one { "a step about it measures" } else { "a step about one of them measures" };
+    Some(format!("Drawn as one of them. {other}, so {step} {list}."))
+}
+
 /// Where a cut is, said from the reference face and edge (or, before they're picked, the bottom
 /// face and edge as the views draw them) and the left end as drawn. The part's own sheet and the
 /// assembly step that cuts it both say it from here, so the two can't disagree.
@@ -439,11 +520,12 @@ fn where_is((lo, hi): (DVec3, DVec3), [l, w, t]: [usize; 3], [length, width, thi
     const CLOSE: f64 = 1.0 / 64.0;
     let near = |a: f64, b: f64| (a - b).abs() < CLOSE;
     let (face, edge) = (part.reference_face, part.reference_edge);
+    let [end_far, edge_far, face_far] = measured_from(part, [l, w, t]);
     let mut said = Vec::new();
     // Along the length, from the reference end (or the left end as drawn).
-    let (end_far, end_name, other_end) = match part.reference_end.filter(|s| s.axis.index() == l) {
-        Some(side) => (side.positive, "the reference end", "the other end"),
-        None => (false, "the left end", "the right end"),
+    let (end_name, other_end) = match part.reference_end.filter(|s| s.axis.index() == l) {
+        Some(_) => ("the reference end", "the other end"),
+        None => ("the left end", "the right end"),
     };
     let (from, to) = if end_far { (length - hi[l], length - lo[l]) } else { (lo[l], hi[l]) };
     if near(from, 0.0) && near(to, length) {
@@ -456,9 +538,9 @@ fn where_is((lo, hi): (DVec3, DVec3), [l, w, t]: [usize; 3], [length, width, thi
         said.push(format!("{} from {end_name}, {} long", format_length(from), format_length(to - from)));
     }
     // Across the width, from the reference edge.
-    let (edge_far, edge_name) = match edge.filter(|s| s.axis.index() == w) {
-        Some(side) => (side.positive, "the reference edge"),
-        None => (false, "the bottom edge"),
+    let edge_name = match edge.filter(|s| s.axis.index() == w) {
+        Some(_) => "the reference edge",
+        None => "the bottom edge",
     };
     let (from, to) = if edge_far { (width - hi[w], width - lo[w]) } else { (lo[w], hi[w]) };
     if near(from, 0.0) && near(to, width) {
@@ -471,9 +553,9 @@ fn where_is((lo, hi): (DVec3, DVec3), [l, w, t]: [usize; 3], [length, width, thi
         said.push(format!("{} from {edge_name}, {} wide", format_length(from), format_length(to - from)));
     }
     // Into the thickness, from the reference face.
-    let (face_far, face_name) = match face.filter(|s| s.axis.index() == t) {
-        Some(side) => (side.positive, "the reference face"),
-        None => (false, "the bottom face"),
+    let face_name = match face.filter(|s| s.axis.index() == t) {
+        Some(_) => "the reference face",
+        None => "the bottom face",
     };
     let (from, to) = if face_far { (thickness - hi[t], thickness - lo[t]) } else { (lo[t], hi[t]) };
     if near(from, 0.0) && near(to, thickness) {
@@ -1199,6 +1281,103 @@ mod tests {
         let side = &html[html.find("Side</h2>").unwrap()..];
         let side = &side[..side.find("</section>").unwrap()];
         assert!(side.matches("for Shelf").count() == 1 && side.matches("for Back").count() == 1, "each side's steps once: {side}");
+    }
+
+    /// A case whose two sides are their own designs: each takes a dado for the one shelf, so the
+    /// two are the same part (mirror images of each other) and share a sheet.
+    fn case_with_two_sides() -> (Document, InstanceId, InstanceId) {
+        let mut doc = Document::default();
+        let left = board(&mut doc, DVec3::new(0.75, 0.0, 0.0), DVec3::Z, DVec3::Y, [30.0, 11.25, 0.75]);
+        let right = board(&mut doc, DVec3::new(21.5, 0.0, 0.0), DVec3::Z, DVec3::Y, [30.0, 11.25, 0.75]);
+        let shelf = board(&mut doc, DVec3::new(0.75, 0.0, 12.0), DVec3::X, DVec3::Y, [20.0, 10.75, 0.75]);
+        for (part, name) in [(left, "Side"), (right, "Side"), (shelf, "Shelf")] {
+            doc.rename_instance(part, name);
+        }
+        for side in [left, right] {
+            doc.let_in(shelf, side, 0.25).unwrap();
+        }
+        (doc, left, right)
+    }
+
+    /// The sheet both sides share, and where each one's own dado is in the words its own page or
+    /// step would use.
+    fn shared_sheet(scene: &Scene) -> (Sheet, String, String) {
+        let list = crate::cutlist::cut_list(scene);
+        let (_, sheet, _) =
+            sheets(scene, &list).into_iter().find(|(_, s, _)| scene.definition(s.definition).is_some_and(|d| d.name == "Side")).expect("a sheet for the sides");
+        assert_eq!(sheet.others.len(), 1, "both sides are on it");
+        let place = |def: DefinitionId, scale: DVec3| {
+            let cut = cuts(scene, def).into_iter().next().expect("the dado");
+            cut_place(scene, def, scale, &cut.ops).expect("where the dado is")
+        };
+        let (drawn, other) = (place(sheet.definition, sheet.scale), place(sheet.others[0].definition, sheet.others[0].scale));
+        (sheet, drawn, other)
+    }
+
+    #[test]
+    fn a_sheet_drawn_as_one_hand_says_what_reverses_for_the_other() {
+        let (doc, ..) = case_with_two_sides();
+        let scene = doc.scene();
+        let (_, drawn, other) = shared_sheet(scene);
+        // The sides are mirror images, so the one dado really is measured into the thickness from
+        // opposite faces. Both readings are right about the part in hand; the page draws one.
+        let both = [drawn.as_str(), other.as_str()];
+        assert!(both.iter().any(|p| p.ends_with("1/4\" deep from the bottom face")), "{both:?}");
+        assert!(both.iter().any(|p| p.ends_with("1/4\" deep from the other face")), "{both:?}");
+        let html = to_html(scene, &crate::cutlist::cut_list(scene), "Case");
+        assert!(html.contains("Drawn as one of them. The other is a mirror image of it, so a step about it measures its depth from the other face."), "{html}");
+    }
+
+    #[test]
+    fn a_part_drawn_turned_round_is_said_to_be_turned_round_not_a_mirror_image() {
+        let mut doc = Document::default();
+        // Two rails, each dadoed 4" along and 1" in from its back edge for a divider: the same
+        // part, both the same way up. The second is drawn turned a half turn flat on the bench,
+        // which is end for end and edge for edge -- two flips, where a pair of cabinet sides is
+        // one. Nothing about it is the other hand; it is only written down the other way round.
+        for (rail, z) in [(0, 0.0), (1, 10.0)] {
+            let along = if rail == 0 { (DVec3::new(0.0, 0.0, z), DVec3::X, DVec3::Y) } else { (DVec3::new(20.0, 4.0, z), DVec3::NEG_X, DVec3::NEG_Y) };
+            let rail = board(&mut doc, along.0, along.1, along.2, [20.0, 4.0, 0.75]);
+            let divider = board(&mut doc, DVec3::new(4.75, 0.0, z + 0.75), DVec3::Z, DVec3::Y, [3.25, 3.0, 0.75]);
+            doc.rename_instance(rail, "Rail");
+            doc.rename_instance(divider, "Divider");
+            doc.let_in(divider, rail, 0.25).unwrap();
+        }
+        let scene = doc.scene();
+        let list = crate::cutlist::cut_list(scene);
+        let (_, sheet, _) =
+            sheets(scene, &list).into_iter().find(|(_, s, _)| scene.definition(s.definition).is_some_and(|d| d.name == "Rail")).expect("a sheet for the rails");
+        assert_eq!(sheet.others.len(), 1, "one sheet for both rails");
+        assert_eq!(sheet.others[0].flips.count_ones(), 2, "end for end and edge for edge: the same part turned");
+        // The one dado, read from each rail's own corner: 4" along one and 15 1/4" along the other.
+        let place =
+            |def: DefinitionId, scale: DVec3| cut_place(scene, def, scale, &cuts(scene, def).into_iter().next().expect("the dado").ops).expect("where it is");
+        assert_eq!(place(sheet.definition, sheet.scale), "4\" from the left end, 3/4\" long; 3\" in from the bottom edge; 1/4\" deep from the other face");
+        assert_eq!(
+            place(sheet.others[0].definition, sheet.others[0].scale),
+            "15 1/4\" from the left end, 3/4\" long; 3\" in from the other edge; 1/4\" deep from the other face"
+        );
+        let html = to_html(scene, &list, "Rack");
+        assert!(html.contains("Make 2, all the same"), "{html}");
+        assert!(
+            html.contains(
+                "Drawn as one of them. The other is drawn turned round, so a step about it measures its length from the other end and its width from the other edge."
+            ),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn reference_faces_picked_on_both_hands_leave_nothing_to_warn_about() {
+        let (mut doc, left, right) = case_with_two_sides();
+        // The outside of each side: opposite faces of the two, which is what makes them a pair.
+        doc.edit_part(left, |p| p.reference_face = Some(crate::part::Side { axis: crate::part::PartAxis::Z, positive: false }));
+        doc.edit_part(right, |p| p.reference_face = Some(crate::part::Side { axis: crate::part::PartAxis::Z, positive: true }));
+        let scene = doc.scene();
+        let (_, drawn, other) = shared_sheet(scene);
+        assert_eq!(drawn, other, "measured from its own reference face, each side's dado reads the same");
+        let html = to_html(scene, &crate::cutlist::cut_list(scene), "Case");
+        assert!(!html.contains("Drawn as one of them"), "nothing reverses, so nothing to say: {html}");
     }
 
     #[test]
