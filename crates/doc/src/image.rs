@@ -11,6 +11,7 @@
 use std::sync::Arc;
 
 use base64::prelude::{BASE64_STANDARD, Engine};
+use glam::{DAffine3, DMat3, DVec3};
 use serde::{Deserialize, Serialize};
 
 /// Which image in [`crate::Scene::images`].
@@ -24,14 +25,6 @@ pub struct ImageId(pub(crate) u32);
 /// than refused by the driver. The file itself is kept whole, so nothing is lost from the
 /// drawing -- only from what is drawn.
 pub const WIDEST: u32 = 2048;
-
-/// How wide a picture is when it arrives, in inches.
-///
-/// It has to be *some* size, and nothing in a photo says how big what it shows is. Two feet is
-/// big enough to see and small enough to sit in a drawing of furniture; the next thing anybody
-/// does to a reference image is scale it to a dimension they know, which is how it is meant to
-/// be used.
-pub const WIDE_AT_FIRST: f64 = 24.0;
 
 /// A reference image: the file as it arrived, and the pixels to draw.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -90,6 +83,12 @@ impl Reference {
         self.shown.as_ref()
     }
 
+    /// The file back, to hand to whatever will place it. For reading a picture to learn its
+    /// shape before anybody has said where it goes, without copying a photograph to do it.
+    pub fn into_bytes(self) -> Vec<u8> {
+        Arc::try_unwrap(self.bytes).unwrap_or_else(|shared| shared.as_ref().clone())
+    }
+
     /// Width over height, as the file holds it. 1 where the picture couldn't be read, so a
     /// drawing never ends up with a rectangle of no size.
     pub fn aspect(&self) -> f64 {
@@ -139,23 +138,50 @@ impl crate::Document {
     /// lying on the drawing's red/green plane with its lower corner at the axes' origin, in
     /// whatever container is being edited. `called` names it in the Outliner and Entity Info.
     ///
-    /// Nothing is scaled here: it arrives at the width asked for and is sized afterwards the way
-    /// anything else is, with Scale and a typed dimension, which is how a plan is made to match
-    /// a measurement taken off the real thing.
+    /// For a program, which has no cursor to place two corners with. The window places one by
+    /// its corners as it arrives ([`Self::add_reference_image_at`]).
     pub fn add_reference_image(&mut self, bytes: Vec<u8>, called: &str, width: f64) -> Result<crate::InstanceId, String> {
         let reference = read(bytes)?;
         let height = width / reference.aspect();
         if !(width.is_finite() && width > 0.0 && height.is_finite() && height > 0.0) {
             return Err("that width doesn't make a picture".to_owned());
         }
+        let axes = self.axes();
+        self.place_image(reference, called, axes.transform(), width, height)
+    }
+
+    /// The same, placed on the rectangle somebody dragged out: `corner` and the two edge vectors
+    /// `across` (the picture's width) and `up` (its height), in the coordinates of whatever
+    /// container is being edited.
+    ///
+    /// The picture always stands upright on that rectangle, its rows running back along `up`:
+    /// which corner was clicked first decides where it lands, never whether it arrives mirrored
+    /// or upside down, neither of which is a reference anybody could build over.
+    pub fn add_reference_image_at(&mut self, bytes: Vec<u8>, called: &str, corner: DVec3, across: DVec3, up: DVec3) -> Result<crate::InstanceId, String> {
+        let reference = read(bytes)?;
+        let (width, height) = (across.length(), up.length());
+        let normal = across.cross(up);
+        if !(width > crate::EPS && height > crate::EPS && normal.length() > crate::EPS) {
+            return Err("that rectangle doesn't make a picture".to_owned());
+        }
+        let (u, v, n) = (across / width, up / height, normal.normalize());
+        self.place_image(reference, called, DAffine3::from_mat3_translation(DMat3::from_cols(u, v, n), corner), width, height)
+    }
+
+    /// The rectangle the picture is shown over, and the group that holds it.
+    ///
+    /// The rectangle is built at the group's own origin, running along its own red and green:
+    /// the renderer reads the quad off the model's **bounds**, so the picture only lands square
+    /// on it while the geometry is square in its own frame, and everything about where the
+    /// picture stands in the drawing is in `place`.
+    fn place_image(&mut self, reference: Reference, called: &str, place: DAffine3, width: f64, height: f64) -> Result<crate::InstanceId, String> {
         let called = called.to_owned();
         self.as_one_step(|doc| {
-            let axes = doc.axes();
             let mut container = crate::scene::Container::default();
-            container.model.add_rectangle(glam::DVec3::ZERO, glam::DVec3::X * width, glam::DVec3::Y * height, glam::DVec3::Z);
+            container.model.add_rectangle(DVec3::ZERO, DVec3::X * width, DVec3::Y * height, DVec3::Z);
             let placed = doc.edit_scene(|scene, path| {
                 let id = scene.add_image(reference);
-                let instance = scene.place_group(path, container, axes.transform(), None)?;
+                let instance = scene.place_group(path, container, place, None)?;
                 let definition = scene.container(path)?.instance(instance)?.definition;
                 scene.definition_mut(definition)?.image = Some(id);
                 Some(instance)
@@ -221,6 +247,43 @@ mod tests {
         assert_eq!(shown.size[0], WIDEST, "no wider than the card's floor");
         assert_eq!(image.bytes().len(), bytes.len(), "the file is untouched");
         assert!((image.aspect() - 4.0).abs() < 0.01, "and the shape is the shape it was: {}", image.aspect());
+    }
+
+    /// The size of the one group in the drawing, measured in the world.
+    fn placed(doc: &crate::Document) -> glam::DVec3 {
+        let (lo, hi) = doc.bounds().expect("it is in the drawing");
+        hi - lo
+    }
+
+    #[test]
+    fn a_picture_lands_on_the_rectangle_it_was_dragged_out_on() {
+        let mut doc = crate::Document::default();
+        // 36" across, on the ground, its lower corner well away from the origin.
+        let id = doc.add_reference_image_at(png(4, 2), "plan", DVec3::new(10.0, 5.0, 0.0), DVec3::X * 36.0, DVec3::Y * 18.0).expect("it goes in");
+        let (lo, hi) = doc.bounds().expect("it is in the drawing");
+        assert!(lo.abs_diff_eq(DVec3::new(10.0, 5.0, 0.0), 1e-9), "where it was put: {lo}");
+        assert!(hi.abs_diff_eq(DVec3::new(46.0, 23.0, 0.0), 1e-9), "and 36 by 18 from there: {hi}");
+        let definition = doc.scene().container(&[]).expect("the top level").instance(id).expect("placed").definition;
+        assert!(doc.scene().definition(definition).expect("a definition").image.is_some(), "it points at a picture");
+        doc.undo();
+        assert!(doc.bounds().is_none(), "and placing one is one undo step");
+    }
+
+    #[test]
+    fn a_picture_dragged_out_on_a_wall_stands_up_on_it() {
+        let mut doc = crate::Document::default();
+        // Red across, blue up: an elevation taped to a wall, not a plan on the floor.
+        doc.add_reference_image_at(png(4, 2), "elevation", DVec3::ZERO, DVec3::X * 40.0, DVec3::Z * 20.0).expect("it goes in");
+        assert!(placed(&doc).abs_diff_eq(DVec3::new(40.0, 0.0, 20.0), 1e-9), "{}", placed(&doc));
+    }
+
+    #[test]
+    fn a_rectangle_with_no_size_doesnt_make_a_picture() {
+        let mut doc = crate::Document::default();
+        assert!(doc.add_reference_image_at(png(4, 2), "plan", DVec3::ZERO, DVec3::X * 36.0, DVec3::ZERO).is_err(), "no height");
+        // Two edges along the same line: a rectangle with no plane to lie in.
+        assert!(doc.add_reference_image_at(png(4, 2), "plan", DVec3::ZERO, DVec3::X * 36.0, DVec3::X * 18.0).is_err(), "no plane");
+        assert!(doc.bounds().is_none(), "and nothing was put in the drawing");
     }
 
     #[test]

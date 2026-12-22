@@ -132,8 +132,9 @@ looking:
   assistant can build and edit drawings and the app follows along live.
 - **Rendering.** The viewport is the view; there is no photorealistic output.
 - **Match Photo.** A photo or a plan comes in as a
-  [reference image](reference-image.md) you scale to a dimension you know and build over, which
-  is the woodworking half of it. Solving where the camera stood from the vanishing lines in a
+  [reference image](reference-image.md) placed by its two corners, as SketchUp's own is, so a
+  plan whose width you know arrives at that width; a photo you scale afterwards. That is the
+  woodworking half of it. Solving where the camera stood from the vanishing lines in a
   photograph is the other half, and is not here.
 - **A font picker on 3D Text.** The letters are drawn in the one face the app carries, rather
   than in whatever is installed on the machine -- a drawing keeps the letters as geometry, so a

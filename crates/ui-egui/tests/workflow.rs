@@ -5190,11 +5190,12 @@ const TINY_PNG: &[u8] = &[
     218, 99, 248, 207, 192, 0, 68, 96, 226, 63, 3, 50, 7, 0, 103, 178, 7, 249, 247, 146, 86, 130, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
 ];
 
-/// File > Import Reference Image: a photo or a plan to build over. It arrives carried on the
-/// cursor like a paste, lands where it is clicked, and is drawn as a picture over its own
-/// rectangle -- which is also what makes it pick, snap and scale like everything else.
+/// File > Import Reference Image: a photo or a plan to build over. It is placed by its two
+/// corners as it arrives, SketchUp's way, so a plan whose size is known arrives at that size;
+/// and it is drawn as a picture over its own rectangle, which is also what makes it pick, snap
+/// and scale like everything else.
 #[test]
-fn import_a_picture_to_build_over_and_put_it_down() {
+fn import_a_picture_to_build_over_and_place_it_by_its_corners() {
     use egui_kittest::kittest::Queryable;
     let dir = std::env::temp_dir().join(format!("woodsketch-reference-image-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -5212,13 +5213,21 @@ fn import_a_picture_to_build_over_and_put_it_down() {
     // dialog would.
     harness.state_mut().import_reference_image(&path).unwrap();
     harness.run();
-    assert_eq!(harness.state().tools().active(), ToolId::Move, "carried, like a paste or a template");
+    assert_eq!(harness.state().tools().active(), ToolId::Rectangle, "placed by two corners, as SketchUp's image is");
+    assert!(harness.state().document().bounds().is_none(), "and nothing is in the drawing until both are clicked");
 
-    // Put it down a foot along red.
-    let target = harness.state().to_window(glam::DVec3::new(12.0, 0.0, 0.0)).unwrap();
-    harness.hover_at(target);
+    // Its first corner a foot along red, then the width: this plan is two feet across, and
+    // saying so is the whole reason to place it by its corners rather than scale it afterwards.
+    let corner = harness.state().to_window(glam::DVec3::new(12.0, 0.0, 0.0)).unwrap();
+    harness.hover_at(corner);
     harness.run();
-    click(&mut harness, target);
+    click(&mut harness, corner);
+    harness.run();
+    let far = harness.state().to_window(glam::DVec3::new(24.0, 6.0, 0.0)).unwrap();
+    harness.hover_at(far);
+    harness.run();
+    type_text(&mut harness, "24\"");
+    harness.key_press(Key::Enter);
     harness.run();
 
     let doc = harness.state().document();
@@ -5228,9 +5237,9 @@ fn import_a_picture_to_build_over_and_put_it_down() {
     let image = definition.image.expect("the group points at a picture");
     assert!(doc.scene().image(image).expect("the picture is kept with the drawing").shown().is_some(), "with pixels to draw");
     let (lo, hi) = doc.bounds().unwrap();
-    assert!((hi.x - lo.x - 24.0).abs() < 1e-9, "two feet across: {}", hi.x - lo.x);
-    assert!((hi.y - lo.y - 12.0).abs() < 1e-9, "and the shape the picture is: {}", hi.y - lo.y);
-    assert!(lo.x > 1.0, "put down where it was clicked, not at the origin: {}", lo.x);
+    assert!((hi.x - lo.x - 24.0).abs() < 1e-9, "the two feet that were typed: {}", hi.x - lo.x);
+    assert!((hi.y - lo.y - 12.0).abs() < 1e-9, "and the shape the picture is, which is all one width has to say: {}", hi.y - lo.y);
+    assert!(lo.x > 1.0, "its corner where it was clicked, not at the origin: {}", lo.x);
 
     // What the renderer is handed: one quad over the rectangle, with the picture's top at the
     // high-green edge (a picture's rows run down the page; green runs up it).

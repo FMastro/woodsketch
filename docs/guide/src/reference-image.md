@@ -2,22 +2,31 @@
 
 A reference image is a picture brought into the drawing to build over: a photo of the piece you
 are copying, a scanned plan, a sketch on squared paper, a screenshot of a drawing someone sent
-you. You put it in the model, scale it to a dimension you know, and draw on top of it.
+you. You put it in the model at a size you know, and draw on top of it.
 
 ## Bring it in
 
-**File > Import Reference Image...** takes a PNG or a JPEG. It arrives carried on the cursor the
-way a paste does — two feet across, lying flat on the ground — and lands where you click. `Esc`
-before the click takes it out again, and so does one `Ctrl+Z` after.
+**File > Import Reference Image...** takes a PNG or a JPEG. You then put it down by two corners,
+the way you draw a rectangle: click where one corner goes, move the pointer, and click the
+opposite corner. The picture keeps its own proportions as you drag, so you are choosing how big
+it is and not what shape it is; hold `Shift` if you do want to stretch it out of shape.
+
+**If you know how wide it should be, type it.** Click the first corner, then type `8'` (or
+`2400mm`, or `36"`) and press `Enter`: the height follows from the picture, and the plan arrives
+at the size it really is with nothing left to scale. That is the whole reason to place it this
+way, and it is what you will do with any drawing that carries a dimension.
+
+`Esc` before the second click gives the import up and leaves nothing behind, and one `Ctrl+Z`
+after it takes the picture out again.
 
 The file travels inside the drawing, so the drawing grows by the size of the picture. A photo
 straight off a phone is several megabytes; saving one that has been cropped and scaled down is
 kinder to the file, and nothing on screen will look any different.
 
-## Scale it to something you know
+## Scaling a photo afterwards
 
-The picture arrives at an arbitrary size, because nothing in a photo says how big what it shows
-is. Give it a real one:
+A photograph is the case where you *can't* type a width, because nothing in a photo says how big
+what it shows is. Drag it out to roughly the right size, then give it a real one:
 
 1. Measure a length in the picture you know for certain — a door's width, a shelf's span, the
    rule you laid in the photo before you took it.

@@ -1149,6 +1149,7 @@ impl Tools {
     /// Whether Shift is held: drawing tools lock the direction showing while it is.
     pub fn set_shift(&mut self, shift: bool) {
         self.line.set_shift(shift);
+        self.rectangle.set_shift(shift);
         self.move_tool.set_shift(shift);
         self.tape.set_shift(shift);
         self.board.set_shift(shift);
@@ -1772,15 +1773,17 @@ impl Tools {
         Ok(())
     }
 
-    /// File > Import Reference Image: bring the picture in and carry it, as 3D Text and a
-    /// template are carried, so it is put down where it is wanted rather than at the origin.
-    /// `called` names the group (the file's own name, from the window).
-    pub fn place_reference_image(&mut self, doc: &mut Document, bytes: Vec<u8>, called: &str) -> Result<(), String> {
+    /// File > Import Reference Image: hand the picture to the Rectangle tool, which places it
+    /// by its two corners the way SketchUp does, so a plan whose size is known arrives at that
+    /// size rather than at a made-up one to be scaled afterwards.
+    ///
+    /// `called` names the group (the file's own name, from the window). Nothing is put in the
+    /// drawing here: a file that isn't a picture is refused now, and an import nobody finishes
+    /// leaves no undo step behind.
+    pub fn place_reference_image(&mut self, bytes: Vec<u8>, called: &str) -> Result<(), String> {
         self.cancel();
-        let group = doc.add_reference_image(bytes, called, woodsketch_doc::image::WIDE_AT_FIRST)?;
-        let base = doc.context_transform().transform_point3(doc.axes().origin);
-        self.active = ToolId::Move;
-        self.move_tool.carry(doc, vec![woodsketch_doc::Entity::Instance(group)], base);
+        self.rectangle.place_image(bytes, called)?;
+        self.active = ToolId::Rectangle;
         Ok(())
     }
 

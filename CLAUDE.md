@@ -143,7 +143,20 @@ keeps one texture per `Shown::key` -- the drawing is rebuilt on every edit, and 
 the card once, not once a keystroke. A picture wider than `image::WIDEST` (2048) is scaled down for
 the card, that being `wgpu`'s own floor for a texture and the app falling back to OpenGL on the
 machines that need it; the file itself is kept whole, so the drawing loses nothing.
-`Tools::place_reference_image` carries it as 3D Text and a template are carried.
+**It is placed by its two corners, which is the Rectangle tool's job and so is the Rectangle
+tool's code** (`RectangleTool::pending`): the snapping, the inference, press-drag-release, the
+typed size and the `[x,y,z]` first corner are the same machinery, and SketchUp places an image
+with exactly that interaction, so a second tool would only be one to keep in step. What differs
+is held in three places -- the drag keeps the *picture's* proportions rather than snapping to a
+square or a golden section (Shift stretches it, as SketchUp's does), one typed length is a width
+with the height following from the picture, and `draw` places the image instead of a face.
+Nothing goes in the drawing until the second corner, so an import nobody finishes leaves no undo
+step; the file is read when it arrives, so what isn't a picture is refused before anybody starts
+clicking, and the shape the drag is held to is the file's own. Which corner was clicked first
+decides where the picture lands and nothing else: `add_reference_image_at` always stands it
+upright on the rectangle, since a mirrored or upside-down plan is not a reference anybody could
+build over. `add_reference_image` (a width at the axes' origin) stays for programs, which have
+no cursor to place two corners with.
 **A recipe can't carry one**, so `recipe_of` says so in its notes rather than dropping it in
 silence -- every MCP edit rebuilds from the recipe, so an assistant's edit does lose a reference
 image (`docs/BACKLOG.md` 5.4).

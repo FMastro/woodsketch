@@ -26,7 +26,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 5 | Agent-ready | 10 | Nothing is packaged for Claude |
 | 6 | Release polish | 41 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
-| 8 | Importing | 231 | DXF is in, blocks and all; dimensions and text next, then more of what people already have |
+| 8 | Importing | 228 | DXF is in, blocks and all; dimensions and text next, then more of what people already have |
 | 9 | Cut list and materials | 179 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
@@ -37,7 +37,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 66 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1396** | |
+| | **All** | **1393** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -353,54 +353,53 @@ per layer, read in the units `$INSUNITS` names and the app's own where it names 
 symbols a plan repeats, a block becoming a component and each `INSERT` of it one placement of that
 component, turned, scaled and laid out in rows and columns the way the plan has it, nested blocks
 and all, which is what takes an architectural plan from arriving as its walls to arriving whole. A photo or a
-plan as a reference image to build over (File > Import
-Reference Image): carried in like a paste, drawn as a picture over its own rectangle, so it picks,
-snaps, scales, tags, hides and locks like any group, and is left out of the cut list, the movement
-check and the build sheets.
-1. [3] A reference image placed by its two corners as it arrives, SketchUp's way (it comes in
-   two feet across now and is scaled afterwards, which is a step more for a plan whose size is
-   known up front).
-2. [2] `SPLINE` and `ELLIPSE` as the segments they are, the way `ARC` and `CIRCLE` already come in.
-3. [3] A CAD dimension that measures along its own angle rather than between its two points (a
+plan as a reference image to build over (File > Import Reference Image): put down by its two
+corners as it arrives, SketchUp's way, holding the picture's own proportions unless Shift says
+otherwise and taking a typed width with the height following, so a plan whose size is known
+arrives at that size with nothing left to scale; drawn as a picture over its own rectangle, so it
+picks, snaps, scales, tags, hides and locks like any group, and is left out of the cut list, the
+movement check and the build sheets.
+1. [2] `SPLINE` and `ELLIPSE` as the segments they are, the way `ARC` and `CIRCLE` already come in.
+2. [3] A CAD dimension that measures along its own angle rather than between its two points (a
    rotated `DIMENSION` drawn across a diagonal), an angular, radial or diameter dimension, and a
    dimension carrying text somebody typed over the measurement. All four are counted and named
    now rather than arriving wrong. A mark that says a number nobody is measuring is a different
    kind of thing from `Guide::Dimension`, which is measured where it stands on purpose, so this
    wants that kind to exist first and is not a DXF job.
-4. [2] Lumber told by size only moves parts painted as a whole; a part painted face by face stays
+3. [2] Lumber told by size only moves parts painted as a whole; a part painted face by face stays
    with the boards (and 1x lumber, 3/4" thick, always reads as boards).
-5. [3] Painted wood parts (a material named like `[Color_009]`) come in as Other; materials are
+4. [3] Painted wood parts (a material named like `[Color_009]`) come in as Other; materials are
    sorted into wood, sheet goods and Other by name only, and their stock may need setting.
-6. [3] A sample saved by SketchUp 2021 or 2022 (only 2023-2026 files tested so far).
-7. [3] SketchUp smooth edges shade smooth (soft and hidden edges aren't drawn now; faces are shaded
+5. [3] A sample saved by SketchUp 2021 or 2022 (only 2023-2026 files tested so far).
+6. [3] SketchUp smooth edges shade smooth (soft and hidden edges aren't drawn now; faces are shaded
    flat).
-8. [5] SketchUp back-face materials and transparency.
-9. [2] SketchUp guide points (not found in the sample files yet).
-10. [21] COLLADA (.dae) import: groups, components, names and materials. Most 3D programs and
+7. [5] SketchUp back-face materials and transparency.
+8. [2] SketchUp guide points (not found in the sample files yet).
+9. [21] COLLADA (.dae) import: groups, components, names and materials. Most 3D programs and
    SketchUp (including the free SketchUp Make 2017) export it, so it's also a way in for
    SketchUp 2020 and older.
-11. [8] SketchUp scenes and cameras.
-12. [3] SketchUp dimension and text details: custom dimension text, screen text (pinned to the view),
+10. [8] SketchUp scenes and cameras.
+11. [3] SketchUp dimension and text details: custom dimension text, screen text (pinned to the view),
     angular and radial dimensions, and attachment types other than a vertex (2) or a point (12) are
     taken from their stored point.
-13. [8] SketchUp images (`1390` > `1f40`) read in as reference images (there is somewhere to put
+12. [8] SketchUp images (`1390` > `1f40`) read in as reference images (there is somewhere to put
     one now).
-14. [13] SketchUp textures (needs textured materials).
-15. [40] SketchUp 2020 and older (a different format; refused with a message now: open and save
+13. [13] SketchUp textures (needs textured materials).
+14. [40] SketchUp 2020 and older (a different format; refused with a message now: open and save
     them in SketchUp 2021+ first, or use DAE).
-16. [100] Saving back to `.skp`.
-17. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
+15. [100] Saving back to `.skp`.
+16. [3] A group with faces of its own and groups inside (a SketchUp bed or bench drawn that way) reads
     back as a recipe part plus a group around it and its contents, so the cut list measures its
     faces alone instead of the whole group; recipe parts that hold other parts would keep it.
-18. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
+17. [3] OBJ objects named by their place in the drawing (`Table/Leg#2`, as WoodSketch exports them)
     come in as one level of groups, not nested ones.
-19. [2] A SketchUp object locked there comes in unlocked. Which flag bit it is isn't known from
+18. [2] A SketchUp object locked there comes in unlocked. Which flag bit it is isn't known from
     the files read so far, and the clean-room rule means it is worked out from files or not at
     all -- a guessed bit would lock things at random.
-20. [2] A DXF symbol written against a flipped axis (an insert's own 210/220/230) comes in the
+19. [2] A DXF symbol written against a flipped axis (an insert's own 210/220/230) comes in the
     right way round rather than mirrored. Doing it properly means DXF's arbitrary-axis algorithm,
     and every plan drawn the usual way up is unaffected, so it waits for a file that needs it.
-21. [2] Layers named inside a DXF block aren't kept: a block's contents are one group, tagged with
+20. [2] Layers named inside a DXF block aren't kept: a block's contents are one group, tagged with
     the layer the insert is on. That is AutoCAD's own rule for anything drawn on layer 0 in a
     block and wrong for anything drawn on a layer of its own, which would want a group per layer
     inside the component the way the top level already has one.
@@ -691,6 +690,18 @@ that shows the most).
 - The Shadows panel has no year, as SketchUp's hasn't. The sun's place on a given date moves by
   under a quarter of a degree across a leap cycle, which is less than the width of the sun, so a
   year would be a control nobody could see the effect of.
+- A reference image being placed is an outline and its live dimensions, where SketchUp draws the
+  picture itself under the pointer. The viewport's scene is built from the drawing and kept until
+  the drawing changes, so showing a picture that is not in the drawing yet would want a preview
+  path of its own through the renderer, and rebuilt every frame of the drag -- for a rectangle
+  and two numbers, which is what sizing it actually needs. Every other tool here previews with an
+  outline too (Rectangle, Circle, Scale), so it is also what the app does everywhere else.
+- Placing a reference image puts the Rectangle tool in hand, and the toolbar says so, because
+  placing one *is* drawing a rectangle: the same snapping, inference, typed size and
+  press-drag-release. The status bar names the picture, which is the line people read.
+- A picture already put down isn't resized by typing again, the way the rectangle just drawn is.
+  Retyping redraws the rectangle, and a picture is scaled the way everything else in the drawing
+  is -- with Scale and a typed dimension, which is what a photograph needs anyway.
 - Faces drawn on the ground face up, where SketchUp shows the blue back face.
 - Only groups and components can be tagged; loose geometry is always Untagged.
 - Toggling a tag's visibility is an undo step (SketchUp does the same).

@@ -1,5 +1,11 @@
 //! The Rectangle tool (R). Click a corner, then click the opposite corner, or press-drag-release.
 //! While sizing, or right after finishing, type `width,height` and Enter, as in SketchUp.
+//!
+//! It also places a reference image (File > Import Reference Image), which is the same two
+//! corners and all the machinery around them -- the snapping, the inference, the typed size,
+//! press-drag-release, the `[x,y,z]` first corner -- with a picture put on the rectangle
+//! instead of a face. SketchUp places an image exactly this way, and writing it twice would
+//! be two tools to keep in step.
 
 use glam::{DVec3, Vec2};
 use woodsketch_doc::units::{format_length, parse_lengths};
@@ -19,6 +25,19 @@ pub struct RectangleTool {
     hover: Option<Snap>,
     /// Points the cursor passed over, for lining the far corner up with ("From Point").
     hints: Hints,
+    /// A picture waiting for the corners that place it, rather than a face to draw.
+    pending: Option<Pending>,
+    /// Shift: let the picture be stretched out of its own shape, as SketchUp's does.
+    shift: bool,
+}
+
+/// A reference image on its way in: read far enough to know its shape, and kept as the file it
+/// arrived as, so the drawing still saves exactly that.
+struct Pending {
+    bytes: Vec<u8>,
+    called: String,
+    /// Width over height, as the file holds it.
+    aspect: f64,
 }
 
 struct Sizing {
@@ -58,6 +77,26 @@ impl RectangleTool {
     pub fn cancel(&mut self) {
         self.sizing = None;
         self.last = None;
+        // Esc during an import gives the picture up, as it does in SketchUp: it is brought in
+        // again from the file, which is still where it was.
+        self.pending = None;
+    }
+
+    /// Shift, while a picture is being placed: let it be stretched out of its own shape.
+    pub fn set_shift(&mut self, shift: bool) {
+        self.shift = shift;
+    }
+
+    /// File > Import Reference Image: the next rectangle drawn carries this picture.
+    ///
+    /// The file is read here rather than when it is put down, so one that isn't a picture is
+    /// refused before anybody starts clicking corners -- and so the shape the drag is held to
+    /// is the picture's own.
+    pub fn place_image(&mut self, bytes: Vec<u8>, called: &str) -> Result<(), String> {
+        let reference = woodsketch_doc::image::read(bytes)?;
+        let aspect = reference.aspect();
+        self.pending = Some(Pending { bytes: reference.into_bytes(), called: called.to_owned(), aspect });
+        Ok(())
     }
 
     /// Say the rectangle being sized again in the container outside the group being closed.
@@ -113,7 +152,16 @@ impl RectangleTool {
             // Near a square or a golden rectangle (and not on a point in the drawing): snap to it,
             // as SketchUp does, and say so.
             sizing.proportion = None;
-            if free && sizing.aligned.is_none() {
+            if let Some(pending) = &self.pending {
+                // A picture keeps its own shape unless Shift says otherwise, so the proportions
+                // to snap to are not a square and a golden section: they are this photograph's.
+                if !self.shift {
+                    sizing.extents = to_aspect(sizing.extents, pending.aspect);
+                    // The far corner is the picture's now, not the point it was lining up with,
+                    // so the dotted line to that point would be drawn through nothing.
+                    sizing.aligned = None;
+                }
+            } else if free && sizing.aligned.is_none() {
                 let (w, h) = sizing.extents;
                 let golden = (1.0 + 5f64.sqrt()) / 2.0;
                 for (ratio, name) in [(1.0, t!("tool-rect-square")), (golden, t!("tool-rect-golden")), (1.0 / golden, t!("tool-rect-golden"))] {
@@ -171,8 +219,13 @@ impl RectangleTool {
             return Ok(());
         }
         let values = parse_lengths(typed).map_err(|e| e.to_string())?;
-        let [width, height] = values[..] else {
-            return Err(t!("tool-rect-enter-wh"));
+        // A picture holding its own shape takes one length, because one is all there is to say:
+        // "this plan is twenty feet across" is the whole reason to place it by its corners.
+        let locked = self.pending.as_ref().map(|p| p.aspect).filter(|_| !self.shift);
+        let (width, height) = match (&values[..], locked) {
+            ([w], Some(aspect)) => (*w, w.map(|w| w / aspect)),
+            ([w, h], _) => (*w, *h),
+            _ => return Err(if locked.is_some() { t!("tool-image-enter-width") } else { t!("tool-rect-enter-wh") }),
         };
         // Typed values take their direction from the mouse; negative values flip it.
         let apply = |typed: Option<f64>, current: f64| match typed {
@@ -192,15 +245,19 @@ impl RectangleTool {
                     return Err(t!("tool-rect-dims-positive"));
                 }
                 doc.undo();
-                self.draw(doc, last.frame, extents);
-                Ok(())
+                self.draw(doc, last.frame, extents)
             }
             _ => Err(t!("tool-rect-click-first")),
         }
     }
 
     pub fn status(&self) -> String {
-        if self.sizing.is_some() { t!("tool-rect-opposite") } else { t!("tool-rect-first") }
+        match (self.pending.is_some(), self.sizing.is_some()) {
+            (true, true) => t!("tool-image-opposite"),
+            (true, false) => t!("tool-image-first"),
+            (false, true) => t!("tool-rect-opposite"),
+            (false, false) => t!("tool-rect-first"),
+        }
     }
 
     /// Live dimensions for the Measurements box.
@@ -251,14 +308,36 @@ impl RectangleTool {
         }
         let frame = sizing.frame;
         self.sizing = None;
-        self.draw(doc, frame, extents);
-        Ok(())
+        self.draw(doc, frame, extents)
     }
 
-    fn draw(&mut self, doc: &mut Document, frame: Frame, extents: (f64, f64)) {
-        doc.edit(|model| model.draw_rectangle(frame.corner, frame.u * extents.0, frame.v * extents.1, frame.normal));
+    fn draw(&mut self, doc: &mut Document, frame: Frame, extents: (f64, f64)) -> Result<(), String> {
+        let (w, h) = extents;
+        if let Some(pending) = self.pending.take() {
+            // Which corner was clicked first says where the picture lands and nothing else: it
+            // stands upright on the rectangle either way, since a mirrored or upside-down plan
+            // is not a reference anybody could build over.
+            let corner = frame.corner + frame.u * w.min(0.0) + frame.v * h.min(0.0);
+            doc.add_reference_image_at(pending.bytes, &pending.called, corner, frame.u * w.abs(), frame.v * h.abs())?;
+            // Retyping resizes the last rectangle by drawing it again; a picture is scaled the
+            // way anything else in the drawing is, so there is nothing here to redraw.
+            self.last = None;
+            return Ok(());
+        }
+        doc.edit(|model| model.draw_rectangle(frame.corner, frame.u * w, frame.v * h, frame.normal));
         self.last = Some(Drawn { frame, extents, model_version: doc.model_version() });
+        Ok(())
     }
+}
+
+/// Hold a drag to a picture's own shape: the rectangle reaches the cursor in whichever
+/// direction it has been dragged furthest and the other side follows from the picture, which
+/// is how SketchUp's image follows the pointer. The signs are the drag's, so it still grows
+/// whichever way the corner was taken.
+fn to_aspect((w, h): (f64, f64), aspect: f64) -> (f64, f64) {
+    let width = w.abs().max(h.abs() * aspect);
+    let sign = |x: f64| if x < 0.0 { -1.0 } else { 1.0 };
+    (width * sign(w), width / aspect * sign(h))
 }
 
 /// In-plane axes for drawing on a surface with `normal`: red/green on horizontal surfaces,
@@ -461,6 +540,129 @@ mod tests {
         assert!(tool.enter(&mut doc, "abc").is_err());
         assert!(tool.enter(&mut doc, "1.5").is_err());
         assert!(tool.is_busy());
+    }
+
+    /// A 4 x 2 PNG: twice as wide as it is high, so the shape it is held to is visible in the
+    /// numbers. Written out rather than built, so `tools` needs no picture library to test with.
+    const PNG: [u8; 73] = [
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x02, 0x08,
+        0x02, 0x00, 0x00, 0x00, 0xf0, 0xca, 0xea, 0x34, 0x00, 0x00, 0x00, 0x10, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0xf8, 0xcf, 0xc0, 0x00, 0x47, 0x0c,
+        0xc8, 0x1c, 0x00, 0x6f, 0xaa, 0x07, 0xf9, 0x68, 0xdd, 0xaf, 0xa7, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+
+    /// The one picture in the drawing: where it stands, and the size of it.
+    fn picture(doc: &Document) -> (glam::DAffine3, DVec3) {
+        let top = doc.scene().container(&[]).expect("the top level");
+        let (_, instance) = top.instances().find(|(_, i)| doc.scene().definition(i.definition).is_some_and(|d| d.image.is_some())).expect("a picture");
+        let (lo, hi) = doc.bounds().expect("it is in the drawing");
+        (instance.transform, hi - lo)
+    }
+
+    #[test]
+    fn a_picture_is_placed_by_the_two_corners_it_is_dragged_out_on() {
+        let mut doc = Document::default();
+        let camera = camera();
+        let screen = Screen::new(&camera, SIZE);
+        let mut tool = RectangleTool::default();
+        tool.place_image(PNG.to_vec(), "plan").unwrap();
+        assert!(tool.status().contains("picture"), "the status bar says what is being placed: {}", tool.status());
+        tool.click(&mut doc, screen, at(screen, 0.0, 0.0)).unwrap();
+        tool.hover(&doc, screen, at(screen, 8.0, 1.0));
+        tool.click(&mut doc, screen, at(screen, 8.0, 1.0)).unwrap();
+        assert_eq!(doc.model().faces().count(), 0, "a picture is a group, not a face in the drawing");
+        let (place, size) = picture(&doc);
+        assert!(size.abs_diff_eq(DVec3::new(8.0, 4.0, 0.0), 0.05), "8 across, and 4 up from its own shape: {size}");
+        assert!(place.translation.abs_diff_eq(DVec3::ZERO, 0.05), "from the corner clicked first: {}", place.translation);
+        doc.undo();
+        assert!(doc.bounds().is_none(), "and placing it is one undo step");
+    }
+
+    #[test]
+    fn the_drag_is_held_to_the_pictures_own_shape_until_shift() {
+        let mut doc = Document::default();
+        let camera = camera();
+        let screen = Screen::new(&camera, SIZE);
+        let mut tool = RectangleTool::default();
+        tool.place_image(PNG.to_vec(), "plan").unwrap();
+        tool.click(&mut doc, screen, at(screen, 0.0, 0.0)).unwrap();
+        // The cursor is at (6, 5), which is nothing like twice as wide as it is high. The
+        // picture reaches it the way it has been dragged furthest -- 5 up -- and takes 10 across.
+        tool.hover(&doc, screen, at(screen, 6.0, 5.0));
+        let extents = tool.sizing.as_ref().unwrap().extents;
+        assert!((extents.0 - 10.0).abs() < 0.05 && (extents.1 - 5.0).abs() < 0.05, "held to 2:1: {extents:?}");
+        // Shift: stretched to the cursor itself, as SketchUp does.
+        tool.set_shift(true);
+        tool.hover(&doc, screen, at(screen, 6.0, 5.0));
+        let extents = tool.sizing.as_ref().unwrap().extents;
+        assert!((extents.0 - 6.0).abs() < 0.05 && (extents.1 - 5.0).abs() < 0.05, "stretched: {extents:?}");
+        // And a square is no longer something to snap to: this is a picture, not a rectangle.
+        let mut overlay = Overlay::default();
+        tool.overlay(&mut overlay);
+        assert_eq!(overlay.cursor_note, None);
+    }
+
+    #[test]
+    fn a_typed_width_is_all_a_picture_needs_to_arrive_the_size_it_is() {
+        let mut doc = Document::default();
+        let camera = camera();
+        let screen = Screen::new(&camera, SIZE);
+        let mut tool = RectangleTool::default();
+        tool.place_image(PNG.to_vec(), "plan").unwrap();
+        tool.click(&mut doc, screen, at(screen, 0.0, 0.0)).unwrap();
+        tool.hover(&doc, screen, at(screen, 3.0, 1.0));
+        // "The plan is three feet across": the height follows from the picture.
+        tool.enter(&mut doc, "3'").unwrap();
+        let (_, size) = picture(&doc);
+        assert!(size.abs_diff_eq(DVec3::new(36.0, 18.0, 0.0), 1e-9), "{size}");
+        assert!(!tool.is_busy(), "and it is placed, not still being sized");
+    }
+
+    #[test]
+    fn the_corner_clicked_first_doesnt_turn_the_picture_over() {
+        let mut doc = Document::default();
+        let camera = camera();
+        let screen = Screen::new(&camera, SIZE);
+        let mut tool = RectangleTool::default();
+        tool.place_image(PNG.to_vec(), "plan").unwrap();
+        // Dragged back and down from the origin, which on a rectangle is a negative width.
+        tool.click(&mut doc, screen, at(screen, 0.0, 0.0)).unwrap();
+        tool.hover(&doc, screen, at(screen, -8.0, -1.0));
+        tool.click(&mut doc, screen, at(screen, -8.0, -1.0)).unwrap();
+        let (place, size) = picture(&doc);
+        assert!(size.abs_diff_eq(DVec3::new(8.0, 4.0, 0.0), 0.05), "the same picture either way: {size}");
+        assert!(place.translation.abs_diff_eq(DVec3::new(-8.0, -4.0, 0.0), 0.05), "put down at the far corner: {}", place.translation);
+        // Its own red and green still run the drawing's way, so the picture reads the right way
+        // round: the renderer lays it over the group's own axes.
+        assert!(place.matrix3.x_axis.abs_diff_eq(DVec3::X, 1e-9), "not mirrored: {}", place.matrix3.x_axis);
+        assert!(place.matrix3.y_axis.abs_diff_eq(DVec3::Y, 1e-9), "nor upside down: {}", place.matrix3.y_axis);
+    }
+
+    #[test]
+    fn what_isnt_a_picture_is_refused_before_a_corner_is_clicked() {
+        let mut doc = Document::default();
+        let camera = camera();
+        let screen = Screen::new(&camera, SIZE);
+        let mut tool = RectangleTool::default();
+        assert!(tool.place_image(b"this is not a PNG".to_vec(), "plan").is_err());
+        // Nothing is half-placed: the tool is an ordinary Rectangle again.
+        tool.click(&mut doc, screen, at(screen, 0.0, 0.0)).unwrap();
+        tool.click(&mut doc, screen, at(screen, 2.0, 3.0)).unwrap();
+        assert_eq!(doc.model().faces().count(), 1, "a face, not a picture");
+    }
+
+    #[test]
+    fn giving_up_on_an_import_leaves_the_rectangle_tool_as_it_was() {
+        let mut doc = Document::default();
+        let camera = camera();
+        let screen = Screen::new(&camera, SIZE);
+        let mut tool = RectangleTool::default();
+        tool.place_image(PNG.to_vec(), "plan").unwrap();
+        tool.click(&mut doc, screen, at(screen, 0.0, 0.0)).unwrap();
+        tool.cancel();
+        tool.click(&mut doc, screen, at(screen, 0.0, 0.0)).unwrap();
+        tool.click(&mut doc, screen, at(screen, 2.0, 3.0)).unwrap();
+        assert_eq!(doc.model().faces().count(), 1, "the next rectangle is a rectangle");
+        assert!(doc.scene().container(&[]).unwrap().instances().count() == 0, "and no picture went in");
     }
 
     #[test]
