@@ -52,6 +52,11 @@ pub struct Facts {
     /// Guides, dimensions and text, at every placement ([`Scene::guides_placed`]). A recipe
     /// carries the ones at the top level; the ones inside a group have nowhere to go.
     pub guides: usize,
+    /// Lines on no face, at every placement. Counted because the size alone only notices one
+    /// that reaches past everything else: the back yard's wireframe was found by 40" of lost
+    /// reach, and a setting-out line drawn *through* a board would have gone with no number
+    /// moving at all.
+    pub lines: usize,
 }
 
 /// Measure `doc`, to compare with the same drawing built again (see [`compare`]).
@@ -61,7 +66,7 @@ pub fn facts(doc: &Document) -> Facts {
     let parts = crate::cutlist::cut_list(scene).materials.iter().map(crate::cutlist::MaterialParts::part_count).sum();
     let mut count = Counted::default();
     count_in(scene, &scene.root, 0, &mut count);
-    Facts { size, parts, painted: count.painted, faces: count.faces, objects: count.objects, guides: scene.guides_placed() }
+    Facts { size, parts, painted: count.painted, faces: count.faces, objects: count.objects, guides: scene.guides_placed(), lines: count.lines }
 }
 
 /// Faces painted one at a time, counted once per placement -- what stands in the drawing, rather
@@ -74,11 +79,13 @@ struct Counted {
     faces: usize,
     painted: usize,
     objects: usize,
+    lines: usize,
 }
 
 fn count_in(scene: &Scene, container: &Container, depth: usize, found: &mut Counted) {
     found.faces += container.model.faces().count();
     found.painted += container.model.faces().filter(|(_, f)| f.material.is_some()).count();
+    found.lines += container.model.bare_edges().len();
     // A drawing can't hold a group inside itself, but a hand-edited file could say so, and
     // counting is not worth a stack overflow.
     if depth >= 64 {
@@ -136,6 +143,12 @@ pub fn compare(before: &Facts, after: &Facts) -> Vec<String> {
         std::cmp::Ordering::Greater if before.guides - after.guides == 1 => said.push("one guide, dimension or piece of text comes back missing".to_string()),
         std::cmp::Ordering::Greater => said.push(format!("{} guides, dimensions and pieces of text come back missing", before.guides - after.guides)),
         std::cmp::Ordering::Less => said.push(format!("{} marks come back that aren't on the drawing now", after.guides - before.guides)),
+    }
+    match before.lines.cmp(&after.lines) {
+        std::cmp::Ordering::Equal => {}
+        std::cmp::Ordering::Greater if before.lines - after.lines == 1 => said.push("one line with no face on it comes back missing".to_string()),
+        std::cmp::Ordering::Greater => said.push(format!("{} lines with no faces on them come back missing", before.lines - after.lines)),
+        std::cmp::Ordering::Less => said.push(format!("{} lines come back that aren't in the drawing now", after.lines - before.lines)),
     }
     said
 }
@@ -271,10 +284,47 @@ mod tests {
         assert_eq!(differences(&made, &recipe), Vec::<String>::new());
     }
 
-    /// The back yard's shape: bare lines reaching past everything with faces. The read-back
-    /// leaves them out and says so, and the measurement says what that costs -- 40" of reach.
+    /// A line *through* a board, which the size can't see: it reaches past nothing, so the
+    /// drawing is exactly as big with it as without, and for want of a count of its own it
+    /// would have gone with no number moving. `Componente#9` of an imported deck, a two-light
+    /// window, is this: two of its 26 vertices on no face.
     #[test]
-    fn edges_with_no_faces_are_measured_as_the_reach_they_lose() {
+    fn a_line_through_a_board_is_counted_because_no_other_number_moves_when_it_goes() {
+        let mut doc = Document::default();
+        board_at(&mut doc, 0.0, 24.0);
+        let board = doc.scene().root.instances().next().expect("a board").0;
+        let definition = doc.scene().root.instance(board).expect("placed").definition;
+        // Well inside the board's own box, so nothing about its size changes.
+        doc.edit_scene(|scene, _| {
+            let model = &mut scene.definition_mut(definition).expect("live").container.model;
+            let (a, b) = (model.add_vertex(DVec3::new(2.0, 1.0, 0.25)), model.add_vertex(DVec3::new(20.0, 3.0, 0.25)));
+            model.add_edge(a, b);
+        });
+        let before = facts(&doc);
+        assert_eq!(before.lines, 1, "the one line");
+
+        let (recipe, notes) = crate::recipe_of::from_document(&doc);
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(recipe.parts[0].lines.len(), 1, "written on the part, in the part's own frame");
+        assert_eq!(differences(&doc, &recipe), Vec::<String>::new());
+        let built = crate::recipe::build(&recipe).expect("it builds");
+        assert_eq!(facts(&built).lines, 1, "and it is still there");
+
+        // What the count is for: take it out of the recipe and every other number holds, so
+        // only the count says the drawing came back poorer.
+        let mut without = recipe.clone();
+        without.parts[0].lines.clear();
+        let bare = crate::recipe::build(&without).expect("it builds");
+        let after = facts(&bare);
+        assert_eq!((after.size, after.parts, after.faces), (before.size, before.parts, before.faces), "nothing else moved");
+        assert_eq!(compare(&before, &after), ["one line with no face on it comes back missing"]);
+    }
+
+    /// The back yard's shape: bare lines reaching past everything with faces. They used to be
+    /// left out, and this measured what that cost -- 40" of reach, which is how the loss was
+    /// found. They are carried now, so the same drawing has to come back whole.
+    #[test]
+    fn edges_with_no_faces_come_back_with_the_reach_they_give_the_drawing() {
         let mut doc = Document::default();
         board_at(&mut doc, 0.0, 24.0);
         doc.edit(|m| {
@@ -295,19 +345,18 @@ mod tests {
         assert!(tall > 40.0, "the line is what makes it deep: {tall}");
 
         let (recipe, notes) = crate::recipe_of::from_document(&doc);
-        assert!(notes.iter().any(|n| n.contains("lines with no faces")), "{notes:?}");
-        let said = differences(&doc, &recipe);
-        // The line reaches out along red as well as down along blue, and both go, so both are
-        // said: the drawing is reported by every way it comes back smaller, not by its worst.
-        assert_eq!(said.len(), 2, "{said:?}");
-        assert_eq!(said[0], "it comes back 6\" shorter along red (24\" where the drawing is 30\")");
-        assert_eq!(said[1], "it comes back 40\" shorter along blue (3/4\" where the drawing is 40 3/4\")");
+        assert!(notes.is_empty(), "nothing is left behind: {notes:?}");
+        // The line reaches out along red as well as down along blue, and both come back: the
+        // drawing is measured by every way it could come back smaller, not by its worst.
+        assert_eq!(differences(&doc, &recipe), Vec::<String>::new());
+        let built = crate::recipe::build(&recipe).expect("it builds");
+        assert_eq!(facts(&built).size.z, tall, "the line still reaches as deep");
     }
 
     #[test]
     fn a_drawing_that_comes_back_shorter_says_by_how_much_and_which_way() {
-        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0, faces: 0, objects: 0, guides: 33 };
-        let after = Facts { size: DVec3::new(12.0, 377.0 - 8.625, 40.0), parts: 656, painted: 0, faces: 0, objects: 0, guides: 33 };
+        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0, faces: 0, objects: 0, guides: 33, lines: 0 };
+        let after = Facts { size: DVec3::new(12.0, 377.0 - 8.625, 40.0), parts: 656, painted: 0, faces: 0, objects: 0, guides: 33, lines: 0 };
         let said = compare(&before, &after);
         assert_eq!(said.len(), 2, "{said:?}");
         assert_eq!(said[0], "it comes back 8 5/8\" shorter along green (368 3/8\" where the drawing is 377\")");
@@ -318,14 +367,14 @@ mod tests {
     /// so they are counted in their own right or nothing would notice them going.
     #[test]
     fn the_marks_on_a_drawing_are_counted_because_no_other_number_moves_when_they_go() {
-        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0, faces: 0, objects: 0, guides: 33 };
+        let before = Facts { size: DVec3::new(12.0, 377.0, 40.0), parts: 886, painted: 0, faces: 0, objects: 0, guides: 33, lines: 0 };
         let after = Facts { guides: 0, ..before };
         assert_eq!(compare(&before, &after), ["33 guides, dimensions and pieces of text come back missing"]);
     }
 
     #[test]
     fn a_sixty_fourth_is_near_enough_to_say_nothing() {
-        let before = Facts { size: DVec3::new(12.0, 24.0, 1.0), parts: 1, painted: 0, faces: 0, objects: 0, guides: 0 };
+        let before = Facts { size: DVec3::new(12.0, 24.0, 1.0), parts: 1, painted: 0, faces: 0, objects: 0, guides: 0, lines: 0 };
         let after = Facts { size: DVec3::new(12.0, 24.0 + CLOSE / 2.0, 1.0), ..before };
         assert_eq!(compare(&before, &after), Vec::<String>::new());
     }

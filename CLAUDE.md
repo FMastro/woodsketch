@@ -480,14 +480,28 @@ nobody is looking at it, so the view is flattened once at the end, and reading `
 in between is a `debug_assert`. 2242 seconds became 0.4, and this workspace's `doc` tests went
 from 43 to under 2. A guard on size would now be refusing something that works.
 **What a recipe can't say, it says out loud**, since `open` reads those notes to decide whether
-to refuse edits. One thing reaches that list now. A *flat* thing -- an imported 2D tree, a cut-out
-figure, a screen -- used to be on it and is carried instead: a part with no thickness bringing its
-own faces, placed by `Document::place_flat` because `add_board` rightly refuses a board with none
-(`cutlist::FLAT` is the one line both draw). *Lines with no faces* are what remains: a part is a
-box, a shape or an outline and none of those is a bare edge, and a faceless definition with
-nothing inside it used to fall through `recipe_of::container`'s group-of-parts branch without a
-word -- which is how a deck came back 8 5/8" shallower with nothing said, the wireframe that
-reached that deep being edges alone.
+to refuse edits. Nothing a drawing itself holds reaches that list now; what remains is a mark
+inside a template or a parametric component (see *Guides* below). A *flat* thing -- an imported
+2D tree, a cut-out figure, a screen -- used to be on it and is carried instead: a part with no
+thickness bringing its own faces, placed by `Document::place_flat` because `add_board` rightly
+refuses a board with none (`cutlist::FLAT` is the one line both draw).
+*Lines with no faces* were the last of them and are **carried** now, as `lines` on a `PartSpec`
+(in the part's own frame, as its `shape` is, so every copy keeps them) and on a `GroupSpec`
+(where they stand, as its `guides` are). A faceless definition with nothing inside it used to
+fall through `recipe_of::container`'s group-of-parts branch without a word -- which is how a
+deck came back 8 5/8" shallower with nothing said, the wireframe that reached that deep being
+edges alone. A group may be nothing but lines, and is still a group with a name in the
+Outliner: `recipe::build` draws them into the drawing and takes them into the group with the
+parts, which is what somebody doing it by hand would do, so one path serves both that and a
+stray line among parts. They go in through `Model::add_vertex`/`add_edge`, which weld by
+position, so a line ending on a corner of a face shares that corner.
+**And a line is not wood.** `Model::face_bounds` is how big a solid thing *is*, where
+`Model::bounds` is how much room the drawing takes up, and `part::extents` and
+`recipe_of::part` both measure by the first: `Componente#9` of that deck, a two-light window,
+has two of its 26 vertices on no face standing 35 mm proud either side of its 80 mm faces, and
+every reckoning of its size read 150 mm -- which would have had somebody buy stock at twice the
+thickness of the wood. Measuring the two differently would also have a rebuilt drawing's cut
+list disagree with the one it was read from, which is why it is the same rule in both places.
 *Geometry in no group* was on it and is **carried** instead, as `Recipe::loose` --
 `recipe_of::loose` writes the faces (with the paint on each, which a part can't have) and the
 lines that stand on their own, and `recipe::raw_model` builds them straight into the drawing's
@@ -517,7 +531,7 @@ measuring it would refuse an edit that doesn't lose it.
 is the second: `open` builds the recipe it has just read and measures the drawing that comes out
 against the one that went in -- overall size, cut-list parts, faces, faces carrying paint of
 their own, groups and components carrying paint of their own, guides and dimensions and text,
-each at every placement (`roundtrip::facts`, `compare`, `differences`; `CLOSE` is a sixty-fourth, so re-cut
+and lines on no face, each at every placement (`roundtrip::facts`, `compare`, `differences`; `CLOSE` is a sixty-fourth, so re-cut
 joints don't cry wolf) -- and `mcp::why_not_edit` refuses on either half. It exists because the
 first half was twice not enough on the same drawing: the bare edges were a note nobody had
 written, and then with that note in place the deck reported no losses at all and still came back
@@ -532,6 +546,11 @@ what a measurement is *for*: it named the work, and it is what says the work is 
 note, no size change and no part count change -- the measurement's own blind spot, found by
 reading its list and asking what paint it wasn't looking at. It is affordable only because building stopped being
 quadratic -- `open` on that 84 MB deck takes a second, rebuild included.
+**It counts bare lines because the size only sees the ones that stick out.** The back yard's
+wireframe was found by 40" of lost reach, and that is luck: a setting-out line drawn *through*
+a board reaches past nothing, so the drawing is exactly as big with it as without and it would
+have gone with no number moving at all. Same blind spot as the painted group, found the same
+way -- by reading the list and asking what it isn't looking at.
 **It counts plain faces because that is the count nobody thought to take.** 154 faces of that
 deck were not built again and every other number held: the only face the measurement looked at
 was a painted one, and it took their paint going with them to show it at all. The cause was a

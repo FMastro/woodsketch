@@ -8,8 +8,9 @@ when they're done (mention them in the commit); add what a feature leaves out.
 every push to main that touches it, so write items for anyone to read, and keep the summary
 table's totals right -- CI fails when a total disagrees with the items under it.
 
-**Next:** nothing is singled out. Shadows and the sun (16.1) and a plan's dimensions and text
-(8.2) were the two written up here, and both are done.
+**Next:** nothing is singled out. The categories are in the recommended order and the items in
+each are in the order to do them, so the top of a category is where to look; read "Not planned"
+at the end before picking, since what is missing from here is sometimes missing on purpose.
 
 Each item has a relative effort in points (modified Fibonacci: 1, 2, 3, 5, 8, 13, 21, 40, 100).
 A 1 is a quick tweak; a 3 is about a focused hour or two; an 8 is a feature-sized change like a
@@ -22,11 +23,11 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 2 | Joinery | 71 | Closes gaps in the core woodworking feature |
 | 3 | Templates | 134 | Fast wins on the built-in templates; the parametric ones are in |
 | 4 | Drawers, doors and hardware | 84 | Rounds out cabinets |
-| 5 | Agent-ready | 13 | Nothing is packaged for Claude; and an import's bare edges don't survive |
+| 5 | Agent-ready | 10 | Nothing is packaged for Claude |
 | 6 | Release polish | 41 | Both platforms signed; the rest is packaging and reach |
 | 7 | Start page and samples | 14 | What someone sees in the first minute |
 | 8 | Importing | 231 | DXF is in, blocks and all; dimensions and text next, then more of what people already have |
-| 9 | Cut list and materials | 181 | Better buying and cutting |
+| 9 | Cut list and materials | 179 | Better buying and cutting |
 | 10 | Wood movement | 23 | Fewer false warnings, clearer results |
 | 11 | Edge profiles | 76 | More bits, profiles on any board |
 | 12 | Parts and boards | 11 | Small drawing conveniences |
@@ -36,7 +37,7 @@ new joint; a 21 is a milestone like the SketchUp reader; 40 and 100 are projects
 | 16 | Rendering and performance | 66 | Shadows and the sun first; the rest is only pressing for very big models |
 | 17 | Export | 54 | More ways out (CNC, other apps) |
 | 18 | Later | 100 | Separate projects |
-| | **All** | **1401** | |
+| | **All** | **1396** | |
 
 ## 1. Build sheets and assembly
 Done: a page per part (size, stock, three dimensioned views, steps in shop order); assembly pages
@@ -167,7 +168,11 @@ carrying their own paint), so a loss nobody thought of in advance is caught and 
 than discovered in somebody's file. Geometry in no group -- a face nobody has grouped yet,
 setting-out lines, an imported wireframe -- is carried as `Recipe::loose` and comes back loose
 rather than as parts, since a part is a group and would put rows in somebody's cut list that
-aren't in their drawing. And a part comes back face for face: a corner is written on
+aren't in their drawing. Lines on no face are carried wherever they stand: on a part in the
+part's own frame, so every copy keeps them, and on a group, which may be nothing but lines and
+is still a group with a name in the Outliner -- an imported deck came back 8 5/8" shallower for
+want of one such wireframe. They are counted by the round-trip check as well, since a line
+drawn *through* a board reaches past nothing and would otherwise go with no number moving. And a part comes back face for face: a corner is written on
 the grid the geometry was *drawn* at rather than a fixed hundredth-thousandth of an inch, since
 one placed at a 2575th of the size it was drawn at had a notch of a thousandth and a half rounded
 onto a single point -- 154 faces of the deck that nothing was built from and nothing said so.
@@ -186,34 +191,26 @@ carried too (`MaterialSpec::stock`, `Recipe::kerf`; `change_stock` over MCP), so
 for what somebody's own yard sells survives an edit. Whether marks are put away is not in a recipe either,
 so an edit carries that over as it carries the camera and the axes.
 
-1. [3] Recipes carry lines with no faces (setting-out lines, an imported wireframe), so a
-   drawing holding them can be edited through the MCP server. A part is a box, a shape or an
-   outline and none of those is a bare edge, so they are left out today -- said in the
-   read-back's notes, which is what makes such a drawing open to read and refuse edits. An
-   imported deck came back 8 5/8" shallower for want of one wireframe, and the same deck's
-   `Componente#9` (a two-light window, 2000 x 1600) reads 150 mm thick and comes back 80: two
-   of its 26 vertices are on no face, and the bare edges reaching them stand 35 mm proud either
-   side.
-2. [1] Recipes carry a mark inside a template or a parametric component. Guides, dimensions
+1. [1] Recipes carry a mark inside a template or a parametric component. Guides, dimensions
    and text are carried everywhere else now -- on the drawing, on a group and on a part -- but a
    template and a parametric component are written as their sizes, and a mark somebody drew
    inside one has nowhere to go. Said in the read-back's notes and measured by the round-trip
    check, so it is caught rather than lost quietly.
-3. [5] Recipes carry a reference image, so an edit made through the MCP server keeps one. A
+2. [5] Recipes carry a reference image, so an edit made through the MCP server keeps one. A
    recipe is text and a photo is not, and every MCP edit rebuilds the drawing from its recipe,
    so a reference image is dropped today -- said in the read-back's notes rather than in
    silence, but dropped.
-4. [1] Submit the plugin to Claude's directory. It is built and validates clean
+3. [1] Submit the plugin to Claude's directory. It is built and validates clean
    (`plugin/woodsketch/`, `.claude-plugin/marketplace.json`, `apps/woodsketch/tests/plugin.rs`);
    what is left is pressing the button at claude.ai/directory/manage, which needs a paid plan and
    settles the listing's icon for good. Two reviewer holds are expected and are what driving an
    installed program looks like. `docs/CLAUDE-DIRECTORY.md` has the whole submission written out
    to be read first, including the one unresolved question (a `.sh` launcher on Windows).
-5. [1] A millimeter drawing read back as a recipe is written in millimeters. `recipe_of` writes
+4. [1] A millimeter drawing read back as a recipe is written in millimeters. `recipe_of` writes
    inches whatever the drawing is in, so `woodsketch-cli recipe` and then `build` gives a drawing
    in inches (an edit over MCP carries the units across itself), and an assistant reads 12 mm
    as 0.4724.
-6. [2] Recipes carry the rest of a material: a library one's changed color, whether it has grain,
+5. [2] Recipes carry the rest of a material: a library one's changed color, whether it has grain,
    and the species it moves like. An edit puts those back to what the library or the name says,
    as it did the stock sizes.
 
@@ -409,25 +406,23 @@ check and the build sheets.
     inside the component the way the top level already has one.
 
 ## 9. Cut list and materials
-1. [2] A part's size is measured over its bare edges too, so a part with setting-out lines
-   through it reads thicker than the wood it is cut from. `Componente#9` in an imported deck
-   reads 150 mm where its faces are 80: two vertices on no face, 35 mm proud either side, and
-   the cut list would have somebody buy stock twice the thickness. Measure a part that has
-   faces by its faces.
-2. [2] Warn when a part is thinner than the thinnest stock (it comes from it, silently, now).
-3. [3] Drawings saved before 5/4 and 6x lumber sizes keep their old size lists (add the sizes in
+Done: a part is measured by its faces (`Model::face_bounds`), so a setting-out line or an
+imported wireframe through a board is no part of the thickness anybody buys -- one imported
+window read 150 mm where its faces were 80.
+1. [2] Warn when a part is thinner than the thinnest stock (it comes from it, silently, now).
+2. [3] Drawings saved before 5/4 and 6x lumber sizes keep their old size lists (add the sizes in
    the Materials panel, or re-add from the library); offer to update them.
-4. [3] Length, width and thickness oversize allowances per material.
-5. [5] Glue-ups: mix a wide and a narrow board (strips are equal now); set the 1/4" jointing
+3. [3] Length, width and thickness oversize allowances per material.
+4. [5] Glue-ups: mix a wide and a narrow board (strips are equal now); set the 1/4" jointing
    allowance and 1" trim.
-6. [8] Several sheet sizes per material to choose from (one now; US defaults).
-7. [8] Labels or stickers per part.
-8. [8] Cost estimates: price per board foot or sheet, density, a total.
-9. [8] Use my leftover pieces first; offcut reuse across materials.
-10. [8] Face-glued thick parts (a laminated leg); edge-glued panels only now.
-11. [3] Paint Bucket: Shift replaces a material everywhere.
-12. [8] Front and back faces painted separately (paint shows on both sides now).
-13. [8] Folders in the Materials panel, made by hand. Grouping by type and a box to filter with
+5. [8] Several sheet sizes per material to choose from (one now; US defaults).
+6. [8] Labels or stickers per part.
+7. [8] Cost estimates: price per board foot or sheet, density, a total.
+8. [8] Use my leftover pieces first; offcut reuse across materials.
+9. [8] Face-glued thick parts (a laminated leg); edge-glued panels only now.
+10. [3] Paint Bucket: Shift replaces a material everywhere.
+11. [8] Front and back faces painted separately (paint shows on both sides now).
+12. [8] Folders in the Materials panel, made by hand. Grouping by type and a box to filter with
     went in first (0.1.93), and may be enough on its own: the types are the ones the cut list
     already sorts by, so they need no keeping up and they are right on drawings that already
     exist. What folders would add is groups of somebody's own naming -- "Deck boards",
@@ -437,15 +432,15 @@ check and the build sheets.
     on `Material`, an upgrade for older drawings, and recipe and MCP support so an agent-built
     drawing keeps them. Asked for when a deck drawing's list got long; see whether the grouping
     settled it before paying for the file format.
-14. [13] Random-width hardwood (one board width per material is assumed now).
-15. [13] Offcuts inventory.
-16. [13] Edge banding and veneer (material types and in the cut list).
-17. [13] Material collections like SketchUp's: save materials into named collections, browse them
+13. [13] Random-width hardwood (one board width per material is assumed now).
+14. [13] Offcuts inventory.
+15. [13] Edge banding and veneer (material types and in the cut list).
+16. [13] Material collections like SketchUp's: save materials into named collections, browse them
     across drawings, import and export them (the library is built in and fixed now).
-18. [13] A PDF written directly (the cut sheet is a web page printed from the browser now).
-19. [21] Textures: wood grain shown in the wood (color only now; grain shows as an arrow).
+17. [13] A PDF written directly (the cut sheet is a web page printed from the browser now).
+18. [21] Textures: wood grain shown in the wood (color only now; grain shows as an arrow).
     SketchUp's own textures (8.11), texture positioning and textures in exports (17.4) all wait on it.
-20. [21] Packing that's closer to optimal (heuristic now: several orders and rules, best kept).
+19. [21] Packing that's closer to optimal (heuristic now: several orders and rules, best kept).
 
 ## 10. Wood movement
 Done: Wood Handbook coefficients per species and cut, a moisture swing setting, movement per part,

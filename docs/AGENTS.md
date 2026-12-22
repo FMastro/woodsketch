@@ -333,6 +333,13 @@ You will mostly see this from `open` rather than write it: it is how a drawing r
 what somebody drew and hasn't grouped. **It stays loose**, which means it is not a part and not
 a row in the cut list -- group it (`add_group`) if it should be.
 
+A **part** and a **group** take their own `lines` too, for the ones that are inside them: a
+part's are in the part's own frame (as `shape` is, and in inches), so every copy of it carries
+them, and a group's are where they stand in the drawing (as a part's `at` is). A group may be
+nothing but lines -- an imported model's wireframe often is -- and then its `parts` is empty and
+the group is made from the lines alone. They are not wood: the cut list measures a part by its
+faces, so a line drawn through a board is no part of its thickness.
+
 ### guides
 
 Marks on the drawing that aren't part of any solid: guides to lay out against, dimensions, and

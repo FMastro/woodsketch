@@ -225,11 +225,10 @@ pub type PartSize = [f64; 3];
 /// enclosing groups' and its own rotation and scale). `None` without faces: an assembly of other
 /// parts, or loose lines.
 pub fn extents(definition: &Definition, linear: DMat3) -> Option<DVec3> {
-    let model = &definition.container.model;
-    model.faces().next()?;
-    let points: Vec<DVec3> = model.vertices().map(|(_, p)| p).collect();
-    let lo = points.iter().copied().reduce(DVec3::min)?;
-    let hi = points.iter().copied().reduce(DVec3::max)?;
+    // By its faces, not by everything in it: a part is the wood it is cut from, and a
+    // setting-out line or an imported wireframe reaching past it is neither wood nor a size
+    // anybody would buy (`Model::face_bounds`).
+    let (lo, hi) = definition.container.model.face_bounds()?;
     // Rotation doesn't change sizes; scale along each axis does. Rounded to a billionth of an
     // inch, so a turned board is still exactly 96" rather than 95.99999999999999".
     let size = |i: usize| (hi - lo)[i] * (linear * DVec3::AXES[i]).length();
@@ -319,5 +318,38 @@ mod in_drawing {
         assert!(reloaded.definitions().any(|(_, d)| d.part.grain == Some(PartAxis::Z) && d.part.cut == Cut::QuarterSawn));
         doc.undo();
         assert_eq!(doc.part_info(door), Some(PartInfo::default()));
+    }
+
+    /// A line through a board is not the board. An imported deck's `Componente#9`, a two-light
+    /// window, has two of its 26 vertices on no face, standing 35 mm proud either side of its
+    /// 80 mm faces, and every reckoning of its size read 150 mm -- which would have somebody
+    /// buy stock at twice the thickness of the wood.
+    #[test]
+    fn a_setting_out_line_through_a_board_is_not_its_thickness() {
+        let mut doc = Document::default();
+        let face = doc.edit(|m| m.add_rectangle(DVec3::ZERO, DVec3::X * 30.0, DVec3::Y * 12.0, DVec3::Z)).unwrap();
+        let board = doc.push_pull(face, 0.75, true).unwrap().unwrap();
+        let oak = doc.add_material(MaterialKind::SolidWood);
+        doc.paint(&[crate::Entity::Instance(board)], Some(oak));
+        assert_eq!(doc.part_size(board), Some([30.0, 12.0, 0.75]), "the board as drawn");
+
+        // A line standing 2" proud of each face, on no face of its own.
+        let definition = doc.scene().root.instance(board).expect("placed").definition;
+        doc.edit_scene(|scene, _| {
+            let model = &mut scene.definition_mut(definition).expect("live").container.model;
+            let (a, b) = (model.add_vertex(DVec3::new(15.0, 6.0, -2.0)), model.add_vertex(DVec3::new(15.0, 6.0, 2.75)));
+            model.add_edge(a, b);
+        });
+
+        assert_eq!(doc.part_size(board), Some([30.0, 12.0, 0.75]), "still the wood, not the line");
+        let part = &crate::cutlist::cut_list(doc.scene()).materials[0].parts[0];
+        assert_eq!((part.length, part.width, part.thickness), (30.0, 12.0, 0.75), "and the cut list buys the wood");
+        // The whole drawing is still as big as the line reaches: it is there, it is just not the
+        // board's thickness.
+        let (lo, hi) = doc.bounds().expect("something to measure");
+        assert_eq!((hi - lo).z, 4.75, "the drawing still reaches the line");
+        // And the recipe says the board's own size, so a rebuild's cut list agrees with this one.
+        let (read, _notes) = crate::recipe_of::from_document(&doc);
+        assert_eq!(read.parts[0].size, [30.0, 12.0, 0.75].map(crate::recipe::Length::Number));
     }
 }

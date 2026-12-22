@@ -359,6 +359,16 @@ pub struct PartSpec {
     /// standing in different places are still the same part.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub guides: Vec<GuideSpec>,
+    /// Lines through or beside it that are on no face of it, each `[[x, y, z], [x, y, z]]`:
+    /// setting-out lines, or the wireframe an imported model was drawn over. In the part's own
+    /// frame and in inches, as `shape` is -- they stand in the same frame, so they are read the
+    /// same way -- and written by the read-back rather than by hand.
+    ///
+    /// Not part of the wood -- the cut list measures a part by its faces -- but they are in the
+    /// drawing, and a recipe that dropped them took them out of somebody's file on the next
+    /// edit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<[[f64; 3]; 2]>,
 }
 
 /// A point of an outline (see [`PartSpec::outline`]).
@@ -565,6 +575,11 @@ pub struct GroupSpec {
     /// stand in the drawing, as a part's `at` is, and put inside the group when it is made.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub guides: Vec<GuideSpec>,
+    /// Lines inside it that are on no face, each `[[x, y, z], [x, y, z]]`, where they stand in
+    /// the drawing (as `guides` are). A group may be nothing but these -- an imported model's
+    /// wireframe is -- and then `parts` is empty and the group is made from the lines alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<[[f64; 3]; 2]>,
 }
 
 /// Piece-by-piece edits, for agents changing a drawing without rewriting its whole recipe. Each
@@ -937,6 +952,21 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
                 }
             });
         }
+        // Lines on no face of it, in the part's own frame as its shape is. After the shape,
+        // which replaces the model whole, and through `add_vertex`/`add_edge` so a line ending
+        // on a corner of a face shares that corner instead of standing a second vertex on it.
+        if !p.lines.is_empty()
+            && let Some(def) = doc.scene().root.instance(id).map(|i| i.definition)
+        {
+            doc.edit_scene(|scene, _| {
+                if let Some(d) = scene.definition_mut(def) {
+                    for ends in &p.lines {
+                        let [a, b] = ends.map(|e| d.container.model.add_vertex(DVec3::from_array(e)));
+                        d.container.model.add_edge(a, b);
+                    }
+                }
+            });
+        }
         // Paint on its faces, rather than on the part: the other place paint can be, and where an
         // imported model keeps it. Every face that doesn't say otherwise, so a shape's own
         // per-face materials stand and this fills in around them -- and after the shape, which
@@ -1260,6 +1290,23 @@ fn build_in(recipe: &Recipe, mm: bool, progress: &mut dyn FnMut(usize, usize, &s
                 Some(&id) => members.push(Entity::Instance(id)),
                 None => errors.push(format!("{what}: no part or template named \"{name}\" (or it's already in another group).")),
             }
+        }
+        // Lines on no face, drawn into the drawing and then taken into the group with the
+        // parts, which is what somebody doing it by hand would do. It is one path for two
+        // cases: a group with parts and a stray line through them, and a group that is nothing
+        // but lines -- an imported model's wireframe -- which has no parts to be made from.
+        if !g.lines.is_empty() {
+            let unit = if mm { 25.4 } else { 1.0 };
+            let mut drawn = Vec::new();
+            doc.edit_scene(|scene, _| {
+                for ends in &g.lines {
+                    let [a, b] = ends.map(|e| scene.root.model.add_vertex(DVec3::from_array(e) / unit));
+                    if let Some(edge) = scene.root.model.add_edge(a, b) {
+                        drawn.push(Entity::Edge(edge));
+                    }
+                }
+            });
+            members.extend(drawn);
         }
         if members.is_empty() {
             continue;
@@ -2238,7 +2285,7 @@ mod tests {
     fn the_schema_describes_every_part_of_a_recipe() {
         let schema = schema();
         let text = schema.to_string();
-        for key in ["parts", "joints", "profiles", "templates", "groups", "copies", "reference", "turn", "guides", "loose", "paint"] {
+        for key in ["parts", "joints", "profiles", "templates", "groups", "copies", "reference", "turn", "guides", "loose", "paint", "lines"] {
             assert!(text.contains(&format!("\"{key}\"")), "{key}");
         }
         let part = &schema["$defs"]["PartSpec"];

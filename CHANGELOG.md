@@ -13,6 +13,10 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.21
+- **A line drawn through a board is no part of its thickness** - the cut list measures a part by its faces, so setting-out lines and an imported wireframe no longer have you buying thicker stock than the wood
+- **An assistant's edit keeps the lines that aren't wood** - setting-out lines and an imported model's wireframe are carried through a rebuild, on the part or the group they are in
+
 ## 0.2.20
 - **The sun throws shadows across the drawing** - View > Shadows, with the time, the date and where on the earth the piece stands in the new Shadows panel
 - **A piece opens in the light it was left in** - the sun's time, date and place are saved with the drawing

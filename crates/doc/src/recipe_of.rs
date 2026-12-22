@@ -287,17 +287,15 @@ impl Reader<'_> {
                 // A group of parts: its members, then the group.
                 let inner: Vec<(InstanceId, DAffine3)> = def.container.instances().map(|(id, i)| (id, i.transform)).collect();
                 let members = self.container(&def.container, placed, &inner);
-                // Nothing came of it, yet it holds something: lines with no faces, which a
-                // recipe has no way to say -- a part is a box, a shape or an outline, and none
-                // of those is a bare edge. It used to be dropped here without a word, which is
-                // the worst way to lose something: an imported drawing came back 8 5/8"
-                // shallower and nothing said so, because the wireframe that reached that deep
-                // was edges alone. Said now, so an edit that would write the loss into
-                // somebody's file is refused rather than made (`mcp::why_not_edit`).
-                if members.is_empty() && def.container.model.vertices().next().is_some() {
-                    self.notes.push(format!("{}: lines with no faces, which a recipe can't carry. Left out.", def.name));
-                }
-                if !members.is_empty() {
+                // Lines with no faces -- setting-out lines, the wireframe an imported model was
+                // drawn over -- carried as the group's own `lines`. A part is a box, a shape or
+                // an outline and none of those is a bare edge, so these used to be dropped here
+                // without a word, which is the worst way to lose something: an imported drawing
+                // came back 8 5/8" shallower and nothing said so, because the wireframe that
+                // reached that deep was edges alone. A group may be nothing but these, and then
+                // it is still a group and still named in the Outliner.
+                let lines = bare_lines(&def.container.model, placed);
+                if !members.is_empty() || !lines.is_empty() {
                     let name = self.unique(&def.name);
                     let called = (name != def.name).then(|| def.name.clone());
                     self.recipe.groups.push(GroupSpec {
@@ -309,6 +307,7 @@ impl Reader<'_> {
                         tag: self.tag_name(instance.tag),
                         moves: def.moves,
                         guides: marks_in(&def.container, placed),
+                        lines,
                     });
                     names.push(name);
                 }
@@ -337,9 +336,11 @@ impl Reader<'_> {
                         called,
                         tag: self.tag_name(instance.tag),
                         moves: def.moves,
-                        // Its faces went out as a part just above, and the part carries the marks
-                        // in this container. Writing them here as well would double them.
+                        // Its faces went out as a part just above, and the part carries the
+                        // marks and the bare lines in this container. Writing them here as well
+                        // would double them.
                         guides: Vec::new(),
+                        lines: Vec::new(),
                     });
                     names.push(name);
                 }
@@ -385,7 +386,11 @@ impl Reader<'_> {
         // (Joints at an angle keep the shapes from before them on the joint.)
         let angled = scene.joints.iter().find_map(|j| j.before.iter().find(|(d, _)| *d == definition).map(|(_, m)| m));
         let model = angled.or_else(|| scene.joint_bases.iter().find(|(d, _)| *d == definition).map(|(_, m)| m)).unwrap_or(&def.container.model);
-        let (lo, hi) = model.bounds()?;
+        // Its faces, as the cut list measures it (`crate::part::extents`): a board's size is
+        // the wood, and a line drawn through it is not part of the wood. Measuring the two
+        // differently would have a rebuilt drawing's cut list disagree with the one it was
+        // read from.
+        let (lo, hi) = model.face_bounds()?;
         let scale = DVec3::new(world.matrix3.x_axis.length(), world.matrix3.y_axis.length(), world.matrix3.z_axis.length());
         let extents = (hi - lo) * scale;
         let [l, w, t] = crate::part::axes(extents, &def.part);
@@ -456,13 +461,16 @@ impl Reader<'_> {
         // The shape, in the frame the board will be built in: the box along its axes from `at`,
         // turned. An outline cut through its thickness when that's all it is, else its faces.
         let (mut shape, mut outline, mut cutouts) = (None, Vec::new(), Vec::new());
+        // The part's own frame: the board it will be built as, standing where this one stands.
+        // Worked out whether or not the shape is written in it, because the part's bare lines
+        // are written in it too and a plain box can have one drawn through it.
+        let (ld, wd) = (DVec3::AXES[length_axis], DVec3::AXES[width_axis]);
+        let td = ld.cross(wd);
+        let origin = if td.min_element() < 0.0 { at - td * size[2] } else { at };
+        let board = crate::board::Board { origin, length_dir: ld, width_dir: wd, length: size[0], width: size[1], thickness: size[2] };
+        let turned = DAffine3::from_translation(at) * DAffine3::from_mat3(spin) * DAffine3::from_translation(-at);
+        let to_local = (turned * board.transform()).inverse() * world;
         if shaped {
-            let (ld, wd) = (DVec3::AXES[length_axis], DVec3::AXES[width_axis]);
-            let td = ld.cross(wd);
-            let origin = if td.min_element() < 0.0 { at - td * size[2] } else { at };
-            let board = crate::board::Board { origin, length_dir: ld, width_dir: wd, length: size[0], width: size[1], thickness: size[2] };
-            let turned = DAffine3::from_translation(at) * DAffine3::from_mat3(spin) * DAffine3::from_translation(-at);
-            let to_local = (turned * board.transform()).inverse() * world;
             // A mirrored placement turns faces inside out: wind them back.
             let flip = to_local.matrix3.determinant() < 0.0;
             // How fine to write a corner. A hundred-thousandth of an inch is far below anything
@@ -546,6 +554,11 @@ impl Reader<'_> {
             cutouts,
             // In the part's own frame, which is the frame they are already kept in.
             guides: def.container.model.guides().map(|(_, g)| guide_spec(g)).collect(),
+            // Lines on no face of it, in the part's own frame as its shape is. A board drawn
+            // over a wireframe keeps the wireframe: it is not the wood, and the cut list
+            // doesn't measure it, but it is in the drawing and a rebuild that dropped it would
+            // take it out of somebody's file.
+            lines: bare_lines(model, to_local),
         })
     }
 
@@ -958,6 +971,17 @@ fn marks_in(container: &crate::Container, placed: DAffine3) -> Vec<GuideSpec> {
     container.model.guides().map(|(_, g)| guide_spec(&g.transformed(&placed))).collect()
 }
 
+/// A container's lines that are on no face of it, through `into` (what takes its coordinates to
+/// the frame they are written in: the drawing's for a group, the part's own for a part).
+fn bare_lines(model: &crate::Model, into: DAffine3) -> Vec<[[f64; 3]; 2]> {
+    model
+        .bare_edges()
+        .into_iter()
+        .filter_map(|id| model.edge(id))
+        .map(|e| [model.vertex(e.a), model.vertex(e.b)].map(|p| round3(into.transform_point3(p))))
+        .collect()
+}
+
 /// One mark as a recipe writes it. Positions are rounded as every other position is; a line's
 /// direction isn't, being a direction rather than a length -- rounded, a line at 45 degrees would
 /// come back at very slightly less than 45.
@@ -1202,11 +1226,12 @@ mod tests {
         out
     }
 
-    /// Lines with no faces can't be written as a recipe, and what can't be written has to be
-    /// said: a drawing of a back yard came back 8 5/8" shallower than it went in, because the
-    /// wireframe that reached that deep was edges alone and nothing mentioned it.
+    /// Lines with no faces: a drawing of a back yard came back 8 5/8" shallower than it went in, because
+    /// the wireframe that reached that deep was edges alone. It was named in the notes for a
+    /// while, and is carried now -- as the group's own `lines`, so a group that is nothing but
+    /// a wireframe is still a group with a name in the Outliner.
     #[test]
-    fn edges_with_no_faces_are_said_to_be_left_out() {
+    fn edges_with_no_faces_come_back_as_the_lines_they_are() {
         use glam::DVec3;
         let mut doc = Document::default();
         // A board, and beside it a bare line reaching well below it.
@@ -1228,8 +1253,11 @@ mod tests {
         doc.rename_instance(group, "Setting out");
 
         let (read, notes) = from_document(&doc);
-        assert_eq!(read.parts.len(), 1, "only the board can be written");
-        assert!(notes.iter().any(|n| n.contains("Setting out") && n.contains("lines with no faces")), "it says what it left: {notes:?}");
+        assert_eq!(read.parts.len(), 1, "a line is no part, so only the board is one");
+        assert!(notes.is_empty(), "nothing is left behind now: {notes:?}");
+        let group = read.groups.iter().find(|g| g.name == "Setting out").expect("the group is still a group");
+        assert!(group.parts.is_empty(), "it holds no parts");
+        assert_eq!(group.lines, vec![[[30.0, 0.0, 0.0], [30.0, 0.0, -40.0]]], "it holds the line, where the line stands");
     }
 
     /// Geometry nobody has grouped yet: carried as `loose`, and **still loose** when it comes

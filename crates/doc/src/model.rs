@@ -7,7 +7,7 @@
 //! `draw_polygon` and `add_line`, which do.)
 use serde::{Deserialize, Serialize};
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use glam::{DAffine3, DVec2, DVec3};
 
@@ -250,6 +250,37 @@ impl Model {
 
     pub fn bounds(&self) -> Option<(DVec3, DVec3)> {
         self.vertices().map(|(_, p)| (p, p)).reduce(|(lo, hi), (p, _)| (lo.min(p), hi.max(p)))
+    }
+
+    /// Bounds of the faces alone: every corner a face uses, and nothing else. `None` with no
+    /// faces.
+    ///
+    /// This is how big a solid thing *is*, where [`Model::bounds`] is how much room the drawing
+    /// takes up. A setting-out line through a board, or the wireframe an imported model was
+    /// drawn over, is not the board's thickness, and measuring a part over them had the cut
+    /// list buying stock twice as thick as the wood: `Componente#9` of an imported deck, a
+    /// two-light window, has two of its 26 vertices on no face, standing 35 mm proud either
+    /// side of its 80 mm faces, and read 150 mm thick.
+    pub fn face_bounds(&self) -> Option<(DVec3, DVec3)> {
+        self.faces().flat_map(|(_, f)| f.loops().flatten().map(|&v| self.vertex(v))).map(|p| (p, p)).reduce(|(lo, hi), (p, _)| (lo.min(p), hi.max(p)))
+    }
+
+    /// The edges no face uses: a setting-out line, a wireframe an imported model was drawn
+    /// over, a line somebody drew and hasn't closed into a face yet.
+    ///
+    /// Read from the faces' own loops rather than by asking each edge in turn whether a face
+    /// uses it, which on a drawing of a million faces is a drawing nobody waits for.
+    pub fn bare_edges(&self) -> Vec<EdgeId> {
+        let mut used: HashSet<(VertexId, VertexId)> = HashSet::new();
+        for (_, face) in self.faces() {
+            for ids in face.loops() {
+                for k in 0..ids.len() {
+                    let (a, b) = (ids[k], ids[(k + 1) % ids.len()]);
+                    used.insert((a.min(b), a.max(b)));
+                }
+            }
+        }
+        self.edges().filter(|(_, e)| !used.contains(&(e.a.min(e.b), e.a.max(e.b)))).map(|(id, _)| id).collect()
     }
 
     /// The ids the next vertex, edge and face will get. Everything added later has ids at or
