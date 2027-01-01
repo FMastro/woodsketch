@@ -557,7 +557,10 @@ fn tag_a_board_and_hide_it_from_the_tags_panel() {
     harness.run();
     snapshot(&mut harness, "tag_dropdown");
     harness.run();
-    harness.get_all_by_label("Legs").last().expect("Legs in the tag list").click();
+    // The item in the list, asked for as the button it is: the Tags panel row below carries the
+    // name as well, so "the last thing called Legs" is whichever of the two egui happens to
+    // report second, and that row sits off the bottom of a window this short.
+    harness.get(egui_kittest::kittest::by().role(egui::accesskit::Role::Button).label("Legs")).click();
     harness.run();
     assert_eq!(harness.state().document().selection_tag(), Some(Some(legs)));
     snapshot(&mut harness, "tagged");
@@ -1849,6 +1852,11 @@ fn board_tool_draws_a_stud_and_a_plywood_shelf_from_stock() {
 
     // Plywood from the library, at 3/4", drawn as a rectangle.
     harness.get(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox).value("Pine Lumber")).click();
+    harness.run();
+    // The list is taller than the drop-down, and egui 0.38 puts a row that is scrolled out of
+    // sight into the accessibility tree all the same, where a click at its own coordinates lands
+    // outside the clip and is rightly ignored. Bring it into view first, as a person would.
+    harness.get_by_label("Baltic Birch Plywood").scroll_to_me();
     harness.run();
     harness.get_by_label("Baltic Birch Plywood").click();
     harness.run();
