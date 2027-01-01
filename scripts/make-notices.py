@@ -37,7 +37,6 @@ middle of the licenses themselves.
 import argparse
 import difflib
 import json
-import os
 import pathlib
 import re
 import subprocess
