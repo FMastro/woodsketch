@@ -60,23 +60,16 @@ jobs:
       - name: Every language can actually be drawn
         shell: bash
         run: cargo test --locked -p woodsketch-ui-egui --test fonts
-
-  # The 127 `workflow` tests drive the real app as a person would, and they are the only thing
-  # here that would catch a fault like #67's Touch Bar crash before somebody met it. They need a
-  # wgpu device, which is why they ran only on a developer's machine until now -- but a runner
-  # has one: Metal on macOS, WARP on Windows, and Mesa's software Vulkan on Linux once it is
-  # installed. All three platforms, because the faults this catches are the platform's own.
-  app:
-    name: the app still works (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, ubuntu-22.04]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      # The 127 `workflow` tests drive the real app as a person would, and they are the only
+      # thing here that would catch a fault like #67's Touch Bar crash before somebody met it.
+      # They need a wgpu device, which is why they ran only on a developer's machine until now,
+      # but a runner has one: Metal on macOS, WARP on Windows, and Mesa's software Vulkan on
+      # Linux once it is installed.
+      #
+      # They are steps of this job rather than a job of their own, which is what they were at
+      # first. A run may have only one macOS job in it: with two, whichever asked second waited
+      # a quarter of an hour for a runner that never came and was cancelled, so the run went red
+      # on a job that had not run a line.
       - name: A software Vulkan device, the runner having no card
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
