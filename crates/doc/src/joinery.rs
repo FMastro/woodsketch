@@ -264,6 +264,18 @@ fn thinnest((lo, hi): Box3) -> usize {
     (0..3).min_by(|&a, &b| s[a].total_cmp(&s[b])).unwrap_or(0)
 }
 
+/// The axis a half lap would be cut along: the thin way through both parts, where their overlap
+/// `o` covers the whole of each. Both halves then reach a face and the parts interlock flush.
+/// Where the overlap stops short, halving it buries a slot in the middle of the wood instead,
+/// which is not a joint anybody can put together (#66). One rule, asked by `joint_fit` for what
+/// the Joinery panel offers and by `half_lap` for what it will cut, so a recipe can't make what
+/// the panel refuses.
+fn half_lap_axis(ab: Box3, bb: Box3, o: Box3) -> Option<usize> {
+    let k = thinnest(ab);
+    let spans = |(lo, hi): Box3| (lo[k] - o.0[k]).abs() < TOUCH && (hi[k] - o.1[k]).abs() < TOUCH;
+    (thinnest(bb) == k && spans(ab) && spans(bb)).then_some(k)
+}
+
 /// Round to the nearest 1/16".
 fn sixteenth(x: f64) -> f64 {
     (x * 16.0).round() / 16.0
@@ -392,9 +404,7 @@ impl Document {
         let mut thick = (ab.1 - ab.0)[thinnest(ab)].min((bb.1 - bb.0)[thinnest(bb)]);
         if let Some(o) = intersect(ab, bb) {
             fit.overlap = true;
-            let k = thinnest(ab);
-            let spans = |(lo, hi): Box3| (lo[k] - o.0[k]).abs() < TOUCH && (hi[k] - o.1[k]).abs() < TOUCH;
-            fit.half_lap = thinnest(bb) == k && spans(ab) && spans(bb);
+            fit.half_lap = half_lap_axis(ab, bb, o).is_some();
             let at_end = |part: Box3| {
                 let l = longest(part);
                 (o.0[l] - part.0[l]).abs() < TOUCH || (o.1[l] - part.1[l]).abs() < TOUCH
@@ -489,7 +499,9 @@ impl Document {
             if p.definition(top)? == p.definition(bottom)? {
                 return Err(JoineryError::Size("Half-lapping two copies of one component would cut both halves from each."));
             }
-            let k = thinnest(bottom_box);
+            let k = half_lap_axis(top_box, bottom_box, overlap).ok_or(JoineryError::Size(
+                "A half lap needs the parts to cross right through each other, so each half reaches a face. These only overlap part way.",
+            ))?;
             let middle = (overlap.0[k] + overlap.1[k]) / 2.0;
             let (mut upper, mut lower) = (overlap, overlap);
             upper.0[k] = middle;
@@ -965,6 +977,30 @@ fn face_under(model: &Model, point: DVec3, normal: DVec3) -> Option<crate::FaceI
     })
 }
 
+/// Where to ask about the face a cut opens onto: its middle, then just inside each corner.
+///
+/// The middle alone is the wrong question where the cut crosses a hole. A groove run across a
+/// board with a 20" hole in it has no face at its middle at all, so the board's top was passed
+/// over and the groove cut in from the side instead: it stopped at the hole, left the far side
+/// standing, and was written down as a notch as deep as the board is wide (#64). The corners are
+/// where such a cut still reaches material, and they are nudged inward because a corner sits on
+/// the edge of the neighbouring face as much as on the cut's own.
+fn probes(points: &[DVec3]) -> impl Iterator<Item = DVec3> + '_ {
+    let center = points.iter().copied().sum::<DVec3>() / points.len() as f64;
+    std::iter::once(center).chain(points.iter().map(move |&p| p + (center - p) * 0.01))
+}
+
+/// The model's face under the cut `points`, facing `normal`.
+fn face_under_cut(model: &Model, points: &[DVec3], normal: DVec3) -> Option<crate::FaceId> {
+    probes(points).find_map(|p| face_under(model, p, normal))
+}
+
+/// Whether pushing or pulling the cut `points` by `distance` was already done: a face where it
+/// would end, facing the same way (a pocket's floor, a tenon's end).
+fn cut_already_done(model: &Model, points: &[DVec3], normal: DVec3, distance: f64) -> bool {
+    probes(points).any(|p| face_under(model, p + normal * distance, normal).is_some())
+}
+
 /// Make `op` on `model`: drill it, or draw and push or pull.
 fn perform(model: &mut Model, op: &JointOp) -> Result<(), JoineryError> {
     if op.drill.is_empty() {
@@ -977,29 +1013,22 @@ fn perform(model: &mut Model, op: &JointOp) -> Result<(), JoineryError> {
 /// Draw `points` on the surface facing `normal` and push or pull the face it makes by
 /// `distance`. When the polygon is a whole existing face, that face is used.
 fn draw_and_push(model: &mut Model, points: &[DVec3], normal: DVec3, distance: f64) -> Result<(), JoineryError> {
-    let center = points.iter().copied().sum::<DVec3>() / points.len() as f64;
     // Already done here: another copy of a shared component got this same cut or tenon.
-    if face_under(model, center, normal).is_none() && already_done(model, center, normal, distance) {
+    if face_under_cut(model, points, normal).is_none() && cut_already_done(model, points, normal, distance) {
         return Ok(());
     }
     let mut trial = model.clone();
     let face = match trial.draw_polygon(points, normal) {
         Some(face) => face,
         // The polygon is a whole face already (a shelf's entire end).
-        None => face_under(&trial, center, normal).ok_or(JoineryError::NoSurface)?,
+        None => face_under_cut(&trial, points, normal).ok_or(JoineryError::NoSurface)?,
     };
-    if face_under(&trial, center, normal) != Some(face) {
+    if face_under_cut(&trial, points, normal) != Some(face) {
         return Err(JoineryError::NoSurface);
     }
     trial.push_pull(face, distance).map_err(|e| JoineryError::Geometry(e.to_string()))?;
     *model = trial;
     Ok(())
-}
-
-/// Whether pushing or pulling the surface at `center` (facing `normal`) by `distance` was already
-/// done: there's a face where it would end, facing the same way (a pocket's floor, a tenon's end).
-fn already_done(model: &Model, center: DVec3, normal: DVec3, distance: f64) -> bool {
-    face_under(model, center + normal * distance, normal).is_some()
 }
 
 /// Plan cutting the box `bx` out of the model: its face on the surface it opens onto (its
@@ -1024,9 +1053,9 @@ fn plan_cut(model: &Model, bx: Box3, grain: Option<(Option<crate::part::PartAxis
     let &(k, sign, _) = entries
         .iter()
         .find(|&&(k, sign, _)| {
-            let mut center = (bx.0 + bx.1) / 2.0;
-            center[k] = at(k, sign);
-            face_under(model, center, DVec3::AXES[k] * sign).is_some() || already_done(model, center, DVec3::AXES[k] * sign, -size[k])
+            let normal = DVec3::AXES[k] * sign;
+            let opening = face_rect(bx, k, at(k, sign));
+            face_under_cut(model, &opening, normal).is_some() || cut_already_done(model, &opening, normal, -size[k])
         })
         .ok_or(JoineryError::NoSurface)?;
     let plan = Plan { points: face_rect(bx, k, at(k, sign)).to_vec(), normal: DVec3::AXES[k] * sign, distance: -size[k], drill: Vec::new() };
@@ -1439,6 +1468,80 @@ mod tests {
         assert!(!fit.overlap && fit.butt.is_none() && !fit.corner);
         assert_eq!(doc.cut_overlap(a, b), Err(JoineryError::NoOverlap));
         assert_eq!(doc.let_in(a, b, 0.25), Err(JoineryError::NotTouching));
+    }
+
+    /// Punch a hole right through `part`, `size` across, centred on `at`, from its top face.
+    fn hole_through(doc: &mut Document, part: InstanceId, at: DVec3, size: f64, depth: f64) {
+        let def = doc.container().instance(part).unwrap().definition;
+        doc.edit_scene(|scene, _| {
+            let model = &mut scene.definition_mut(def).unwrap().container.model;
+            let h = size / 2.0;
+            let square = [
+                DVec3::new(at.x - h, at.y - h, at.z),
+                DVec3::new(at.x + h, at.y - h, at.z),
+                DVec3::new(at.x + h, at.y + h, at.z),
+                DVec3::new(at.x - h, at.y + h, at.z),
+            ];
+            draw_and_push(model, &square, DVec3::Z, -depth).unwrap();
+        });
+    }
+
+    #[test]
+    fn a_cut_crossing_a_hole_still_opens_onto_the_face_it_crosses() {
+        // The board of #64: 200 x 60 x 30, with a 20" hole through the middle of its top.
+        let mut doc = Document::default();
+        let plank = board(&mut doc, DVec3::ZERO, DVec3::X, DVec3::Y, [200.0, 60.0, 30.0]);
+        hole_through(&mut doc, plank, DVec3::new(100.0, 30.0, 30.0), 20.0, 30.0);
+        // A second board 40" wide laid across it, sunk 9" into the top.
+        let across = board(&mut doc, DVec3::new(120.0, -60.0, 21.0), DVec3::Y, -DVec3::X, [180.0, 40.0, 40.0]);
+
+        // Cut from the top, 9" deep: the hole at the middle of the opening is not a reason to
+        // come in from the side, which is what made it a 60"-deep notch that stopped at the hole.
+        assert_eq!(doc.cut_overlap(across, plank), Ok(JointKind::Dado));
+        let (joint, _) = doc.joints_of(plank)[0].clone();
+        assert_eq!(joint.detail, "9\" deep", "the depth is the 9\" it was sunk, not the 60\" board width");
+
+        // And the groove runs right across: no wood left standing on the far side of the hole.
+        let m = model(&doc, plank);
+        let standing = m
+            .faces()
+            .filter(|(_, f)| f.normal.dot(DVec3::Z) > 0.999)
+            .filter(|(_, f)| (m.vertex(f.outer[0]).z - 30.0).abs() < 1e-6)
+            .any(|(_, f)| m.face_contains(f, DVec3::new(100.0, 50.0, 30.0)));
+        assert!(!standing, "the top at the far side of the hole should be cut away, not left standing");
+    }
+
+    #[test]
+    fn a_half_lap_needs_the_parts_to_cross_right_through() {
+        // The recipe of #66: the beam sits 9mm into a 30mm board, so halving the overlap would
+        // bury a slot in the middle of each. Inches here; the shape is what matters.
+        let mut doc = Document::default();
+        let plank = board(&mut doc, DVec3::ZERO, DVec3::X, DVec3::Y, [200.0, 60.0, 30.0]);
+        let beam = board(&mut doc, DVec3::new(120.0, -60.0, 21.0), DVec3::Y, -DVec3::X, [180.0, 40.0, 40.0]);
+
+        // The Joinery panel has always said no to this pair. Now the cut says the same thing.
+        assert!(!doc.joint_fit(beam, plank).unwrap().half_lap);
+        assert!(matches!(doc.half_lap(beam, plank), Err(JoineryError::Size(_))), "a part-way overlap is not a half lap");
+        assert!(doc.joints_of(plank).is_empty(), "nothing cut");
+    }
+
+    #[test]
+    fn what_the_panel_offers_as_a_half_lap_is_what_a_half_lap_cuts() {
+        // Both sides of the one rule, over the shapes two crossing boards can take.
+        let cases: [(DVec3, [f64; 3], bool); 4] = [
+            (DVec3::new(8.5, -8.0, 0.0), [20.0, 3.0, 0.75], true),    // flush: a real half lap
+            (DVec3::new(8.5, -8.0, 0.25), [20.0, 3.0, 0.75], false),  // sunk part way
+            (DVec3::new(8.5, -8.0, 0.0), [20.0, 3.0, 1.5], false),    // twice as thick
+            (DVec3::new(8.5, -8.0, -0.25), [20.0, 3.0, 0.75], false), // standing proud
+        ];
+        for (origin, size, expected) in cases {
+            let mut doc = Document::default();
+            let a = board(&mut doc, DVec3::ZERO, DVec3::X, DVec3::Y, [20.0, 3.0, 0.75]);
+            let b = board(&mut doc, origin, DVec3::Y, -DVec3::X, size);
+            let offered = doc.joint_fit(a, b).unwrap().half_lap;
+            assert_eq!(offered, expected, "the panel, for {origin} {size:?}");
+            assert_eq!(doc.half_lap(a, b).is_ok(), expected, "the cut, for {origin} {size:?}");
+        }
     }
 
     #[test]

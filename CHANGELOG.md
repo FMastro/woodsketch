@@ -17,6 +17,8 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 - **Closing the window no longer crashes on a Mac with a Touch Bar** - the fault was in a library WoodSketch draws with, and moving to egui 0.38 picks up the fix (#67, found and tested by a contributor who also supplied the repro)
 - **The panels read out to a screen reader** - every drop-down and text field in the tray and the windows now says what it is, where before a reader announced an unnamed box
+- **A groove crosses a hole instead of stopping at it** - a cut whose middle fell in a hole was taken as having no surface to open onto, so it came in from the side: the wood beyond the hole stayed, and the joint was recorded as a notch as deep as the board is wide (#64, reported with the steps and the cause)
+- **A half lap needs the parts to cross right through each other** - two boards overlapping part way were each given a slot buried in the wood that nothing can be assembled from. The Joinery panel had always refused such a pair and a recipe now refuses it too, saying why (#66)
 - **Two Templates drop-downs no longer share one id** - with a door selected, its Sizes panel and the Templates panel both drew a Joints picker and egui could not tell them apart
 
 ## 0.2.22
