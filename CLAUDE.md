@@ -268,6 +268,18 @@ that isn't built in, for tests and for a translator previewing their own file.
   `joinery::fields` reads its salt to ask whether a field is the "Count" or the "Fit" one;
   `profile::facing` stays English because the code asks whether a face is the "Top", with
   `facing_name`/`facing_lower` for the screen. Other `id_salt`s stay English for the same reason.
+- **Every control says what it is, and a test holds it to that.** `egui_kittest` fails a test
+  when a widget reaches the accessibility tree unnamed, and when egui 0.38 turned that on it
+  named 47 of them: every drop-down and every text field in the tray, because a `ComboBox` built
+  with `from_id_salt` and a `TextEdit` carry no words of their own -- the words were in the
+  `ui.label` beside them, which a screen reader reads as a separate thing with no tie to the box.
+  The fix is `Response::labelled_by(label.id)` where a visible label sits next to the control, and
+  `accessible_name(...)` only where nothing visible names it (the Board panel's material list, the
+  filtered `chrome::picker`, the two boxes under Shadows' one Date label). Prefer `labelled_by`:
+  `accessible_name` sets the control's own label, so the words end up in the tree twice, which a
+  reader announces twice and which makes `get_by_label` ambiguous in the tests. Where a helper
+  draws the control and the caller draws the label, the caller passes the label's `Id` down
+  (`materials::text_field`, `chrome::Words::name` for the one picker that has no label at all).
 - A tool's `status()`, `measurement_label()`, `cursor_note()` and `SnapKind::label()` return
   `String`, not `&'static str`: a translation can't be a literal in the binary.
 - Sentences are whole messages, never built from fragments — no `format!("Hide {what}")`, no

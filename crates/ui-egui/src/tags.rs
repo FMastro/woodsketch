@@ -155,7 +155,7 @@ impl TagsPanel {
             // The whole row drags onto a folder to move it there: sensed under the row's buttons and
             // name, so they still click.
             let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
-            let handle = ui.interact(egui::Rect::from_min_size(ui.cursor().min, size), egui::Id::new(("tag_row_drag", id)), egui::Sense::drag());
+            let handle = ui.interact(egui::Rect::from_min_size(ui.cursor().min, size), egui::Id::unique(("tag_row_drag", id)), egui::Sense::drag());
             // The payload set by hand, not with `dnd_set_drag_payload`: that helper also paints
             // the Grab cursor over everything its response covers, and this response is the full
             // width of the panel. The hint belongs on the name, below.
@@ -199,7 +199,7 @@ impl TagsPanel {
 
                 match &mut self.renaming {
                     Some((renaming, text)) if *renaming == id => {
-                        let edit = ui.add(egui::TextEdit::singleline(text).desired_width(110.0));
+                        let edit = ui.add(egui::TextEdit::singleline(text).desired_width(110.0)).accessible_name(t!("tags-rename-field"));
                         if !self.focused {
                             edit.request_focus();
                             self.focused = true;
@@ -379,6 +379,7 @@ pub(crate) fn tag_value(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools
     choices.extend(tags);
 
     let says = crate::chrome::Words {
+        name: &t!("entity-tag"),
         hint: &t!("tags-picker-filter-hint"),
         tip: &t!("tags-picker-filter-tip"),
         nothing: &|text: &str| t!("tags-filter-nothing", "text" => text.to_owned()),
@@ -392,13 +393,13 @@ pub(crate) fn tag_value(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools
 
 /// The selected group's or component's name, editable: it names the part in the cut list.
 pub(crate) fn name_field(ui: &mut egui::Ui, doc: &mut Document, instance: woodsketch_doc::InstanceId) {
-    let key = egui::Id::new(("entity_info_name", instance));
+    let key = egui::Id::unique(("entity_info_name", instance));
     let current = doc.instance_name(instance).unwrap_or_default().to_owned();
     // While typing, keep what's typed (even blank); otherwise show the drawing's name.
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or(current);
     ui.horizontal(|ui| {
-        ui.label(t!("entity-name"));
-        let response = ui.add(egui::TextEdit::singleline(&mut text).desired_width(150.0));
+        let named_0 = ui.label(t!("entity-name"));
+        let response = ui.add(egui::TextEdit::singleline(&mut text).desired_width(150.0)).labelled_by(named_0.id);
         if response.changed() {
             doc.rename_instance(instance, &text);
         }
@@ -412,7 +413,7 @@ pub(crate) fn name_field(ui: &mut egui::Ui, doc: &mut Document, instance: woodsk
 
 /// The Entity Info field with a text note's words.
 pub(crate) fn note_field_id(note: woodsketch_doc::GuideId) -> egui::Id {
-    egui::Id::new(("entity_info_note", note))
+    egui::Id::unique(("entity_info_note", note))
 }
 
 fn note_field(ui: &mut egui::Ui, doc: &mut Document, note: woodsketch_doc::GuideId) {
@@ -420,8 +421,8 @@ fn note_field(ui: &mut egui::Ui, doc: &mut Document, note: woodsketch_doc::Guide
     let current = doc.note_text(note).unwrap_or_default().to_owned();
     // While typing, keep what's typed (even blank); otherwise show the drawing's words.
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or(current);
-    ui.label(t!("entity-text"));
-    let response = ui.add(egui::TextEdit::multiline(&mut text).id(key).desired_rows(2).desired_width(f32::INFINITY));
+    let named_1 = ui.label(t!("entity-text"));
+    let response = ui.add(egui::TextEdit::multiline(&mut text).id(key).desired_rows(2).desired_width(f32::INFINITY)).labelled_by(named_1.id);
     if response.changed() {
         doc.set_note_text(note, &text);
     }
@@ -461,7 +462,7 @@ fn drop_target(ui: &egui::Ui, row: &egui::Response, folder: Option<TagId>, chang
 fn dragging_label(ui: &egui::Ui, name: &str) {
     let Some(pointer) = ui.ctx().pointer_interact_pos() else { return };
     ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-    egui::Area::new(egui::Id::new("dragged_tag")).order(egui::Order::Tooltip).fixed_pos(pointer + egui::vec2(12.0, 4.0)).show(ui.ctx(), |ui| {
+    egui::Area::new(egui::Id::unique("dragged_tag")).order(egui::Order::Tooltip).fixed_pos(pointer + egui::vec2(12.0, 4.0)).show(ui.ctx(), |ui| {
         egui::Frame::popup(ui.style()).show(ui, |ui| {
             // `Extend`, or the name wraps to a character a line: an `Area` beside the pointer has
             // no width of its own to lay out against, and a plain label takes that as nearly none

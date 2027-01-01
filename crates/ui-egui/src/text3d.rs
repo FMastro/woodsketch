@@ -47,7 +47,7 @@ impl TextWindow {
         }
         let mut open = self.open;
         egui::Window::new(format!("{} {}", ph::TEXT_AA, t!("text3d-title")))
-            .id(egui::Id::new("text_3d"))
+            .id(egui::Id::unique("text_3d"))
             .open(&mut open)
             .default_width(320.0)
             .resizable(false)
@@ -56,15 +56,15 @@ impl TextWindow {
     }
 
     fn body(&mut self, ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
-        ui.label(t!("text3d-words"));
-        ui.add(egui::TextEdit::singleline(&mut self.words).hint_text(t!("text3d-words-hint")).desired_width(f32::INFINITY));
+        let named_0 = ui.label(t!("text3d-words"));
+        ui.add(egui::TextEdit::singleline(&mut self.words).hint_text(t!("text3d-words-hint")).desired_width(f32::INFINITY)).labelled_by(named_0.id);
         ui.add_space(6.0);
         egui::Grid::new("text_3d_sizes").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-            ui.label(t!("text3d-height"));
-            ui.add(egui::TextEdit::singleline(&mut self.height).desired_width(90.0));
+            let named_1 = ui.label(t!("text3d-height"));
+            ui.add(egui::TextEdit::singleline(&mut self.height).desired_width(90.0)).labelled_by(named_1.id);
             ui.end_row();
-            ui.label(t!("text3d-thickness"));
-            ui.add(egui::TextEdit::singleline(&mut self.thickness).desired_width(90.0)).on_hover_text(t!("text3d-thickness-hint"));
+            let named_2 = ui.label(t!("text3d-thickness"));
+            ui.add(egui::TextEdit::singleline(&mut self.thickness).desired_width(90.0)).labelled_by(named_2.id).on_hover_text(t!("text3d-thickness-hint"));
             ui.end_row();
             ui.label(t!("text3d-align"));
             ui.horizontal(|ui| {

@@ -153,8 +153,15 @@ impl FeedbackWindow {
                 {
                     ui.memory_mut(|m| m.request_focus(if in_title { what_id } else { title_id }));
                 }
-                let title =
-                    ui.add(egui::TextEdit::singleline(&mut self.title).id(title_id).lock_focus(true).desired_width(f32::INFINITY).hint_text("A few words"));
+                let title = ui
+                    .add(
+                        egui::TextEdit::singleline(&mut self.title)
+                            .id(title_id)
+                            .lock_focus(true)
+                            .desired_width(f32::INFINITY)
+                            .hint_text(t!("feedback-title-hint")),
+                    )
+                    .accessible_name(t!("feedback-title-label"));
                 if std::mem::take(&mut self.focus_title) {
                     title.request_focus();
                 }
@@ -162,13 +169,15 @@ impl FeedbackWindow {
                 if title.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     ui.memory_mut(|m| m.request_focus(what_id));
                 }
-                ui.label(match self.kind {
+                let says = match self.kind {
                     Kind::Problem => t!("feedback-what-happened"),
                     Kind::Idea => t!("feedback-your-idea"),
-                });
-                ui.add(egui::TextEdit::multiline(&mut self.what).id(what_id).lock_focus(true).desired_width(f32::INFINITY).desired_rows(5));
-                ui.label(t!("feedback-email"));
-                ui.add(egui::TextEdit::singleline(&mut self.email).desired_width(f32::INFINITY).hint_text(t!("feedback-email-hint")));
+                };
+                let named_0 = ui.label(&says);
+                ui.add(egui::TextEdit::multiline(&mut self.what).id(what_id).lock_focus(true).desired_width(f32::INFINITY).desired_rows(5))
+                    .labelled_by(named_0.id);
+                let named_1 = ui.label(t!("feedback-email"));
+                ui.add(egui::TextEdit::singleline(&mut self.email).desired_width(f32::INFINITY).hint_text(t!("feedback-email-hint"))).labelled_by(named_1.id);
                 ui.weak(t!("feedback-email-note"));
                 let mut with_drawing = !self.skip_drawing;
                 ui.checkbox(&mut with_drawing, t!("feedback-include-counts")).on_hover_text(t!("feedback-include-counts-hint"));

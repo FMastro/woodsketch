@@ -109,6 +109,8 @@ pub const FEW: usize = 6;
 /// What a [`picker`] says: the filter box's hint and its tooltip, and what to say when nothing
 /// matches. One thing rather than three arguments, since they are one voice.
 pub struct Words<'a> {
+    /// What the drop-down is, for a screen reader: it has no visible label of its own.
+    pub name: &'a str,
     pub hint: &'a str,
     pub tip: &'a str,
     pub nothing: &'a dyn Fn(&str) -> String,
@@ -133,7 +135,7 @@ pub fn picker<T: Clone + PartialEq>(
     choices: &[(T, String)],
     says: &Words<'_>,
 ) -> Option<T> {
-    let typed = egui::Id::new(("picker_filter", salt));
+    let typed = egui::Id::unique(("picker_filter", salt));
     let narrow = choices.len() > FEW;
     let mut picked = None;
     let list = egui::ComboBox::from_id_salt(salt).selected_text(shown).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
@@ -166,6 +168,7 @@ pub fn picker<T: Clone + PartialEq>(
             ui.weak((says.nothing)(filter.trim()));
         }
     });
+    list.response.accessible_name(says.name);
     if list.inner.is_none() {
         ui.data_mut(|d| d.remove::<(String, bool)>(typed));
     }
@@ -909,7 +912,7 @@ impl WoodSketchApp {
                 ui.strong(t!("tray-title"));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let hide = ui.small_button(icons::CLOSE);
-                    hide.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, t!("tray-hide")));
+                    hide.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t!("tray-hide")));
                     if hide.on_hover_text(t!("tray-hide-hint")).clicked() {
                         self.show_tray = false;
                     }
@@ -1161,7 +1164,7 @@ fn icon_button(ui: &mut egui::Ui, icon: &str, selected: bool, enabled: bool, hin
     // and tests).
     let button = egui::Button::selectable(selected, "").min_size(egui::vec2(BUTTON_SIZE, BUTTON_SIZE));
     let response = ui.add_enabled(enabled, button);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, selected, icon));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, selected, icon));
     icons::paint(ui, response.rect, icon, 20.0, enabled);
     let response = if enabled { response.on_hover_text(hint) } else { response.on_disabled_hover_text(hint) };
     if response.clicked() {

@@ -169,7 +169,7 @@ impl Files {
     pub fn dialogs(&mut self, ctx: &egui::Context) -> Option<FileAction> {
         let mut action = None;
         if let Some(error) = self.error.clone() {
-            egui::Modal::new(egui::Id::new("file_error")).show(ctx, |ui| {
+            egui::Modal::new(egui::Id::unique("file_error")).show(ctx, |ui| {
                 ui.set_max_width(360.0);
                 ui.label(error);
                 if ui.button(t!("files-ok")).clicked() {
@@ -178,7 +178,7 @@ impl Files {
             });
         }
         if let Some(pending) = self.pending {
-            egui::Modal::new(egui::Id::new("save_changes")).show(ctx, |ui| {
+            egui::Modal::new(egui::Id::unique("save_changes")).show(ctx, |ui| {
                 ui.set_max_width(320.0);
                 ui.heading(t!("files-save-changes"));
                 ui.label(t!("files-save-changes-question", "name" => self.name()));

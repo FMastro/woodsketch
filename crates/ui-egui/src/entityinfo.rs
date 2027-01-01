@@ -113,11 +113,11 @@ fn identity(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools, instance: 
 /// The part's name, which is what the cut list calls it. As wide as the pickers below it, so the
 /// column of answers has one right-hand edge.
 fn name_field(ui: &mut egui::Ui, doc: &mut Document, instance: InstanceId, width: f32) {
-    let key = egui::Id::new(("entity_info_name", instance));
+    let key = egui::Id::unique(("entity_info_name", instance));
     let current = doc.instance_name(instance).unwrap_or_default().to_owned();
     // While typing, keep what's typed (even blank); otherwise show the drawing's name.
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or(current);
-    let response = ui.add(egui::TextEdit::singleline(&mut text).desired_width(width));
+    let response = ui.add(egui::TextEdit::singleline(&mut text).desired_width(width)).accessible_name(t!("entity-name"));
     if response.changed() {
         doc.rename_instance(instance, &text);
     }

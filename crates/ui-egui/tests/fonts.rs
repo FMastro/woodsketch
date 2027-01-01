@@ -54,7 +54,7 @@ fn behind(family: &egui::FontFamily) -> Vec<(String, Vec<u8>)> {
         .iter()
         .map(|name| {
             let data = definitions.font_data.get(name).unwrap_or_else(|| panic!("{name} is listed under {family:?} but was never registered"));
-            (name.clone(), data.font.to_vec())
+            (name.clone(), data.font.as_ref().as_ref().to_vec())
         })
         .collect()
 }

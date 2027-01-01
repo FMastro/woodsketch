@@ -201,9 +201,9 @@ fn add_menu(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) -> Option<
 
 /// A text field showing `current`, editable: while it has focus what's typed is kept (even if
 /// it doesn't parse yet). Returns the text whenever it changes.
-fn text_field(ui: &mut egui::Ui, key: egui::Id, current: String, hint: &str, width: f32) -> Option<String> {
+fn text_field(ui: &mut egui::Ui, key: egui::Id, current: String, named: egui::Id, hint: &str, width: f32) -> Option<String> {
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or(current);
-    let response = ui.add(egui::TextEdit::singleline(&mut text).hint_text(hint).desired_width(width));
+    let response = ui.add(egui::TextEdit::singleline(&mut text).hint_text(hint).desired_width(width)).labelled_by(named);
     let changed = response.changed().then(|| text.clone());
     if response.has_focus() {
         ui.data_mut(|d| d.insert_temp(key, text));
@@ -245,12 +245,12 @@ fn parse_sizes(text: &str) -> Option<Vec<(f64, f64)>> {
 /// The selected material's editor.
 fn editor(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools, id: MaterialId) {
     let Some(material) = doc.scene().material(id).cloned() else { return };
-    let key = |field: &str| egui::Id::new(("material", id, field.to_owned()));
+    let key = |field: &str| egui::Id::unique(("material", id, field.to_owned()));
     let standard = material.standard.clone();
     egui::Frame::group(ui.style()).show(ui, |ui| {
         egui::Grid::new(("material_editor", id)).num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
-            ui.label(t!("materials-name"));
-            if let Some(name) = text_field(ui, key("name"), material.name.clone(), &t!("materials-name"), 150.0)
+            let named = ui.label(t!("materials-name"));
+            if let Some(name) = text_field(ui, key("name"), material.name.clone(), named.id, &t!("materials-name"), 150.0)
                 && !name.trim().is_empty()
             {
                 doc.edit_material(id, |m| m.name = name.trim().to_owned());
@@ -265,17 +265,21 @@ fn editor(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools, id: Material
             ui.end_row();
 
             ui.label(t!("materials-type"));
-            egui::ComboBox::from_id_salt(("material_kind", id)).selected_text(material.kind.said()).show_ui(ui, |ui| {
-                for kind in MaterialKind::ALL {
-                    if ui.selectable_label(material.kind == kind, kind.said()).clicked() && kind != material.kind {
-                        // A different type comes in different stock: start from its standards.
-                        doc.edit_material(id, |m| {
-                            m.kind = kind;
-                            m.standard = Standard::for_kind(kind);
-                        });
+            egui::ComboBox::from_id_salt(("material_kind", id))
+                .selected_text(material.kind.said())
+                .show_ui(ui, |ui| {
+                    for kind in MaterialKind::ALL {
+                        if ui.selectable_label(material.kind == kind, kind.said()).clicked() && kind != material.kind {
+                            // A different type comes in different stock: start from its standards.
+                            doc.edit_material(id, |m| {
+                                m.kind = kind;
+                                m.standard = Standard::for_kind(kind);
+                            });
+                        }
                     }
-                }
-            });
+                })
+                .response
+                .accessible_name(t!("materials-type"));
             ui.end_row();
 
             ui.label(t!("materials-grain"));
@@ -287,8 +291,8 @@ fn editor(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools, id: Material
 
             // The standard stock it comes in; the cut list picks from it for each part.
             let mut list_row = |ui: &mut egui::Ui, label: &str, field: &str, values: &[f64], hint: &str, apply: fn(&mut Standard, Vec<f64>)| {
-                ui.label(label);
-                if let Some(text) = text_field(ui, key(field), list_text(values), hint, 160.0)
+                let named = ui.label(label);
+                if let Some(text) = text_field(ui, key(field), list_text(values), named.id, hint, 160.0)
                     && let Some(values) = parse_list(&text)
                 {
                     doc.edit_material(id, |m| apply(&mut m.standard, values));
@@ -298,8 +302,8 @@ fn editor(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools, id: Material
             match material.kind {
                 MaterialKind::SheetGood => {
                     list_row(ui, &t!("materials-thicknesses"), "thicknesses", &standard.thicknesses, "1/4, 1/2, 3/4", |s, v| s.thicknesses = v);
-                    ui.label(t!("materials-sheet-sizes"));
-                    if let Some(text) = text_field(ui, key("sheets"), sizes_text(&standard.sheets), "96 x 48, 60 x 60", 160.0)
+                    let named = ui.label(t!("materials-sheet-sizes"));
+                    if let Some(text) = text_field(ui, key("sheets"), sizes_text(&standard.sheets), named.id, "96 x 48, 60 x 60", 160.0)
                         && let Some(sheets) = parse_sizes(&text)
                     {
                         doc.edit_material(id, |m| m.standard.sheets = sheets);
@@ -330,16 +334,20 @@ fn editor(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools, id: Material
                     Some(m) => species_name(m).unwrap_or_else(|| t!("materials-movement-custom")),
                     None => t!("materials-movement-unknown"),
                 };
-                egui::ComboBox::from_id_salt(("material_movement", id)).selected_text(shown).show_ui(ui, |ui| {
-                    if ui.selectable_label(material.movement.is_none(), t!("materials-movement-unknown")).clicked() {
-                        doc.edit_material(id, |m| m.movement = None);
-                    }
-                    for (name, movement) in species_list() {
-                        if ui.selectable_label(material.movement == Some(movement), &name).clicked() {
-                            doc.edit_material(id, |m| m.movement = Some(movement));
+                egui::ComboBox::from_id_salt(("material_movement", id))
+                    .selected_text(shown)
+                    .show_ui(ui, |ui| {
+                        if ui.selectable_label(material.movement.is_none(), t!("materials-movement-unknown")).clicked() {
+                            doc.edit_material(id, |m| m.movement = None);
                         }
-                    }
-                });
+                        for (name, movement) in species_list() {
+                            if ui.selectable_label(material.movement == Some(movement), &name).clicked() {
+                                doc.edit_material(id, |m| m.movement = Some(movement));
+                            }
+                        }
+                    })
+                    .response
+                    .accessible_name(t!("materials-moves-like"));
                 ui.end_row();
             }
         });
@@ -418,6 +426,7 @@ pub(crate) fn material_value(ui: &mut egui::Ui, doc: &mut Document, tools: &mut 
     let mut choices: Vec<(Option<MaterialId>, String)> = vec![(None, t!("entity-material-default"))];
     choices.extend(doc.scene().materials().map(|(id, m)| (Some(id), m.name.clone())));
     let says = crate::chrome::Words {
+        name: &t!("entity-material"),
         hint: &t!("materials-picker-filter-hint"),
         tip: &t!("materials-picker-filter-tip"),
         nothing: &|text: &str| t!("materials-filter-nothing", "text" => text.to_owned()),

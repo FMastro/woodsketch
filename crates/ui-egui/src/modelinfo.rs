@@ -25,7 +25,7 @@ impl ModelInfoWindow {
         }
         let mut open = self.open;
         egui::Window::new(format!("{} {}", ph::INFO, t!("modelinfo-title")))
-            .id(egui::Id::new("model_info"))
+            .id(egui::Id::unique("model_info"))
             .open(&mut open)
             .default_size([380.0, 340.0])
             .resizable(true)

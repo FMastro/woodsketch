@@ -13,6 +13,12 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.23
+
+- **Closing the window no longer crashes on a Mac with a Touch Bar** - the fault was in a library WoodSketch draws with, and moving to egui 0.38 picks up the fix (#67, found and tested by a contributor who also supplied the repro)
+- **The panels read out to a screen reader** - every drop-down and text field in the tray and the windows now says what it is, where before a reader announced an unnamed box
+- **Two Templates drop-downs no longer share one id** - with a door selected, its Sizes panel and the Templates panel both drew a Joints picker and egui could not tell them apart
+
 ## 0.2.22
 
 - **The shop sheets speak your language** - the cut sheet, the build sheets, the assembly pages and the wood movement check are written in the language the app is set to, so the pages you print and take to the bench read like the rest of the app

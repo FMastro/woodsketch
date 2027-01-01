@@ -496,7 +496,7 @@ impl WoodSketchApp {
         }
         let Some(crash) = self.crash.clone() else { return };
         let (mut report, mut skip) = (false, false);
-        egui::Modal::new(egui::Id::new("crash")).show(ctx, |ui| {
+        egui::Modal::new(egui::Id::unique("crash")).show(ctx, |ui| {
             ui.set_max_width(400.0);
             ui.heading(t!("app-crash-title"));
             // A panic names the fault and the place; a run that simply stopped has neither, and
@@ -569,7 +569,7 @@ impl WoodSketchApp {
         }
         let name = self.files.path.as_deref().and_then(Path::file_name).map_or_else(|| t!("app-the-drawing"), |n| n.to_string_lossy().into_owned());
         let (mut reload, mut keep) = (false, false);
-        egui::Modal::new(egui::Id::new("reload")).show(ctx, |ui| {
+        egui::Modal::new(egui::Id::unique("reload")).show(ctx, |ui| {
             ui.set_max_width(400.0);
             ui.heading(t!("app-file-changed-title"));
             ui.label(t!("app-file-changed", "name" => name.as_str()));
@@ -611,7 +611,7 @@ impl WoodSketchApp {
         }
         let mut recover = None;
         let mut discard = false;
-        egui::Modal::new(egui::Id::new("recover")).show(ctx, |ui| {
+        egui::Modal::new(egui::Id::unique("recover")).show(ctx, |ui| {
             ui.set_max_width(380.0);
             ui.heading(t!("app-recover-title"));
             ui.label(t!("app-recover-note"));

@@ -173,7 +173,7 @@ pub fn section(ui: &mut egui::Ui, panel: Panel, title: &str, body: impl FnOnce(&
                     // reader (and a test looking for one of them) nothing.
                     let shut = ui.small_button(icons::CLOSE);
                     let named = t!("tray-close-panel", "panel" => title);
-                    shut.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &named));
+                    shut.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &named));
                     if shut.on_hover_text(t!("tray-close-panel-hint")).clicked() {
                         close = true;
                     }
@@ -184,7 +184,7 @@ pub fn section(ui: &mut egui::Ui, panel: Panel, title: &str, body: impl FnOnce(&
                         let page = crate::help::for_panel(panel);
                         let ask = ui.small_button(icons::HELP);
                         let named = t!("tray-panel-help", "panel" => title);
-                        ask.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &named));
+                        ask.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &named));
                         if ask.on_hover_text(t!("tray-panel-help-hint")).clicked() {
                             ui.ctx().open_url(egui::OpenUrl::new_tab(page));
                         }

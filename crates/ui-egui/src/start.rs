@@ -171,7 +171,7 @@ fn card(ui: &mut egui::Ui, width: f32, height: f32, title: &str, under: &str, ho
     };
     let size = egui::vec2(width, height + picture_height) + egui::Vec2::splat(2.0 * MARGIN);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), t!("start-card-label", "title" => title, "under" => under)));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), t!("start-card-label", "title" => title, "under" => under)));
 
     if ui.is_rect_visible(rect) {
         let visuals = ui.visuals();
@@ -224,7 +224,7 @@ fn forget(ui: &egui::Ui, card: &egui::Response, name: &str) -> bool {
     let rect = egui::Rect::from_min_size(card.rect.right_top() + egui::vec2(-SIZE - 5.0, 5.0), egui::Vec2::splat(SIZE));
     let response = ui.interact(rect, card.id.with("forget"), egui::Sense::click());
     let named = t!("start-forget-recent", "drawing" => name);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &named));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &named));
     if ui.is_rect_visible(rect) {
         let visuals = ui.visuals();
         if response.hovered() {

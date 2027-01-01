@@ -56,7 +56,7 @@ impl CutListWindow {
         let mut edit = None;
         let mut open = self.open;
         egui::Window::new(format!("{} {}", ph::TABLE, t!("cutlist-title")))
-            .id(egui::Id::new("cut_list"))
+            .id(egui::Id::unique("cut_list"))
             .open(&mut open)
             .default_size([760.0, 540.0])
             .resizable(true)
@@ -167,8 +167,8 @@ impl CutListWindow {
         ui.add_space(6.0);
         let changed = ui
             .horizontal(|ui| {
-                ui.label(t!("cutlist-saw-kerf"));
-                ui.add(egui::TextEdit::singleline(text).desired_width(100.0).hint_text("1/8\"")).changed()
+                let named_0 = ui.label(t!("cutlist-saw-kerf"));
+                ui.add(egui::TextEdit::singleline(text).desired_width(100.0).hint_text("1/8\"")).labelled_by(named_0.id).changed()
             })
             .inner;
         if changed {
@@ -405,8 +405,12 @@ fn movement_tab(ui: &mut egui::Ui, doc: &mut Document) {
     ui.label(t!("movement-intro"));
     let mut swing = doc.scene().moisture_swing();
     ui.horizontal(|ui| {
-        ui.label(t!("movement-swing"));
-        let changed = ui.add(egui::DragValue::new(&mut swing).range(1.0..=12.0).speed(0.1).suffix("%")).on_hover_text(t!("movement-swing-hint")).changed();
+        let named_1 = ui.label(t!("movement-swing"));
+        let changed = ui
+            .add(egui::DragValue::new(&mut swing).range(1.0..=12.0).speed(0.1).suffix("%"))
+            .labelled_by(named_1.id)
+            .on_hover_text(t!("movement-swing-hint"))
+            .changed();
         if changed {
             doc.edit_scene_merging("moisture swing", |scene, _| scene.moisture_swing = Some(swing));
         }

@@ -73,7 +73,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, part: InstanceId) {
     let dir = |axis: usize, positive: bool| axes * (DVec3::AXES[axis] * if positive { 1.0 } else { -1.0 });
     let longest = (0..3).max_by(|&a, &b| extents[a].total_cmp(&extents[b])).unwrap_or(0);
 
-    let id = egui::Id::new(("profile_choices", part));
+    let id = egui::Id::unique(("profile_choices", part));
     let mut c = ui.data(|d| d.get_temp::<Choices>(id)).unwrap_or_else(|| {
         // Legs and posts (standing, long and narrow): their long corners. Otherwise the
         // edges around the face that's up.
@@ -83,15 +83,19 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, part: InstanceId) {
     });
 
     egui::Grid::new(("profile_grid", part)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-        ui.label(t!("profile-shape"));
-        egui::ComboBox::from_id_salt(("profile_shape", part)).selected_text(c.profile.said()).show_ui(ui, |ui| {
-            for p in Profile::ALL {
-                ui.selectable_value(&mut c.profile, p, p.said());
-            }
-        });
+        let named_0 = ui.label(t!("profile-shape"));
+        egui::ComboBox::from_id_salt(("profile_shape", part))
+            .selected_text(c.profile.said())
+            .show_ui(ui, |ui| {
+                for p in Profile::ALL {
+                    ui.selectable_value(&mut c.profile, p, p.said());
+                }
+            })
+            .response
+            .labelled_by(named_0.id);
         ui.end_row();
-        ui.label(t!("profile-size"));
-        ui.add(egui::TextEdit::singleline(&mut c.size).desired_width(70.0));
+        let named_1 = ui.label(t!("profile-size"));
+        ui.add(egui::TextEdit::singleline(&mut c.size).desired_width(70.0)).labelled_by(named_1.id);
         ui.end_row();
     });
     // Wrapped, so the panel never widens the tray.
@@ -114,11 +118,15 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, part: InstanceId) {
     } else {
         let faces: Vec<(usize, bool)> = (0..3).flat_map(|a| [(a, true), (a, false)]).collect();
         let around = |f: (usize, bool)| t!("profile-around", "side" => facing_lower(dir(f.0, f.1)));
-        egui::ComboBox::from_id_salt(("profile_face", part)).selected_text(around(c.face)).show_ui(ui, |ui| {
-            for f in faces {
-                ui.selectable_value(&mut c.face, f, around(f));
-            }
-        });
+        egui::ComboBox::from_id_salt(("profile_face", part))
+            .selected_text(around(c.face))
+            .show_ui(ui, |ui| {
+                for f in faces {
+                    ui.selectable_value(&mut c.face, f, around(f));
+                }
+            })
+            .response
+            .accessible_name(t!("profile-around-face"));
         let (u, v) = u_of(c.face.0);
         let side_names = [facing_name(dir(u, false)), facing_name(dir(u, true)), facing_name(dir(v, false)), facing_name(dir(v, true))];
         ui.horizontal_wrapped(|ui| {
@@ -131,7 +139,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, part: InstanceId) {
     let size = parse_length(&c.size).ok().filter(|s| *s > 0.0);
     let edges =
         if c.along { Edges::Along { axis: longest, corners: c.corners } } else { Edges::AroundFace { axis: c.face.0, positive: c.face.1, sides: c.sides } };
-    let message_id = egui::Id::new(("profile_message", part));
+    let message_id = egui::Id::unique(("profile_message", part));
     if ui.add_enabled(size.is_some(), egui::Button::new(t!("profile-rout", "profile" => c.profile.said_lower()))).clicked()
         && let Some(size) = size
     {

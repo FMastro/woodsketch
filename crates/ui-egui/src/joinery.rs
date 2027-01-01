@@ -145,10 +145,10 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, Instance
                 }
             });
         }
-        let another = egui::Id::new(("another_joint", a, b));
+        let another = egui::Id::unique(("another_joint", a, b));
         if let Some(index) = remove {
             let message = doc.remove_joint(index).map_or_else(|e| e.to_string(), |()| t!("joinery-removed"));
-            ui.data_mut(|d| d.insert_temp(egui::Id::new("joinery_message"), (a, b, message)));
+            ui.data_mut(|d| d.insert_temp(egui::Id::unique("joinery_message"), (a, b, message)));
         }
         if let Some((index, kind, sizes)) = change {
             match doc.remove_joint(index) {
@@ -156,13 +156,13 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, Instance
                     // Back to the picker on the same joint, filled in with its sizes, to set it up again.
                     restore(ui, kind, &sizes, (a, b));
                     ui.data_mut(|d| {
-                        d.insert_temp(egui::Id::new(("joint_choice", a, b)), Choice::of(kind));
+                        d.insert_temp(egui::Id::unique(("joint_choice", a, b)), Choice::of(kind));
                         d.insert_temp(another, true);
-                        d.insert_temp(egui::Id::new("joinery_message"), (a, b, t!("joinery-set-up-again")));
+                        d.insert_temp(egui::Id::unique("joinery_message"), (a, b, t!("joinery-set-up-again")));
                     });
                 }
                 Err(e) => {
-                    ui.data_mut(|d| d.insert_temp(egui::Id::new("joinery_message"), (a, b, e.to_string())));
+                    ui.data_mut(|d| d.insert_temp(egui::Id::unique("joinery_message"), (a, b, e.to_string())));
                 }
             }
         } else {
@@ -181,17 +181,21 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, Instance
 fn picker(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, InstanceId), fit: &Fit) {
     let name = |doc: &Document, id: InstanceId| doc.instance_name(id).map_or_else(|| t!("joinery-part-default"), str::to_owned);
     let fit = fit.clone();
-    let choice_id = egui::Id::new(("joint_choice", a, b));
+    let choice_id = egui::Id::unique(("joint_choice", a, b));
     let suggested = Choice::ALL.into_iter().find(|c| c.fits(&fit)).unwrap_or(Choice::LetIn);
     let mut choice = ui.data(|d| d.get_temp::<Choice>(choice_id)).unwrap_or(suggested);
     ui.horizontal(|ui| {
-        ui.label(t!("joinery-joint"));
-        egui::ComboBox::from_id_salt("joint_choice").selected_text(choice.name()).show_ui(ui, |ui| {
-            for c in Choice::ALL {
-                let text = if c.fits(&fit) { c.name() } else { t!("joinery-place-first", "joint" => c.name()) };
-                ui.selectable_value(&mut choice, c, text);
-            }
-        });
+        let named_0 = ui.label(t!("joinery-joint"));
+        egui::ComboBox::from_id_salt("joint_choice")
+            .selected_text(choice.name())
+            .show_ui(ui, |ui| {
+                for c in Choice::ALL {
+                    let text = if c.fits(&fit) { c.name() } else { t!("joinery-place-first", "joint" => c.name()) };
+                    ui.selectable_value(&mut choice, c, text);
+                }
+            })
+            .response
+            .labelled_by(named_0.id);
     });
     ui.data_mut(|d| d.insert_temp(choice_id, choice));
 
@@ -247,7 +251,7 @@ fn picker(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, InstanceId
                     }
                     Choice::Dovetails => {
                         let (_, wide) = fit.contact;
-                        let blind_id = egui::Id::new(("half_blind", a, b));
+                        let blind_id = egui::Id::unique(("half_blind", a, b));
                         let mut half_blind = ui.data(|d| d.get_temp::<bool>(blind_id)).unwrap_or(false);
                         ui.horizontal(|ui| {
                             ui.selectable_value(&mut half_blind, false, t!("joinery-through")).on_hover_text(t!("joinery-through-hint"));
@@ -288,7 +292,7 @@ fn picker(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, InstanceId
                     Choice::Biscuits | Choice::LooseTenons => {
                         let (thick, wide) = fit.contact;
                         let biscuits = choice == Choice::Biscuits;
-                        let size_id = egui::Id::new(("slot_size", biscuits, a, b));
+                        let size_id = egui::Id::unique(("slot_size", biscuits, a, b));
                         let suggested = if biscuits { Slots::suggested_biscuit(thick, wide) } else { Slots::suggested_loose_tenon(thick) };
                         let mut size = ui.data(|d| d.get_temp::<usize>(size_id)).unwrap_or(suggested);
                         let names: Vec<String> = if biscuits {
@@ -297,12 +301,16 @@ fn picker(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, InstanceId
                             LOOSE_TENONS.iter().map(|(t, w, l)| format!("{t} x {w} x {l} mm")).collect()
                         };
                         ui.horizontal(|ui| {
-                            ui.label(t!("joinery-size"));
-                            egui::ComboBox::from_id_salt(size_id).selected_text(&names[size]).show_ui(ui, |ui| {
-                                for (i, n) in names.iter().enumerate() {
-                                    ui.selectable_value(&mut size, i, n);
-                                }
-                            });
+                            let named_1 = ui.label(t!("joinery-size"));
+                            egui::ComboBox::from_id_salt(size_id)
+                                .selected_text(&names[size])
+                                .show_ui(ui, |ui| {
+                                    for (i, n) in names.iter().enumerate() {
+                                        ui.selectable_value(&mut size, i, n);
+                                    }
+                                })
+                                .response
+                                .labelled_by(named_1.id);
                         });
                         ui.data_mut(|d| d.insert_temp(size_id, size));
                         let mut slots = if biscuits { Slots::biscuits(size, wide) } else { Slots::loose_tenons(size, wide) };
@@ -360,12 +368,12 @@ fn picker(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, InstanceId
                     Choice::MortiseAndTenon => {
                         let t = fit.tenon;
                         // Through: the tenon goes all the way and shows on the far side.
-                        let through_id = egui::Id::new(("through", a, b));
+                        let through_id = egui::Id::unique(("through", a, b));
                         let mut through = ui.data(|d| d.get_temp::<bool>(through_id)).unwrap_or(false);
                         ui.checkbox(&mut through, t!("joinery-through-tenon", "length" => format_length(fit.depth)));
                         ui.data_mut(|d| d.insert_temp(through_id, through));
                         // Haunch: a short stub filling the shoulder at the end, for a panel groove there.
-                        let haunch_id = egui::Id::new(("haunch", a, b));
+                        let haunch_id = egui::Id::unique(("haunch", a, b));
                         let mut haunched = ui.data(|d| d.get_temp::<bool>(haunch_id)).unwrap_or(false);
                         ui.checkbox(&mut haunched, t!("joinery-haunch"));
                         ui.data_mut(|d| d.insert_temp(haunch_id, haunched));
@@ -434,13 +442,13 @@ fn picker(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, InstanceId
     }
 
     if let Some(m) = message {
-        ui.data_mut(|d| d.insert_temp(egui::Id::new("joinery_message"), (a, b, m)));
+        ui.data_mut(|d| d.insert_temp(egui::Id::unique("joinery_message"), (a, b, m)));
     }
 }
 
 /// What the last joint made (or why not), for this pair.
 fn show_message(ui: &mut egui::Ui, (a, b): (InstanceId, InstanceId)) {
-    if let Some((ma, mb, m)) = ui.data(|d| d.get_temp::<(InstanceId, InstanceId, String)>(egui::Id::new("joinery_message")))
+    if let Some((ma, mb, m)) = ui.data(|d| d.get_temp::<(InstanceId, InstanceId, String)>(egui::Id::unique("joinery_message")))
         && (ma, mb) == (a, b)
     {
         ui.weak(m);
@@ -467,7 +475,7 @@ fn is_count(salt: &str) -> bool {
 /// Editable sizes (kept while the same parts and joint are picked), parsed: `None` where the
 /// text isn't a length -- or, for a count, isn't a number.
 fn fields<const N: usize>(ui: &mut egui::Ui, key: (&str, InstanceId, InstanceId), specs: [(&str, &str, f64, &str); N]) -> [Option<f64>; N] {
-    let id = egui::Id::new(key);
+    let id = egui::Id::unique(key);
     let mut texts: Vec<String> = ui.data(|d| d.get_temp::<Vec<String>>(id)).unwrap_or_else(|| {
         specs
             .iter()
@@ -483,8 +491,8 @@ fn fields<const N: usize>(ui: &mut egui::Ui, key: (&str, InstanceId, InstanceId)
         for (i, (_, label, _, hint)) in specs.iter().enumerate() {
             // The hint hangs on the label, not on the box beside it: a tooltip over the box is
             // over the thing you are about to type in, and it was tried.
-            ui.label(*label).on_hover_text(*hint);
-            ui.add(egui::TextEdit::singleline(&mut texts[i]).desired_width(70.0));
+            let named_2 = ui.label(*label).on_hover_text(*hint);
+            ui.add(egui::TextEdit::singleline(&mut texts[i]).desired_width(70.0)).labelled_by(named_2.id);
             ui.end_row();
         }
     });
@@ -526,9 +534,9 @@ pub fn part_joints(ui: &mut egui::Ui, doc: &mut Document, part: InstanceId) {
     if let Some(index) = remove
         && let Err(e) = doc.remove_joint(index)
     {
-        ui.data_mut(|d| d.insert_temp(egui::Id::new(("part_joint_error", part)), e.to_string()));
+        ui.data_mut(|d| d.insert_temp(egui::Id::unique(("part_joint_error", part)), e.to_string()));
     }
-    if let Some(error) = ui.data(|d| d.get_temp::<String>(egui::Id::new(("part_joint_error", part)))) {
+    if let Some(error) = ui.data(|d| d.get_temp::<String>(egui::Id::unique(("part_joint_error", part)))) {
         ui.colored_label(ui.visuals().warn_fg_color, error);
     }
 }
@@ -564,7 +572,7 @@ fn angled(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, InstanceId
     }
     if let Some(index) = remove {
         let message = doc.remove_joint(index).map_or_else(|e| e.to_string(), |()| t!("joinery-removed"));
-        ui.data_mut(|d| d.insert_temp(egui::Id::new("joinery_message"), (a, b, message)));
+        ui.data_mut(|d| d.insert_temp(egui::Id::unique("joinery_message"), (a, b, message)));
     }
     if let Some((index, sizes)) = change {
         let message = match doc.remove_joint(index) {
@@ -573,22 +581,22 @@ fn angled(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, InstanceId
                 if let [thickness, shoulder, housing, ..] = sizes[..] {
                     let fit = sizes.get(3).copied().unwrap_or(0.0);
                     ui.data_mut(|d| {
-                        d.insert_temp(egui::Id::new(("angled_tenon", a, b)), housing > 0.5);
-                        d.insert_temp(egui::Id::new(("angled", a, b)), vec![format_length(thickness), format_length(shoulder), format_length(fit)]);
-                        d.insert_temp(egui::Id::new(("angled_every", a, b)), sizes.get(4).is_some_and(|v| *v > 0.5));
+                        d.insert_temp(egui::Id::unique(("angled_tenon", a, b)), housing > 0.5);
+                        d.insert_temp(egui::Id::unique(("angled", a, b)), vec![format_length(thickness), format_length(shoulder), format_length(fit)]);
+                        d.insert_temp(egui::Id::unique(("angled_every", a, b)), sizes.get(4).is_some_and(|v| *v > 0.5));
                     });
                 }
                 t!("joinery-set-up-again")
             }
             Err(e) => e.to_string(),
         };
-        ui.data_mut(|d| d.insert_temp(egui::Id::new("joinery_message"), (a, b, message)));
+        ui.data_mut(|d| d.insert_temp(egui::Id::unique("joinery_message"), (a, b, message)));
     }
     if joints.is_empty() {
         if !fit.overlap {
             ui.weak(t!("joinery-draw-into"));
         } else {
-            let tenon_id = egui::Id::new(("angled_tenon", a, b));
+            let tenon_id = egui::Id::unique(("angled_tenon", a, b));
             let mut housing = ui.data(|d| d.get_temp::<bool>(tenon_id)).unwrap_or(false);
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut housing, false, t!("joinery-kind-mortise-tenon")).on_hover_text(t!("joinery-angled-mortise-tenon-hint"));
@@ -597,7 +605,7 @@ fn angled(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, InstanceId
             ui.data_mut(|d| d.insert_temp(tenon_id, housing));
             // Copies of a shared component: cut them all alike, or only this one (made its own).
             let shared = [a, b].iter().any(|&id| doc.container().instance(id).is_some_and(|i| doc.scene().instance_count(i.definition) > 1));
-            let every_id = egui::Id::new(("angled_every", a, b));
+            let every_id = egui::Id::unique(("angled_every", a, b));
             let mut every = ui.data(|d| d.get_temp::<bool>(every_id)).unwrap_or(false);
             if shared {
                 ui.checkbox(&mut every, t!("joinery-every-copy")).on_hover_text(t!("joinery-every-copy-hint"));
@@ -643,7 +651,7 @@ fn angled(ui: &mut egui::Ui, doc: &mut Document, (a, b): (InstanceId, InstanceId
                 }
             }
             if let Some(message) = message {
-                ui.data_mut(|d| d.insert_temp(egui::Id::new("joinery_message"), (a, b, message)));
+                ui.data_mut(|d| d.insert_temp(egui::Id::unique("joinery_message"), (a, b, message)));
             }
         }
     }
@@ -669,19 +677,19 @@ fn restore(ui: &mut egui::Ui, kind: JointKind, sizes: &[f64], (a, b): (InstanceI
     let length = |i: usize| sizes.get(i).map_or_else(String::new, |v| format_length(*v));
     let count = |i: usize| sizes.get(i).map_or_else(String::new, |v| format!("{v}"));
     let flag = |i: usize| sizes.get(i).is_some_and(|v| *v > 0.5);
-    let texts = |key: &str, texts: Vec<String>| (egui::Id::new((key, a, b)), texts);
+    let texts = |key: &str, texts: Vec<String>| (egui::Id::unique((key, a, b)), texts);
     let (id, values) = match Choice::of(kind) {
         Choice::LetIn => texts("let_in", vec![length(0)]),
         Choice::BoxJoint => texts("box", vec![length(0)]),
         Choice::Dovetails => {
-            ui.data_mut(|d| d.insert_temp(egui::Id::new(("half_blind", a, b)), flag(1)));
+            ui.data_mut(|d| d.insert_temp(egui::Id::unique(("half_blind", a, b)), flag(1)));
             let or = |i: usize, default: f64| format_length(sizes.get(i).copied().unwrap_or(default));
             texts("dovetails", vec![count(0), or(2, DOVETAIL_PIN), or(3, DOVETAIL_HALF_PIN)])
         }
         Choice::Biscuits | Choice::LooseTenons => {
             let biscuits = kind == JointKind::Biscuits;
             let size = sizes.first().map_or(0, |v| *v as usize);
-            ui.data_mut(|d| d.insert_temp(egui::Id::new(("slot_size", biscuits, a, b)), size));
+            ui.data_mut(|d| d.insert_temp(egui::Id::unique(("slot_size", biscuits, a, b)), size));
             // A depth the joint chose for itself comes back as an empty box rather than a number
             // in the wrong units: a 12mm mortise written "~ 1/2"" would read back as 1/2".
             let depth = |i: usize| sizes.get(i).filter(|v| **v > 0.0).map_or_else(String::new, |v| say_depth(kind, *v));
@@ -690,8 +698,8 @@ fn restore(ui: &mut egui::Ui, kind: JointKind, sizes: &[f64], (a, b): (InstanceI
         Choice::PocketScrews => texts("pocket", vec![count(0), length(1)]),
         Choice::MortiseAndTenon => {
             ui.data_mut(|d| {
-                d.insert_temp(egui::Id::new(("through", a, b)), flag(4));
-                d.insert_temp(egui::Id::new(("haunch", a, b)), flag(5));
+                d.insert_temp(egui::Id::unique(("through", a, b)), flag(4));
+                d.insert_temp(egui::Id::unique(("haunch", a, b)), flag(5));
             });
             texts("tenon", vec![length(0), length(1), length(2), length(3)])
         }

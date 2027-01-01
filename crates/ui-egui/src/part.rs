@@ -159,16 +159,20 @@ pub(crate) fn grain_row(ui: &mut egui::Ui, doc: &mut Document, instance: Instanc
     let side = |axis: PartAxis| t!("part-grain-along-side", "length" => format_length(facts.extents[axis.index()]));
     let shown = facts.info.grain.map_or_else(|| t!("part-grain-along-length"), side);
     let mut picked = None;
-    egui::ComboBox::from_id_salt(("part_grain", instance)).selected_text(shown).show_ui(ui, |ui| {
-        if ui.selectable_label(facts.info.grain.is_none(), t!("part-grain-along-length")).on_hover_text(t!("part-grain-along-length-hint")).clicked() {
-            picked = Some(None);
-        }
-        for axis in PartAxis::ALL {
-            if ui.selectable_label(facts.info.grain == Some(axis), side(axis)).clicked() {
-                picked = Some(Some(axis));
+    egui::ComboBox::from_id_salt(("part_grain", instance))
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            if ui.selectable_label(facts.info.grain.is_none(), t!("part-grain-along-length")).on_hover_text(t!("part-grain-along-length-hint")).clicked() {
+                picked = Some(None);
             }
-        }
-    });
+            for axis in PartAxis::ALL {
+                if ui.selectable_label(facts.info.grain == Some(axis), side(axis)).clicked() {
+                    picked = Some(Some(axis));
+                }
+            }
+        })
+        .response
+        .accessible_name(t!("part-grain"));
     if let Some(grain) = picked {
         doc.edit_part(instance, |p| p.grain = grain);
     }
@@ -219,18 +223,22 @@ pub(crate) fn reference_value(ui: &mut egui::Ui, doc: &mut Document, tools: &mut
 pub(crate) fn cut_row(ui: &mut egui::Ui, doc: &mut Document, instance: InstanceId, facts: &Facts) {
     ui.label(t!("part-cut"));
     let mut picked = None;
-    egui::ComboBox::from_id_salt(("part_cut", instance)).selected_text(facts.info.cut.said()).show_ui(ui, |ui| {
-        for cut in Cut::ALL {
-            let hint = match cut {
-                Cut::Unknown => t!("part-cut-unknown-hint"),
-                Cut::FlatSawn => t!("part-cut-flat-hint"),
-                Cut::QuarterSawn => t!("part-cut-quarter-hint"),
-            };
-            if ui.selectable_label(facts.info.cut == cut, cut.said()).on_hover_text(hint).clicked() {
-                picked = Some(cut);
+    egui::ComboBox::from_id_salt(("part_cut", instance))
+        .selected_text(facts.info.cut.said())
+        .show_ui(ui, |ui| {
+            for cut in Cut::ALL {
+                let hint = match cut {
+                    Cut::Unknown => t!("part-cut-unknown-hint"),
+                    Cut::FlatSawn => t!("part-cut-flat-hint"),
+                    Cut::QuarterSawn => t!("part-cut-quarter-hint"),
+                };
+                if ui.selectable_label(facts.info.cut == cut, cut.said()).on_hover_text(hint).clicked() {
+                    picked = Some(cut);
+                }
             }
-        }
-    });
+        })
+        .response
+        .accessible_name(t!("part-cut"));
     if let Some(cut) = picked {
         doc.edit_part(instance, |p| p.cut = cut);
     }
@@ -262,13 +270,17 @@ pub(crate) fn glue_rows(ui: &mut egui::Ui, doc: &mut Document, instance: Instanc
         GlueUp::Boards(n) => t!("part-glue-from", "count" => n),
     };
     let mut picked = None;
-    egui::ComboBox::from_id_salt(("part_glue", instance)).selected_text(label(info.glue_up)).show_ui(ui, |ui| {
-        for g in [GlueUp::Auto, GlueUp::Boards(1), GlueUp::Boards(2), GlueUp::Boards(3), GlueUp::Boards(4), GlueUp::Boards(5)] {
-            if ui.selectable_label(info.glue_up == g, label(g)).clicked() {
-                picked = Some(g);
+    egui::ComboBox::from_id_salt(("part_glue", instance))
+        .selected_text(label(info.glue_up))
+        .show_ui(ui, |ui| {
+            for g in [GlueUp::Auto, GlueUp::Boards(1), GlueUp::Boards(2), GlueUp::Boards(3), GlueUp::Boards(4), GlueUp::Boards(5)] {
+                if ui.selectable_label(info.glue_up == g, label(g)).clicked() {
+                    picked = Some(g);
+                }
             }
-        }
-    });
+        })
+        .response
+        .accessible_name(t!("part-glue-up"));
     if let Some(g) = picked {
         doc.edit_part(instance, |p| p.glue_up = g);
     }
@@ -279,18 +291,22 @@ pub(crate) fn glue_rows(ui: &mut egui::Ui, doc: &mut Document, instance: Instanc
     }
     ui.label(t!("part-edge-joint"));
     let mut picked = None;
-    egui::ComboBox::from_id_salt(("part_edge_joint", instance)).selected_text(info.edge_joint.name()).show_ui(ui, |ui| {
-        for e in EdgeJoint::ALL {
-            let response = ui.selectable_label(info.edge_joint == e, e.name());
-            let response = match e.piece(facts.size[2]) {
-                Some((piece, spacing)) => response.on_hover_text(t!("part-edge-joint-hint", "piece" => piece, "spacing" => format_length(spacing))),
-                None => response.on_hover_text(t!("part-edge-glued-hint")),
-            };
-            if response.clicked() {
-                picked = Some(e);
+    egui::ComboBox::from_id_salt(("part_edge_joint", instance))
+        .selected_text(info.edge_joint.name())
+        .show_ui(ui, |ui| {
+            for e in EdgeJoint::ALL {
+                let response = ui.selectable_label(info.edge_joint == e, e.name());
+                let response = match e.piece(facts.size[2]) {
+                    Some((piece, spacing)) => response.on_hover_text(t!("part-edge-joint-hint", "piece" => piece, "spacing" => format_length(spacing))),
+                    None => response.on_hover_text(t!("part-edge-glued-hint")),
+                };
+                if response.clicked() {
+                    picked = Some(e);
+                }
             }
-        }
-    });
+        })
+        .response
+        .accessible_name(t!("part-edge-joint"));
     if let Some(e) = picked {
         doc.edit_part(instance, |p| p.edge_joint = e);
     }

@@ -102,15 +102,20 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document) {
 
             ui.label(t!("shadows-date"));
             ui.horizontal(|ui| {
-                egui::ComboBox::from_id_salt("shadows-month").selected_text(month_name(shadows.when.month)).width(110.0).show_ui(ui, |ui| {
-                    for month in 1..=12 {
-                        ui.selectable_value(&mut shadows.when.month, month, month_name(month));
-                    }
-                });
+                egui::ComboBox::from_id_salt("shadows-month")
+                    .selected_text(month_name(shadows.when.month))
+                    .width(110.0)
+                    .show_ui(ui, |ui| {
+                        for month in 1..=12 {
+                            ui.selectable_value(&mut shadows.when.month, month, month_name(month));
+                        }
+                    })
+                    .response
+                    .accessible_name(t!("shadows-month"));
                 // Clamped first, so stepping from the 31st into February lands on the 28th
                 // rather than leaving the slider past its own end.
                 shadows.when = shadows.when.sane();
-                ui.add(egui::DragValue::new(&mut shadows.when.day).range(1..=days_in(shadows.when.month)).speed(0.2));
+                ui.add(egui::DragValue::new(&mut shadows.when.day).range(1..=days_in(shadows.when.month)).speed(0.2)).accessible_name(t!("shadows-day"));
             });
             ui.end_row();
         });
@@ -139,14 +144,14 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document) {
         ui.separator();
         egui::CollapsingHeader::new(t!("shadows-where")).id_salt("Shadows place").show(ui, |ui| {
             egui::Grid::new("shadows-place").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                ui.label(t!("shadows-latitude"));
-                ui.add(egui::DragValue::new(&mut shadows.place.latitude).range(-90.0..=90.0).speed(0.25).suffix("\u{b0}"));
+                let named_0 = ui.label(t!("shadows-latitude"));
+                ui.add(egui::DragValue::new(&mut shadows.place.latitude).range(-90.0..=90.0).speed(0.25).suffix("\u{b0}")).labelled_by(named_0.id);
                 ui.end_row();
-                ui.label(t!("shadows-longitude"));
-                ui.add(egui::DragValue::new(&mut shadows.place.longitude).range(-180.0..=180.0).speed(0.25).suffix("\u{b0}"));
+                let named_1 = ui.label(t!("shadows-longitude"));
+                ui.add(egui::DragValue::new(&mut shadows.place.longitude).range(-180.0..=180.0).speed(0.25).suffix("\u{b0}")).labelled_by(named_1.id);
                 ui.end_row();
-                ui.label(t!("shadows-zone"));
-                ui.add(egui::DragValue::new(&mut shadows.place.zone).range(-12.0..=14.0).speed(0.1));
+                let named_2 = ui.label(t!("shadows-zone"));
+                ui.add(egui::DragValue::new(&mut shadows.place.zone).range(-12.0..=14.0).speed(0.1)).labelled_by(named_2.id);
                 ui.end_row();
             });
             ui.weak(t!("shadows-where-hint"));

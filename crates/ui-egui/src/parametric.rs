@@ -25,7 +25,7 @@ enum Shown {
 /// The panel for a selected parametric component. Nothing is built until Change size is clicked.
 pub fn change(ui: &mut egui::Ui, doc: &mut Document, instance: InstanceId) {
     let Some(made) = doc.parametric_of(instance).cloned() else { return };
-    let id = egui::Id::new(("parametric_change", instance));
+    let id = egui::Id::unique(("parametric_change", instance));
     // What is being typed, kept between frames, against the component it was read from: if the
     // component is built again or undone under the panel, the boxes start from what it is now.
     // Anything else (counting the parameters, say) throws away the very edit being made.
@@ -37,7 +37,7 @@ pub fn change(ui: &mut egui::Ui, doc: &mut Document, instance: InstanceId) {
     egui::Grid::new(("parametric_grid", instance)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
         for i in 0..recipe.parameters.len() {
             let label = recipe.parameters[i].label.clone().unwrap_or_else(|| recipe.parameters[i].name.clone());
-            ui.label(&label);
+            let named = ui.label(&label);
             let how =
                 if recipe.parameters[i].choices.is_empty() { shown(&recipe.parameters[i].value) } else { Shown::Chosen(said(&recipe.parameters[i].value)) };
             match how {
@@ -47,17 +47,21 @@ pub fn change(ui: &mut egui::Ui, doc: &mut Document, instance: InstanceId) {
                 Shown::Chosen(now) => {
                     let choices: Vec<String> = recipe.parameters[i].choices.iter().map(said).collect();
                     let mut picked = now;
-                    egui::ComboBox::from_id_salt(("parametric_choice", instance, i)).selected_text(&picked).show_ui(ui, |ui| {
-                        for choice in &choices {
-                            ui.selectable_value(&mut picked, choice.clone(), choice);
-                        }
-                    });
+                    egui::ComboBox::from_id_salt(("parametric_choice", instance, i))
+                        .selected_text(&picked)
+                        .show_ui(ui, |ui| {
+                            for choice in &choices {
+                                ui.selectable_value(&mut picked, choice.clone(), choice);
+                            }
+                        })
+                        .response
+                        .labelled_by(named.id);
                     recipe.parameters[i].value = Length::Text(picked);
                 }
                 Shown::Typed(now) => {
-                    let field = egui::Id::new(("parametric_field", instance, i));
+                    let field = egui::Id::unique(("parametric_field", instance, i));
                     let mut text = ui.data(|d| d.get_temp::<String>(field)).unwrap_or(now);
-                    ui.add(egui::TextEdit::singleline(&mut text).desired_width(90.0));
+                    ui.add(egui::TextEdit::singleline(&mut text).desired_width(90.0)).labelled_by(named.id);
                     match parse_length(&text) {
                         Ok(_) => recipe.parameters[i].value = Length::Text(text.clone()),
                         Err(_) => good = false,
@@ -88,7 +92,7 @@ pub fn change(ui: &mut egui::Ui, doc: &mut Document, instance: InstanceId) {
             Ok(_) => {
                 ui.data_mut(|d| d.remove::<(u64, Recipe)>(id));
                 for i in 0..recipe.parameters.len() {
-                    ui.data_mut(|d| d.remove::<String>(egui::Id::new(("parametric_field", instance, i))));
+                    ui.data_mut(|d| d.remove::<String>(egui::Id::unique(("parametric_field", instance, i))));
                 }
             }
             Err(why) => {
@@ -126,7 +130,7 @@ pub fn offer(ui: &mut egui::Ui, doc: &mut Document, instance: InstanceId) {
     if doc.parametric_of(instance).is_some() || doc.template_of(instance).is_some() {
         return;
     }
-    let notes = egui::Id::new(("parametric_notes", instance));
+    let notes = egui::Id::unique(("parametric_notes", instance));
     let button = ui.button(t!("component-make"));
     if button.on_hover_text(t!("component-make-hint")).clicked() {
         let said = match doc.make_parametric(instance) {
@@ -146,7 +150,7 @@ pub fn offer(ui: &mut egui::Ui, doc: &mut Document, instance: InstanceId) {
 /// The numbers a component is made of: every part's size and corner, each a box that takes a
 /// number or a sum over the parameters. This is how a number drawn by hand becomes `width`.
 fn numbers(ui: &mut egui::Ui, instance: InstanceId, recipe: &mut Recipe) {
-    let id = egui::Id::new(("parametric_numbers", instance));
+    let id = egui::Id::unique(("parametric_numbers", instance));
     egui::CollapsingHeader::new(t!("component-numbers")).id_salt(id).show(ui, |ui| {
         egui::Grid::new(("parametric_numbers_grid", instance)).num_columns(4).spacing([6.0, 4.0]).show(ui, |ui| {
             ui.label("");
@@ -157,12 +161,12 @@ fn numbers(ui: &mut egui::Ui, instance: InstanceId, recipe: &mut Recipe) {
             for (p, part) in recipe.parts.iter_mut().enumerate() {
                 ui.label(part.name.clone()).on_hover_text(t!("component-size-hint"));
                 for (k, value) in part.size.iter_mut().enumerate() {
-                    box_for(ui, ("parametric_size", instance, p, k), value);
+                    box_for(ui, ("parametric_size", instance, p, k), t!("component-size-of", "part" => part.name.clone(), "way" => way(k)), value);
                 }
                 ui.end_row();
                 ui.weak(t!("component-corner"));
                 for (k, value) in part.at.iter_mut().enumerate() {
-                    box_for(ui, ("parametric_at", instance, p, k), value);
+                    box_for(ui, ("parametric_at", instance, p, k), t!("component-corner-of", "part" => part.name.clone(), "way" => way(k)), value);
                 }
                 ui.end_row();
             }
@@ -170,13 +174,22 @@ fn numbers(ui: &mut egui::Ui, instance: InstanceId, recipe: &mut Recipe) {
     });
 }
 
+/// Which of the three ways a part is measured, named as the column above the box names it.
+fn way(k: usize) -> String {
+    match k {
+        0 => t!("component-along"),
+        1 => t!("component-across"),
+        _ => t!("component-thick"),
+    }
+}
+
 /// One number, as typed. Whatever is in it goes back into the recipe as written, so `3/4"` stays
 /// a size and `width - 2*stile` stays a sum; a sum that can't be worked out is reported by the
 /// build, which names the part and the field it was in.
-fn box_for(ui: &mut egui::Ui, key: (&str, InstanceId, usize, usize), value: &mut Length) {
-    let id = egui::Id::new(key);
+fn box_for(ui: &mut egui::Ui, key: (&str, InstanceId, usize, usize), name: String, value: &mut Length) {
+    let id = egui::Id::unique(key);
     let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| said(value));
-    ui.add(egui::TextEdit::singleline(&mut text).desired_width(80.0));
+    ui.add(egui::TextEdit::singleline(&mut text).desired_width(80.0)).accessible_name(name);
     if !text.trim().is_empty() {
         *value = Length::Text(text.clone());
     }
@@ -185,13 +198,13 @@ fn box_for(ui: &mut egui::Ui, key: (&str, InstanceId, usize, usize), value: &mut
 
 /// A row for naming a new number, which is the one thing a drawn component always needs.
 fn add_parameter(ui: &mut egui::Ui, instance: InstanceId, recipe: &mut Recipe) {
-    let name_id = egui::Id::new(("parametric_new_name", instance));
-    let value_id = egui::Id::new(("parametric_new_value", instance));
+    let name_id = egui::Id::unique(("parametric_new_name", instance));
+    let value_id = egui::Id::unique(("parametric_new_value", instance));
     let mut name = ui.data(|d| d.get_temp::<String>(name_id)).unwrap_or_default();
     let mut value = ui.data(|d| d.get_temp::<String>(value_id)).unwrap_or_default();
     ui.horizontal(|ui| {
-        ui.add(egui::TextEdit::singleline(&mut name).desired_width(70.0).hint_text(t!("component-new-name")));
-        ui.add(egui::TextEdit::singleline(&mut value).desired_width(60.0).hint_text(t!("component-new-value")));
+        ui.add(egui::TextEdit::singleline(&mut name).desired_width(70.0).hint_text(t!("component-new-name"))).accessible_name(t!("component-new-name"));
+        ui.add(egui::TextEdit::singleline(&mut value).desired_width(60.0).hint_text(t!("component-new-value"))).accessible_name(t!("component-new-value"));
         let good = !name.trim().is_empty() && !value.trim().is_empty() && !recipe.parameters.iter().any(|p| p.name == name.trim());
         if ui.add_enabled(good, egui::Button::new(t!("component-add"))).clicked() {
             recipe.parameters.push(ParameterSpec {

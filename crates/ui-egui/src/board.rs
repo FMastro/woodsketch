@@ -30,47 +30,57 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, tools: &mut Tools) {
                 }
             },
         );
-        egui::ComboBox::from_id_salt("board_material").selected_text(shown).height(520.0).show_ui(ui, |ui| {
-            // By type, so Pine Lumber (2x4s) and Pine (boards) don't get mixed up: the drawing's
-            // woods first, then the library's others (picking one adds it).
-            for (kind, salt) in KINDS {
-                ui.label(egui::RichText::new(kind_heading(kind)).strong());
-                // Indented under a salt that stays English: egui keys the indent by it,
-                // and an id that changed with the language would be a different widget.
-                ui.indent(salt, |ui| {
-                    for (id, name, _) in woods.iter().filter(|w| w.2 == kind) {
-                        if ui.selectable_label(current.is_some_and(|(c, _, _)| c == id), name.as_str()).clicked() {
-                            pick = Some(first_stock(doc, *id));
+        egui::ComboBox::from_id_salt("board_material")
+            .selected_text(shown)
+            .height(520.0)
+            .show_ui(ui, |ui| {
+                // By type, so Pine Lumber (2x4s) and Pine (boards) don't get mixed up: the drawing's
+                // woods first, then the library's others (picking one adds it).
+                for (kind, salt) in KINDS {
+                    ui.label(egui::RichText::new(kind_heading(kind)).strong());
+                    // Indented under a salt that stays English: egui keys the indent by it,
+                    // and an id that changed with the language would be a different widget.
+                    ui.indent(salt, |ui| {
+                        for (id, name, _) in woods.iter().filter(|w| w.2 == kind) {
+                            if ui.selectable_label(current.is_some_and(|(c, _, _)| c == id), name.as_str()).clicked() {
+                                pick = Some(first_stock(doc, *id));
+                            }
                         }
-                    }
-                    let library = LIBRARY.iter().filter(|p| p.kind == kind && !woods.iter().any(|(_, name, _)| name == p.name));
-                    for preset in library {
-                        if ui.selectable_label(false, preset.name).on_hover_text(t!("board-from-library-hint")).clicked() {
-                            let id = doc.add_preset(preset);
-                            pick = Some(first_stock(doc, id));
+                        let library = LIBRARY.iter().filter(|p| p.kind == kind && !woods.iter().any(|(_, name, _)| name == p.name));
+                        for preset in library {
+                            if ui.selectable_label(false, preset.name).on_hover_text(t!("board-from-library-hint")).clicked() {
+                                let id = doc.add_preset(preset);
+                                pick = Some(first_stock(doc, id));
+                            }
                         }
-                    }
-                });
-            }
-        });
+                    });
+                }
+            })
+            .response
+            .accessible_name(t!("board-material"));
         ui.end_row();
 
         if let Some(picked) = board.picked.clone()
             && let Some(material) = doc.scene().material(picked.material)
         {
             ui.label(t!("board-stock"));
-            egui::ComboBox::from_id_salt("board_stock_size").selected_text(label(&picked.name, picked.stock)).height(560.0).show_ui(ui, |ui| {
-                // First, so it shows above a long list of sizes.
-                if ui.selectable_label(false, t!("board-custom-size-open")).on_hover_text(t!("board-custom-size-open-hint")).clicked() {
-                    ui.data_mut(|d| d.insert_temp(custom_id(), true));
-                }
-                ui.separator();
-                for (name, stock) in stock_options(material) {
-                    if ui.selectable_label(stock == picked.stock, label(&name, stock)).clicked() {
-                        pick = Some(Some(Picked { material: picked.material, stock, name }));
+            egui::ComboBox::from_id_salt("board_stock_size")
+                .selected_text(label(&picked.name, picked.stock))
+                .height(560.0)
+                .show_ui(ui, |ui| {
+                    // First, so it shows above a long list of sizes.
+                    if ui.selectable_label(false, t!("board-custom-size-open")).on_hover_text(t!("board-custom-size-open-hint")).clicked() {
+                        ui.data_mut(|d| d.insert_temp(custom_id(), true));
                     }
-                }
-            });
+                    ui.separator();
+                    for (name, stock) in stock_options(material) {
+                        if ui.selectable_label(stock == picked.stock, label(&name, stock)).clicked() {
+                            pick = Some(Some(Picked { material: picked.material, stock, name }));
+                        }
+                    }
+                })
+                .response
+                .accessible_name(t!("board-stock"));
             ui.end_row();
 
             if matches!(picked.stock, Stock::Section { .. }) {
@@ -133,25 +143,25 @@ fn noun(kind: MaterialKind) -> &'static str {
 }
 
 fn custom_id() -> egui::Id {
-    egui::Id::new("board_custom_size")
+    egui::Id::unique("board_custom_size")
 }
 
 /// The "Custom size" form: a thickness (and width, for lumber) added to the material's sizes,
 /// so the cut list knows it. Returns the stock added.
 fn custom_size(ui: &mut egui::Ui, doc: &mut Document, material: MaterialId, lumber: bool) -> Option<Picked> {
-    let fields_id = egui::Id::new("board_custom_fields");
+    let fields_id = egui::Id::unique("board_custom_fields");
     let (mut thickness, mut width) = ui.data(|d| d.get_temp::<(String, String)>(fields_id)).unwrap_or_default();
     let mut added = None;
     let mut close = false;
     egui::Frame::group(ui.style()).show(ui, |ui| {
         ui.strong(t!("board-custom-size"));
         egui::Grid::new("board_custom_grid").num_columns(2).show(ui, |ui| {
-            ui.label(t!("board-thickness"));
-            ui.add(egui::TextEdit::singleline(&mut thickness).hint_text("1 1/4\"").desired_width(80.0));
+            let named_0 = ui.label(t!("board-thickness"));
+            ui.add(egui::TextEdit::singleline(&mut thickness).hint_text("1 1/4\"").desired_width(80.0)).labelled_by(named_0.id);
             ui.end_row();
             if lumber {
-                ui.label(t!("board-width"));
-                ui.add(egui::TextEdit::singleline(&mut width).hint_text("2 1/2\"").desired_width(80.0));
+                let named_1 = ui.label(t!("board-width"));
+                ui.add(egui::TextEdit::singleline(&mut width).hint_text("2 1/2\"").desired_width(80.0)).labelled_by(named_1.id);
                 ui.end_row();
             }
         });
