@@ -5041,7 +5041,7 @@ dependencies = [
 
 [[package]]
 name = "woodsketch"
-version = "0.2.23"
+version = "0.2.24"
 dependencies = [
  "eframe",
  "env_logger",
@@ -5059,7 +5059,7 @@ dependencies = [
 
 [[package]]
 name = "woodsketch-cli"
-version = "0.2.23"
+version = "0.2.24"
 dependencies = [
  "glam",
  "png",
@@ -5075,7 +5075,7 @@ dependencies = [
 
 [[package]]
 name = "woodsketch-doc"
-version = "0.2.23"
+version = "0.2.24"
 dependencies = [
  "base64",
  "earcut",
@@ -5094,7 +5094,7 @@ dependencies = [
 
 [[package]]
 name = "woodsketch-i18n"
-version = "0.2.23"
+version = "0.2.24"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -5104,7 +5104,7 @@ dependencies = [
 
 [[package]]
 name = "woodsketch-render"
-version = "0.2.23"
+version = "0.2.24"
 dependencies = [
  "bytemuck",
  "glam",
@@ -5115,7 +5115,7 @@ dependencies = [
 
 [[package]]
 name = "woodsketch-tools"
-version = "0.2.23"
+version = "0.2.24"
 dependencies = [
  "glam",
  "woodsketch-doc",
@@ -5125,7 +5125,7 @@ dependencies = [
 
 [[package]]
 name = "woodsketch-ui-egui"
-version = "0.2.23"
+version = "0.2.24"
 dependencies = [
  "eframe",
  "egui",
@@ -5151,7 +5151,7 @@ dependencies = [
 
 [[package]]
 name = "woodsketch-view"
-version = "0.2.23"
+version = "0.2.24"
 dependencies = [
  "glam",
  "serde",

@@ -13,6 +13,11 @@ only where someone wants it. It carries no full stop of its own, since the hyphe
 and it is short enough to take in at a glance (70 characters is the limit a test holds it to).
 What's New shows the lead in the strong colour, GitHub shows it in bold.
 
+## 0.2.24
+
+- **The assistant connection says why it dropped** - the MCP server writes the reason to the log your assistant keeps, where before it vanished without a word and left nothing to read
+- **Connecting Claude by hand works as the guide prints it** - the one-line Claude Code command had an em dash where it needed two hyphens, so it could not run, and the example path now reads as the placeholder it is
+
 ## 0.2.23
 
 - **Closing the window no longer crashes on a Mac with a Touch Bar** - the fault was in a library WoodSketch draws with, and moving to egui 0.38 picks up the fix (#67, found and tested by a contributor who also supplied the repro)

@@ -111,15 +111,40 @@ pub fn serve() {
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
     for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
+        let line = match line {
+            Ok(line) => line,
+            Err(e) => return stopping(&format!("couldn't read any more: {e}")),
+        };
         if line.trim().is_empty() {
             continue;
         }
+        let mut broke = None;
         respond(&line, &mut session, &mut |message| {
-            let _ = writeln!(stdout, "{message}");
-            let _ = stdout.flush();
+            if broke.is_some() {
+                return;
+            }
+            if let Err(e) = writeln!(stdout, "{message}") {
+                broke = Some(e.to_string());
+            } else if let Err(e) = stdout.flush() {
+                broke = Some(e.to_string());
+            }
         });
+        if let Some(e) = broke {
+            return stopping(&format!("couldn't answer: {e}"));
+        }
     }
+    stopping("the client closed the connection");
+}
+
+/// Why this run is ending, on stderr, which is where an MCP client keeps its log -- Claude
+/// Desktop's says as much itself when a server goes away, offering to show anything the server
+/// wrote there. This is the only line this program writes anywhere it would be read: stdout
+/// carries JSON-RPC and nothing here keeps a log file, so without it a run that ends leaves the
+/// client reporting that the server "exited early" and nothing at all to read about why. The
+/// distinction it draws is the one that can't be made from outside: a client that has finished
+/// with us and a pipe that broke under us both look exactly like a program that stopped.
+fn stopping(why: &str) {
+    eprintln!("woodsketch-cli mcp: stopping, {why}");
 }
 
 /// One message in; out, any progress notifications, then the answer (none for a notification).

@@ -77,12 +77,18 @@ Add a `woodsketch` entry under `mcpServers`, with your own path to the program:
 {
   "mcpServers": {
     "woodsketch": {
-      "command": "C:\\Users\\you\\AppData\\Local\\WoodSketch\\current\\woodsketch-cli.exe",
+      "command": "C:\\Users\\YOUR-NAME\\AppData\\Local\\WoodSketch\\current\\woodsketch-cli.exe",
       "args": ["mcp"]
     }
   }
 }
 ```
+
+`%LOCALAPPDATA%` is no use here: this file is read by a program rather than by a shell, so
+nothing expands it and the path has to be written out in full. To get yours, paste
+`%LOCALAPPDATA%\WoodSketch\current` into File Explorer's address bar and copy the path it lands
+on, or run `echo %LOCALAPPDATA%` at a Command Prompt. A path with `YOUR-NAME` still in it starts
+nothing, and the only thing Claude Desktop says about it is that WoodSketch stopped running.
 
 The file usually has settings in it already, and `mcpServers` goes **beside** them, inside the
 outermost braces — not inside anything else, and not in place of what is there:
@@ -110,7 +116,7 @@ WoodSketch appears in its list of local MCP servers.
 One command, with your own path:
 
 ```
-claude mcp add woodsketch — "C:\Users\you\AppData\Local\WoodSketch\current\woodsketch-cli.exe" mcp
+claude mcp add woodsketch -- "C:\Users\YOUR-NAME\AppData\Local\WoodSketch\current\woodsketch-cli.exe" mcp
 ```
 
 ## Any other MCP client
