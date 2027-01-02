@@ -255,12 +255,38 @@ impl Drawing {
 
 /// `text` with anything private taken out: the home folder and the user's name, and any file
 /// path (a word with a folder separator or a drive letter) becomes `[path]`.
+/// What a backslash can be followed by and still be an escape rather than a path separator.
+const ESCAPED: &[char] = &['n', 'r', 't', '0', '\\', '\'', '"', 'x', 'u'];
+
+/// `name` replaced by `stand_in` only where it stands as a whole word. `find` walks the text
+/// rather than splitting it, because a name can sit against punctuation a split would keep.
+fn without_the_name(text: &str, name: &str, stand_in: &str) -> String {
+    let edge = |c: Option<char>| !c.is_some_and(char::is_alphanumeric);
+    let (mut out, mut rest) = (String::with_capacity(text.len()), text);
+    while let Some(at) = rest.find(name) {
+        let (before, after) = (rest[..at].chars().next_back(), rest[at + name.len()..].chars().next());
+        out.push_str(&rest[..at]);
+        out.push_str(if edge(before) && edge(after) { stand_in } else { name });
+        rest = &rest[at + name.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
 pub fn scrub(text: &str, home: Option<&str>, user: Option<&str>) -> String {
     let mut text = text.to_owned();
-    for (private, stand_in) in [(home, "~"), (user, "[user]")] {
-        if let Some(private) = private.filter(|p| p.len() > 1) {
-            text = text.replace(private, stand_in);
-        }
+    // The home folder is a path and is taken out wherever it appears. A user name is a word, and
+    // has to be taken out only where it stands as one: a reporter called `ed` had every "ed" in
+    // their report replaced, so it arrived titled "WoodSketch stopp[user] without saying why"
+    // (#68). A name is short enough to fall inside ordinary words, and the shorter it is the more
+    // of them -- which is the wrong way round, since a report is only worth having if it can be
+    // read. Every real occurrence still goes: `\Users\ed\`, `/home/ed/` and `ed's` all sit
+    // between characters that are not letters or digits.
+    if let Some(home) = home.filter(|p| p.len() > 1) {
+        text = text.replace(home, "~");
+    }
+    if let Some(user) = user.filter(|p| p.len() > 1) {
+        text = without_the_name(&text, user, "[user]");
     }
     // Paths, quoted or not: whole words that look like one.
     let mut out = String::new();
@@ -272,7 +298,17 @@ pub fn scrub(text: &str, home: Option<&str>, user: Option<&str>) -> String {
         let drive = bare.len() > 2 && bare.as_bytes()[1] == b':' && bare.as_bytes()[0].is_ascii_alphabetic();
         // A fraction (3/4) has one slash; a path starts with one or has two or more.
         let slashes = bare.matches('/').count();
-        let path = drive || bare.contains('\\') || (!bare.starts_with("http") && (bare.starts_with('/') || slashes >= 2));
+        let forward = !bare.starts_with("http") && (bare.starts_with('/') || slashes >= 2);
+        // A forward slash only ever separates, so counting them is safe. A backslash is also how
+        // an escape is written, so counting those counts escapes: `Validation Error\n\nCaused
+        // by:\n  Buffer with 'viewport guides' label is invalid` reached a report as three
+        // `[path]`s and nothing else (#71), every piece of it holding a backslash. So a backslash
+        // counts as a separator only where what follows it could not be an escape, and one alone
+        // is not a path unless the token starts at a root, the way `/` does for the other kind.
+        let separators = bare.match_indices('\\').filter(|(i, _)| !bare[i + 1..].starts_with(ESCAPED)).count();
+        let rooted = bare.starts_with('\\') || bare.starts_with("~\\") || bare.starts_with(".\\");
+        let back = bare.contains('\\') && (rooted || separators >= 2);
+        let path = drive || back || forward;
         if path && !bare.is_empty() {
             out.push_str(&word.replace(bare, "[path]"));
         } else {
@@ -297,7 +333,12 @@ pub fn details(system: &System, drawing: Option<&Drawing>, last_error: Option<&s
     }
     if let Some(crash) = crash {
         let _ = writeln!(s, "Crashed (in {}): {}", crash.version, crash.message);
-        let _ = writeln!(s, "  at {}", crash.location);
+        // A quiet stop has no location and no calls, deliberately: `crash::stopped` leaves both
+        // empty because having none is the whole report. Writing the line anyway ended every one
+        // of those reports with a bare "  at" that promises a place in the code and names none.
+        if !crash.location.is_empty() {
+            let _ = writeln!(s, "  at {}", crash.location);
+        }
         for frame in &crash.frames {
             let _ = writeln!(s, "  from {frame}");
         }
@@ -394,6 +435,40 @@ mod tests {
             "A 3/4\" dado, ~ 1/16\" off; see https://woodsketch.net/help",
             "fractions and links stay"
         );
+    }
+
+    #[test]
+    fn a_short_name_only_goes_where_it_is_the_name() {
+        // #68 arrived titled "WoodSketch stopp[user] without saying why", from a reporter called
+        // `ed`, with "clos[user] unexpect[user]ly" in the body. Every word of it is still here.
+        let said = "WoodSketch stopped unexpectedly. What I was doing: I closed the lid";
+        assert_eq!(scrub(said, None, Some("ed")), said, "a name inside a word is not the name");
+        assert_eq!(scrub("edward drew it, red oak", None, Some("ed")), "edward drew it, red oak", "nor one a word starts or ends with");
+        // And every place it really is the name still goes.
+        assert_eq!(scrub("ed saved it, on ed's laptop", None, Some("ed")), "[user] saved it, on [user]'s laptop");
+        assert_eq!(scrub(r"C:\Users\ed\kitchen.woodsketch", None, Some("ed")), "[path]");
+        assert_eq!(scrub("/home/ed/bench.woodsketch", None, Some("ed")), "[path]");
+    }
+
+    #[test]
+    fn an_escape_is_not_a_path() {
+        // #71 reached the issue as "Validation [path] [path]  Buffer with 'viewport guides' label
+        // is [path]", which names no card, no call and no resource: the whole of what the driver
+        // said was thrown away because each piece of it held a backslash.
+        let said = r"Validation Error\n\nCaused by:\n  Buffer with 'viewport guides' label is invalid\n";
+        assert_eq!(scrub(said, None, None), said);
+        assert_eq!(scrub(r"the file is at C:\temp\x", None, None), "the file is at [path]", "a drive still goes");
+        assert_eq!(scrub(r"Couldn't open ~\Drawings\bench.woodsketch", None, None), "Couldn't open [path]", "and a rooted one");
+        assert_eq!(scrub(r"Couldn't open \\shed\drawings\bench.woodsketch", None, None), "Couldn't open [path]", "and a share");
+        assert_eq!(scrub(r"Users\ed\bench.woodsketch", None, None), "[path]", "and two separators that are not escapes");
+    }
+
+    #[test]
+    fn a_quiet_stop_promises_no_place_in_the_code() {
+        let crash = Crash { message: "WoodSketch stopped without saying why.".into(), location: String::new(), frames: Vec::new(), version: "0.2.21".into() };
+        let text = details(&System::here("0.2.21", "GPU", "Inches"), None, None, Some(&crash), None);
+        assert!(text.contains("Crashed (in 0.2.21): WoodSketch stopped without saying why."), "{text}");
+        assert!(!text.contains("  at"), "a stop with no location says so by saying nothing: {text}");
     }
 
     #[test]

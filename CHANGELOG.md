@@ -15,6 +15,9 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.24
 
+- **Crash reports keep the words they were written with** - a reporter whose name is short, `ed`, had it taken out of every ordinary word that contained it, so their report arrived titled "WoodSketch stopp[user] without saying why" (#68)
+- **A graphics fault says what the card actually reported** - taking paths out of a report counted every backslash as one, so a driver message written with `\n` in it arrived as three `[path]`s and nothing else (#71)
+- **A stop with no place in the code stops promising one** - those reports ended with a bare "at" and nothing after it
 - **The assistant connection says why it dropped** - the MCP server writes the reason to the log your assistant keeps, where before it vanished without a word and left nothing to read
 - **Connecting Claude by hand works as the guide prints it** - the one-line Claude Code command had an em dash where it needed two hyphens, so it could not run, and the example path now reads as the placeholder it is
 
