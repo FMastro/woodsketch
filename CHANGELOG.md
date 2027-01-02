@@ -15,7 +15,7 @@ What's New shows the lead in the strong colour, GitHub shows it in bold.
 
 ## 0.2.24
 
-- **Crash reports keep the words they were written with** - a reporter whose name is short, `ed`, had it taken out of every ordinary word that contained it, so their report arrived titled "WoodSketch stopp[user] without saying why" (#68)
+- **Crash reports keep the words they were written with** - a reporter with a short user name had it taken out of the middle of ordinary words as well, leaving a report whose own title could not be read (#68)
 - **A graphics fault says what the card actually reported** - taking paths out of a report counted every backslash as one, so a driver message written with `\n` in it arrived as three `[path]`s and nothing else (#71)
 - **A stop with no place in the code stops promising one** - those reports ended with a bare "at" and nothing after it
 - **The assistant connection says why it dropped** - the MCP server writes the reason to the log your assistant keeps, where before it vanished without a word and left nothing to read

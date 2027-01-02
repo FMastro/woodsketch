@@ -276,11 +276,11 @@ fn without_the_name(text: &str, name: &str, stand_in: &str) -> String {
 pub fn scrub(text: &str, home: Option<&str>, user: Option<&str>) -> String {
     let mut text = text.to_owned();
     // The home folder is a path and is taken out wherever it appears. A user name is a word, and
-    // has to be taken out only where it stands as one: a reporter called `ed` had every "ed" in
-    // their report replaced, so it arrived titled "WoodSketch stopp[user] without saying why"
-    // (#68). A name is short enough to fall inside ordinary words, and the shorter it is the more
-    // of them -- which is the wrong way round, since a report is only worth having if it can be
-    // read. Every real occurrence still goes: `\Users\ed\`, `/home/ed/` and `ed's` all sit
+    // has to be taken out only where it stands as one: a report once arrived with the middles
+    // missing from half its words, its own title among them, because the reporter's name was
+    // short enough to fall inside ordinary ones (#68). The shorter the name the more words it
+    // hides in, which is the wrong way round, a report being worth having only if it can be read.
+    // Every real occurrence still goes: a name in `\Users\`, in `/home/`, or carrying `'s` sits
     // between characters that are not letters or digits.
     if let Some(home) = home.filter(|p| p.len() > 1) {
         text = text.replace(home, "~");
@@ -439,8 +439,8 @@ mod tests {
 
     #[test]
     fn a_short_name_only_goes_where_it_is_the_name() {
-        // #68 arrived titled "WoodSketch stopp[user] without saying why", from a reporter called
-        // `ed`, with "clos[user] unexpect[user]ly" in the body. Every word of it is still here.
+        // The name here is a fixture, not anybody's: two letters that English also ends a great
+        // many words with, which is what #68 ran into. Every word of this is still here.
         let said = "WoodSketch stopped unexpectedly. What I was doing: I closed the lid";
         assert_eq!(scrub(said, None, Some("ed")), said, "a name inside a word is not the name");
         assert_eq!(scrub("edward drew it, red oak", None, Some("ed")), "edward drew it, red oak", "nor one a word starts or ends with");
